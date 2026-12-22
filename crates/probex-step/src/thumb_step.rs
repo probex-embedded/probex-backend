@@ -210,7 +210,128 @@ fn taken(cond: u32, f: u32) -> bool {
 /// Returns `true` if `h` is the leading halfword of a supported 32-bit Thumb
 /// instruction and [`Stop::wide`] must be supplied.
 pub fn needs_suffix(h: u16) -> bool {
-    matches!(h & 0xfbf0, 0xf200 | 0xf2a0 | 0xf240 | 0xf2c0) || h & 0xfe00 == 0xea00
+    // 0xf000..=0xf7ff covers BL, B.W, B<cond>.W, MOVW/MOVT, ADDW/SUBW,
+    // and Thumb-2 modified-immediate data-processing instructions.
+    h & 0xf800 == 0xf000 || h & 0xfe00 == 0xea00
+}
+
+fn thumb_expand_imm_c(imm12: u32, carry_in: bool) -> (u32, bool) {
+    if imm12 & 0xc00 == 0 {
+        let imm8 = imm12 & 0xff;
+        let value = match (imm12 >> 8) & 3 {
+            0 => imm8,
+            1 => imm8 | (imm8 << 16),
+            2 => (imm8 << 8) | (imm8 << 24),
+            _ => imm8 * 0x0101_0101,
+        };
+        (value, carry_in)
+    } else {
+        let unrotated = 0x80 | (imm12 & 0x7f);
+        let rot = (imm12 >> 7) & 0x1f;
+        let value = unrotated.rotate_right(rot);
+        (value, value & N != 0)
+    }
+}
+
+fn wide_branch(pc: u32, h: u32, low: u16, f: u32, access: Access) -> Option<(u32, Option<u32>)> {
+    let l = u32::from(low);
+    let s = (h >> 10) & 1;
+    let j1 = (l >> 13) & 1;
+    let j2 = (l >> 11) & 1;
+    let imm11 = l & 0x7ff;
+    let ctrl = l & 0xd000;
+    if ctrl == 0xd000 {
+        // BL imm25 (valid on ARMv6-M, ARMv7-M, and ARMv8-M Mainline).
+        let i1 = (!(j1 ^ s)) & 1;
+        let i2 = (!(j2 ^ s)) & 1;
+        let imm10 = h & 0x3ff;
+        let off = (s << 24) | (i1 << 23) | (i2 << 22) | (imm10 << 12) | (imm11 << 1);
+        let disp = ((off << 7) as i32) >> 7;
+        return Some(((pc + 4).wrapping_add_signed(disp), Some((pc + 4) | 1)));
+    }
+    if access != Access::Wide {
+        return None;
+    }
+    if ctrl == 0x9000 {
+        // B.W imm25
+        let i1 = (!(j1 ^ s)) & 1;
+        let i2 = (!(j2 ^ s)) & 1;
+        let imm10 = h & 0x3ff;
+        let off = (s << 24) | (i1 << 23) | (i2 << 22) | (imm10 << 12) | (imm11 << 1);
+        let disp = ((off << 7) as i32) >> 7;
+        return Some(((pc + 4).wrapping_add_signed(disp), None));
+    }
+    if ctrl == 0x8000 {
+        // B<cond>.W imm21 (cond 14..=15 encode barriers/MRS/MSR/MISC, never branches).
+        let cond = (h >> 6) & 15;
+        if cond >= 14 {
+            return None;
+        }
+        let imm6 = h & 0x3f;
+        let off = (s << 20) | (j2 << 19) | (j1 << 18) | (imm6 << 12) | (imm11 << 1);
+        let disp = ((off << 11) as i32) >> 11;
+        let next = if taken(cond, f) {
+            (pc + 4).wrapping_add_signed(disp)
+        } else {
+            pc + 4
+        };
+        return Some((next, None));
+    }
+    None
+}
+
+fn wide_mod_imm(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
+    let l = u32::from(low);
+    let op = (h >> 5) & 15;
+    let set_flags = h & 0x10 != 0;
+    let rn = (h & 15) as usize;
+    let rd = ((l >> 8) & 15) as usize;
+    if rd == 13 || rd == 14 || rn == 13 || rn == 14 {
+        return None;
+    }
+    let test_only = rd == 15;
+    if test_only && !set_flags {
+        return None;
+    }
+    let imm12 = ((h & 0x400) << 1) | ((l & 0x7000) >> 4) | (l & 0xff);
+    let carry_in = *f & C != 0;
+    let (imm, imm_c) = thumb_expand_imm_c(imm12, carry_in);
+    let x = if rn == 15 {
+        if !matches!(op, 2 | 3) {
+            return None;
+        }
+        0
+    } else {
+        r[rn]
+    };
+    let mut flags = *f;
+    let (result, is_logical) = match op {
+        0 => (x & imm, true),
+        1 => (x & !imm, true),
+        2 => (x | imm, true),
+        3 => (x | !imm, true),
+        4 => (x ^ imm, true),
+        8 => (add(&mut flags, x, imm, false), false),
+        10 => (add(&mut flags, x, imm, carry_in), false),
+        11 => (add(&mut flags, x, !imm, carry_in), false),
+        13 => (add(&mut flags, x, !imm, true), false),
+        14 => (add(&mut flags, imm, !x, true), false),
+        _ => return None,
+    };
+    if test_only && !matches!(op, 0 | 4 | 8 | 13) {
+        return None;
+    }
+    if !test_only {
+        r[rd] = result;
+    }
+    if set_flags {
+        *f = if is_logical {
+            nz(*f & !C, result) | if imm_c { C } else { 0 }
+        } else {
+            flags
+        };
+    }
+    Some(())
 }
 
 fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
@@ -311,11 +432,25 @@ impl Stop {
         let mut next = pc + 2;
         match h {
             _ if needs_suffix(self.instruction) => {
-                if self.core.access() != Access::Wide {
-                    return None;
+                let low = self.wide?;
+                if h & 0xf800 == 0xf000 && low & 0x8000 != 0 {
+                    let (target, new_lr) =
+                        wide_branch(pc, h, low, f, self.core.access())?;
+                    if let Some(lr) = new_lr {
+                        r[14] = lr;
+                    }
+                    next = target;
+                } else {
+                    if self.core.access() != Access::Wide {
+                        return None;
+                    }
+                    if h & 0xfa00 == 0xf000 && low & 0x8000 == 0 {
+                        wide_mod_imm(&mut r, &mut f, h, low)?;
+                    } else {
+                        wide_step(&mut r, &mut f, h, low)?;
+                    }
+                    next = pc + 4;
                 }
-                wide_step(&mut r, &mut f, h, self.wide?)?;
-                next = pc + 4;
             }
             0..=0x17ff => {
                 let kind = h >> 11;
@@ -368,16 +503,46 @@ impl Stop {
             0x4400..=0x46ff => {
                 let rd = d + ((h >> 4) & 8) as usize;
                 let rm = ((h >> 3) & 15) as usize;
-                if rd >= 13 || rm >= 13 {
+                if rd == 15 || rm == 15 {
                     return None;
                 }
+                let sp_write_ok = rd != 13;
                 match h >> 8 {
-                    0x44 => r[rd] = r[rd].wrapping_add(r[rm]),
+                    0x44 if sp_write_ok => r[rd] = r[rd].wrapping_add(r[rm]),
                     0x45 if rd >= 8 || rm >= 8 => {
                         add(&mut f, r[rd], !r[rm], true);
                     }
-                    0x46 => r[rd] = r[rm],
+                    0x46 if sp_write_ok => r[rd] = r[rm],
                     _ => return None,
+                }
+            }
+            // BX Rm (0x4700..=0x4778) / BLX Rm (0x4780..=0x47f8)
+            0x4700..=0x47ff => {
+                if h & 7 != 0 {
+                    return None;
+                }
+                let rm = ((h >> 3) & 15) as usize;
+                if rm == 15 {
+                    return None;
+                }
+                let target = r[rm];
+                if target & 1 == 0 || target >= 0xfe00_0000 {
+                    return None;
+                }
+                if h & 0x80 != 0 {
+                    r[14] = (pc + 2) | 1;
+                }
+                next = target & !1;
+            }
+            // CBZ / CBNZ (ARMv7-M+)
+            0xb100..=0xb1ff | 0xb300..=0xb3ff | 0xb900..=0xb9ff | 0xbb00..=0xbbff => {
+                if self.core.access() != Access::Wide {
+                    return None;
+                }
+                let nonzero = (h >> 11) & 1 != 0;
+                let off = (((h >> 9) & 1) << 6) | (((h >> 3) & 0x1f) << 1);
+                if (r[d] != 0) == nonzero {
+                    next = pc + 4 + off;
                 }
             }
             0xa000..=0xa7ff => r[((h >> 8) & 7) as usize] = ((pc + 4) & !3) + ((h & 255) << 2),
@@ -411,7 +576,7 @@ impl Stop {
         }
         r[16] = f;
         r[15] = next;
-        let mut writes: Vec<_> = (0..13)
+        let mut writes: Vec<_> = (0..15)
             .chain([16])
             .filter(|&i| r[i] != self.regs[i])
             .map(|i| (i as u8, r[i]))
@@ -666,8 +831,12 @@ mod tests {
             assert_eq!(p.after[0], result);
             assert_eq!(p.after[15], s.pc + 4);
             assert_eq!(p.after[16], 0x01000000 | if h == 0xeb10 { C } else { 0 });
-            for invalid in [l | 0x8000, l | 0x0d00, l | 0x0f00] {
+            for invalid in [l | 0x0d00, l | 0x0f00] {
                 s.wide = Some(invalid);
+                assert!(s.plan().is_none());
+            }
+            if h & 0xfe00 == 0xea00 {
+                s.wide = Some(l | 0x8000);
                 assert!(s.plan().is_none());
             }
         }
@@ -818,5 +987,95 @@ mod tests {
         let mut m33 = stop(0xb530);
         m33.core = Core { cpuid: 0x410fd210, pfr1: Some(0x200) };
         assert!(m33.plan_with_memory(|_| Some(0)).is_none());
+    }
+
+    #[test]
+    fn tier1_control_flow_lr_sp_and_mod_imm_avoid_flash_writes() {
+        // BL +0x10 (0xf000 0xf808) works on BOTH ARMv6-M (M0+) and ARMv7-M (M4).
+        for cpuid in [0x410cc601, 0x410fc241] {
+            let mut bl = stop(0xf000);
+            bl.core.cpuid = cpuid;
+            bl.wide = Some(0xf808);
+            let step = bl.plan().unwrap();
+            assert_eq!(step.after[14], (bl.pc + 4) | 1);
+            assert_eq!(step.after[15], bl.pc + 4 + 0x10);
+            assert_eq!(step.writes, vec![(14, (bl.pc + 4) | 1), (15, bl.pc + 4 + 0x10)]);
+        }
+
+        // Negative BL -0x100 (S=1, imm10=0x3ff, J1=1, J2=1, imm11=0x780).
+        let mut bl_back = stop(0xf7ff);
+        bl_back.core.cpuid = 0x410cc601;
+        bl_back.wide = Some(0xff80);
+        assert_eq!(bl_back.plan().unwrap().after[15], bl_back.pc + 4 - 0x100);
+
+        // B.W +0x10 (0xf000 0xb808) — M4 only, does not modify LR.
+        let mut bw = stop(0xf000);
+        bw.wide = Some(0xb808);
+        assert_eq!(bw.plan().unwrap().writes, vec![(15, bw.pc + 4 + 0x10)]);
+        bw.core.cpuid = 0x410cc601;
+        assert!(bw.plan().is_none());
+
+        // BNE.W +0x20 (cond=1, 0xf040 0x8010) — taken when Z=0, fallthrough when Z=1.
+        let mut bnew = stop(0xf040);
+        bnew.wide = Some(0x8010);
+        assert_eq!(bnew.plan().unwrap().after[15], bnew.pc + 4 + 0x20);
+        bnew.regs[16] |= Z;
+        assert_eq!(bnew.plan().unwrap().after[15], bnew.pc + 4);
+
+        // BX LR (0x4770) and BLX R3 (0x4798) with valid Thumb targets; reject ARM state / EXC_RETURN.
+        let mut bx = stop(0x4770);
+        bx.regs[14] = 0x0800_0401;
+        assert_eq!(bx.plan().unwrap().writes, vec![(15, 0x0800_0400)]);
+        bx.regs[14] = 0x0800_0400; // ARM state
+        assert!(bx.plan().is_none());
+        bx.regs[14] = 0xffff_fff9; // EXC_RETURN
+        assert!(bx.plan().is_none());
+        let mut blx = stop(0x4798);
+        blx.regs[3] = 0x0800_0501;
+        assert_eq!(
+            blx.plan().unwrap().writes,
+            vec![(14, (blx.pc + 2) | 1), (15, 0x0800_0500)]
+        );
+
+        // CBZ R0, +8 (0xb120) / CBNZ R0, +8 (0xb920) — M4 only.
+        let mut cbz = stop(0xb120);
+        assert_eq!(cbz.plan().unwrap().after[15], cbz.pc + 4 + 8);
+        cbz.regs[0] = 1;
+        assert_eq!(cbz.plan().unwrap().after[15], cbz.pc + 2);
+        let mut cbnz = stop(0xb920);
+        cbnz.regs[0] = 1;
+        assert_eq!(cbnz.plan().unwrap().after[15], cbnz.pc + 4 + 8);
+        cbnz.core.cpuid = 0x410cc601;
+        assert!(cbnz.plan().is_none());
+
+        // MOV R0, SP (0x4668), MOV LR, R0 (0x4686) allowed; MOV SP, R0 blocked on ARMv8-M.
+        let mut mov_sp = stop(0x4668);
+        mov_sp.regs[13] = 0x2000_1000;
+        assert_eq!(mov_sp.plan().unwrap().after[0], 0x2000_1000);
+        let mut mov_lr = stop(0x4686);
+        mov_lr.regs[0] = 0x0800_0771;
+        assert_eq!(mov_lr.plan().unwrap().writes, vec![(14, 0x0800_0771), (15, mov_lr.pc + 2)]);
+        let mut mov_to_sp_m33 = stop(0x4685);
+        mov_to_sp_m33.core = Core { cpuid: 0x410fd210, pfr1: Some(0x200) };
+        assert!(mov_to_sp_m33.plan().is_none());
+
+        // Modified-immediate Thumb-2:
+        // MOV.W R0, #0x1000 (0xf44f 0x5080) -> rotated 0x80 >> 11? Actually imm12=0x580 -> unrot=0x80, rot=11 -> 0x100000.
+        // Simpler: MOV.W R0, #0x00ff_00ff (0xf04f 0x10ff: i=0, imm3=1, imm8=0xff).
+        let mut mov_w = stop(0xf04f);
+        mov_w.wide = Some(0x10ff);
+        assert_eq!(mov_w.plan().unwrap().after[0], 0x00ff_00ff);
+        // CMP.W R1, #0x20 (0xf1b1 0x0f20) with R1 = 0x20 -> Z|C set.
+        let mut cmp_w = stop(0xf1b1);
+        cmp_w.wide = Some(0x0f20);
+        cmp_w.regs[1] = 0x20;
+        let cmp_step = cmp_w.plan().unwrap();
+        assert_eq!(cmp_step.after[16] & (N | Z | C | V), Z | C);
+        assert_eq!(cmp_step.writes, vec![(16, cmp_step.after[16]), (15, cmp_w.pc + 4)]);
+        // ADD.W R2, R1, #0x40 (0xf101 0x0240).
+        let mut add_w = stop(0xf101);
+        add_w.wide = Some(0x0240);
+        add_w.regs[1] = 0x10;
+        assert_eq!(add_w.plan().unwrap().after[2], 0x50);
     }
 }
