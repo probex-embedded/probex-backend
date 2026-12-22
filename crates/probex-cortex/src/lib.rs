@@ -30,3 +30,5 @@ pub mod profile;
 pub mod cortex_flash;
 #[cfg(feature = "bundled-catalog")]
 pub mod cortex_patch;
+#[cfg(all(feature = "bundled-catalog", not(target_arch = "wasm32")))]
+pub mod cortex_points;
