@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-//! Bundled RISC-V board profiles shared by the host frontends.
+//! Bundled RISC-V and WCH target/board profiles shared by host and web frontends.
+//!
+//! Includes HPMicro board reset profiles, XPI Flash bank definitions, and the
+//! official WCH series core table (`wch-cores.tsv`, via [`wch_series_core`]).
 //!
 //! Two things come out of one board entry, and keeping them together is the
 //! point: a board's reset profiles and its memory regions are the same kind of

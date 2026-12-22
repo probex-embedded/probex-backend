@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Cortex-M catalog, image, and flash programming engine.
+//! Cortex-M catalog, image, DFP/FLM flash engine, and soft flash-breakpoint helpers.
+//!
+//! With `bundled-catalog`, also exposes `cortex_flash`, `cortex_patch`, and
+//! (on non-`wasm32` targets) `cortex_points`.
 
 pub mod debug_mcu;
 pub mod image;

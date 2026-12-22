@@ -1,0 +1,97 @@
+# Consumer Integration Guide
+
+This guide describes how `probex-host-tools` and `probex-insight` consume `probex-backend` via
+git submodule, which Cargo features each target enables, and how to update the pinned revision.
+
+## Submodule Layout
+
+Both repositories reference the same HTTPS remote:
+
+```ini
+url = https://github.com/probex-embedded/probex-backend.git
+```
+
+| Consumer Repository | Submodule Path | CI Checkout Requirement |
+| :--- | :--- | :--- |
+| `probex-host-tools` | `third_party/probex-backend` | `submodules: recursive` |
+| `probex-insight` | `src-tauri/vendor/probex-backend` | `submodules: recursive` |
+
+> Never edit files inside the submodule directory as part of a consumer PR. Make all backend
+> changes in `probex-backend`, run `./scripts/verify.sh`, push, and then bump the gitlink commit.
+
+## Consumer Dependency Matrix
+
+### `probex-host-tools`
+
+Root `Cargo.toml` excludes `third_party/probex-backend` and lists only host crates as workspace
+members (`probex-runtime`, `probex-devices`, `cli`, `probex-device-picker`, `probex-gdbserver`,
+`probex-mcp`). Each member references backend crates via relative `path =`:
+
+- `probex-core`, `probex-proto`, `probex-targets`, `probex-cortex`, `probex-symbols`,
+  `probex-script`, `rsp`, `hpm-rtt`: shared backend logic.
+- `probex-transport-native`: added to `cli`, `desktop`, `probex-runtime`, and `probex-gdbserver`
+  for `UsbTransport`, `list_probes`, `auto_select_probe`, and proxy URI resolution.
+- `probex-gdbserver/src/cortex_gdb/points.rs`: thin synchronous `Arm<'_>` adapter calling
+  `probex_cortex::cortex_points`.
+
+### `probex-insight`
+
+| Sub-project | Target | Backend Crates & Features |
+| :--- | :--- | :--- |
+| `src-tauri` | Native desktop | `probex-core`, `probex-step`, `rv32-breakpoint-step` (`default-features = false`), `probex-cortex` (`bundled-catalog`; dev-dep adds `test-support`) |
+| `web-cortex` | `wasm32-unknown-unknown` | `probex-core`, `probex-cortex` (`bundled-catalog`) |
+| `web-debug` | `wasm32-unknown-unknown` | `probex-step`, `rv32-breakpoint-step` (`default-features = false`) |
+
+Key re-exports inside `src-tauri/src/lib.rs`:
+
+```rust
+pub(crate) use probex_cortex::cortex_flash;
+pub(crate) use probex_cortex::cortex_patch;
+#[cfg(test)]
+pub(crate) use probex_cortex::debug_mcu;
+pub(crate) use probex_step::{hpm_step, thumb_step};
+```
+
+`src-tauri/src/gdb_server/cortex_points.rs` is a thin async `Target` adapter calling
+`probex_cortex::cortex_points` (inheriting `.pending` crash checks, Unix `0o600` backup files, and
+NVMC `uncertain = true` tracking).
+
+### Asset Paths Inside the Submodule
+
+- FLM & catalog binaries: `<submodule>/assets/...`
+- Attach scripts & build helpers: `<submodule>/tools/...`
+- WCH series core table: `<submodule>/crates/probex-targets/wch-cores.tsv`
+- WCH / RV32 flashloaders: `<submodule>/flashloader/...`
+
+## Cargo Feature Reference
+
+| Crate | Feature | Default | Purpose |
+| :--- | :--- | :---: | :--- |
+| `probex-cortex` | `catalog` | off | Enables DFP/XML/ZIP catalog parsing (`zip`, `roxmltree`). |
+| `probex-cortex` | `bundled-catalog` | off | Embeds catalog assets and enables `development_boards`, `cortex_flash`, `cortex_patch`, and (non-`wasm32`) `cortex_points`. |
+| `probex-cortex` | `test-support` | off | Exposes `cortex_patch::{check_download, debug_loader, page_admissions}` for consumer unit tests only. Never enable in production profiles. |
+| `probex-core` | `hil-diagnostics` | off | Exposes narrow white-box `Session` hooks solely for `probex-transport-native`'s ignored HIL tests. |
+| `probex-step` | `thumb` | on | Enables Cortex-M `thumb_step` with zero RV32/C dependencies. |
+| `probex-step` | `rv32` | on | Enables `hpm_step` backed by `rv32-breakpoint-step`. |
+| `probex-transport-native` | `usb-stop-trace` | off | Enables USB stop-timing trace instrumentation. |
+
+## Standard Update Workflow
+
+1. Make changes in `probex-backend` on a branch.
+2. Run the verification suite (and `wasm32` checks if your default toolchain lacks that target):
+   ```sh
+   ./scripts/verify.sh
+   ```
+3. Push and merge into `probex-backend` `main`.
+4. Update each consumer repository:
+   ```sh
+   # In probex-host-tools or probex-insight
+   git -C <submodule-path> fetch origin main
+   git -C <submodule-path> checkout --detach <commit-sha>
+   git add <submodule-path>
+   git commit -m "chore: bump probex-backend to <short-sha>"
+   ```
+5. Verify the consumer's CI passes (`cargo test`, `web-cortex`/`web-debug` WASM builds, and catalog
+   checks).
+6. Keep `probex-host-tools` and `probex-insight` pinned to the same `probex-backend` commit unless
+   a staged migration explicitly requires otherwise.

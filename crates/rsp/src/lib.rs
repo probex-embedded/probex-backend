@@ -3,11 +3,11 @@
 //! The GDB Remote Serial Protocol, as a codec.
 //!
 //! **Both roles, one implementation.** Encoding a packet and decoding one are
-//! the same two operations whoever is talking: `hpm-gdbserver` is a server and
-//! answers, and a sniffer talking to a third-party server would ask. So the
-//! crate is the wire format and nothing else - it has no idea which side of the
-//! conversation it is on, which is what keeps the second user from growing a
-//! second parser.
+//! the same two operations whoever is talking: `probex-gdbserver` and
+//! `probex-insight` act as servers and answer, and a client/sniffer would ask.
+//! So the crate is the wire format and nothing else - it has no idea which side
+//! of the conversation it is on, which is what keeps a second user from growing
+//! a second parser.
 //!
 //! ## What it does not do
 //!

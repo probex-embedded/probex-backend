@@ -1,5 +1,7 @@
 # probex-backend
 
+English | [简体中文](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) · [Integration Guide](docs/INTEGRATION.md) · [Contributing](CONTRIBUTING.md)
+
 Shared, frontend-agnostic backend workspace for `probex-host-tools` and `probex-insight`.
 
 ## Architecture
