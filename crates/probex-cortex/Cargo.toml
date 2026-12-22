@@ -11,6 +11,8 @@ publish.workspace = true
 default = []
 catalog = ["dep:zip", "dep:roxmltree"]
 bundled-catalog = ["catalog", "dep:sha2"]
+# Exposes white-box helpers for downstream consumer unit tests.
+test-support = []
 
 [dependencies]
 sha2 = { version = "0.10", optional = true }

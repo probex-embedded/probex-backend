@@ -131,8 +131,8 @@ pub fn generic(id: u32) -> Option<flash::Generic> {
     cache.insert(id, p.clone());
     Some(p)
 }
-#[cfg(test)]
-pub(crate) fn check_download(g: &flash::Generic) -> Result<(), String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn check_download(g: &flash::Generic) -> Result<(), String> {
     let catalog = Catalog::bundled_shared();
     let (i, j) = location(g.part).unwrap();
     let d = &catalog.devices[i];
@@ -189,8 +189,8 @@ pub fn binding(name: &str) -> Result<(u32, u32), String> {
         loader.flash.size / loader.regions[0].1,
     ))
 }
-#[cfg(test)]
-pub(crate) fn debug_loader(
+#[cfg(any(test, feature = "test-support"))]
+pub fn debug_loader(
     p: &Profile,
     settings: &mut crate::programmer::Settings,
     id: u32,
@@ -320,8 +320,8 @@ pub fn execute(arm: &mut Arm<'_>, request: Request) -> Result<(), String> {
 #[cfg(test)]
 #[path = "flm_audit.rs"]
 mod flm_audit;
-#[cfg(test)]
-pub(crate) fn page_admissions() -> std::collections::BTreeMap<&'static str, (&'static str, u16)> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn page_admissions() -> std::collections::BTreeMap<&'static str, (&'static str, u16)> {
     include_str!("../../../docs/flm-audit/page-debug-review.tsv")
         .lines()
         .skip(1)
