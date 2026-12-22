@@ -687,7 +687,9 @@ fn prepare_flash_runtime_preflight_failure_does_not_taint_execution_uncertain() 
                         Err(TransportError::Protocol("halt rejected before loan".into()))
                     }
                 }
-                other => Err(TransportError::Protocol(format!("unexpected preflight op {other:#x}"))),
+                other => Err(TransportError::Protocol(format!(
+                    "unexpected preflight op {other:#x}"
+                ))),
             }
         }
         fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
@@ -764,7 +766,9 @@ fn halted_patch_read_prefers_progbuf_over_sba_when_advertised() {
                         "unexpected SBA read when ProgBuf is advertised".into(),
                     ))
                 }
-                other => Err(TransportError::Protocol(format!("unexpected op {other:#x}"))),
+                other => Err(TransportError::Protocol(format!(
+                    "unexpected op {other:#x}"
+                ))),
             }
         }
         fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
@@ -872,7 +876,9 @@ fn unified_flash_backend_verifies_readback_and_detects_mismatch() {
                 0x10 => {
                     let r = u16::from_le_bytes([p[2], p[3]]);
                     reply.push(p[1]);
-                    reply.extend_from_slice(&self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..p[1] as usize]);
+                    reply.extend_from_slice(
+                        &self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..p[1] as usize],
+                    );
                 }
                 0x11 => {
                     let r = u16::from_le_bytes([p[2], p[3]]);
@@ -889,7 +895,9 @@ fn unified_flash_backend_verifies_readback_and_detects_mismatch() {
                         let r = u16::from_le_bytes([p[off + 1], p[off + 2]]);
                         off += 3;
                         reply.extend([0, w as u8]);
-                        reply.extend_from_slice(&self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..w]);
+                        reply.extend_from_slice(
+                            &self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..w],
+                        );
                     }
                 }
                 0x1d => {
@@ -948,7 +956,11 @@ fn unified_flash_backend_verifies_readback_and_detects_mismatch() {
                     self.regs.insert(0x7b1, ra);
                     self.regs.insert(0x7b0, 0x8043);
                 }
-                other => return Err(TransportError::Protocol(format!("unexpected op {other:#x}"))),
+                other => {
+                    return Err(TransportError::Protocol(format!(
+                        "unexpected op {other:#x}"
+                    )))
+                }
             }
             Ok(reply)
         }

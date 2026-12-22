@@ -144,11 +144,7 @@ impl Arm<'_> {
         vector_table_span(core, vtor, ictr)
     }
 
-    pub(super) fn peer_vector_table_range(
-        &mut self,
-        ap: u8,
-        core: Core,
-    ) -> Result<Range, String> {
+    pub(super) fn peer_vector_table_range(&mut self, ap: u8, core: Core) -> Result<Range, String> {
         let read = |arm: &mut Self, addr| -> Result<u32, String> {
             let data = arm
                 .wire
@@ -521,7 +517,12 @@ mod tests {
 
         // Entire SRAM blocked -> fails closed.
         assert_eq!(
-            pick_debug_workspace(&[tiny], size, 16, &[Range::new(0x2000_0000, 0x2400).unwrap()]),
+            pick_debug_workspace(
+                &[tiny],
+                size,
+                16,
+                &[Range::new(0x2000_0000, 0x2400).unwrap()]
+            ),
             None
         );
 

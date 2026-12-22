@@ -336,9 +336,7 @@ impl Arm<'_> {
                     return Err("FLM upload mismatch".into());
                 }
                 let call = |arm: &mut Self, entry, args, timeout| -> Result<(), String> {
-                    if !arm.patch_halt(reset)?
-                        || (loader.fixed.is_some() && !same_chip(arm)?)
-                    {
+                    if !arm.patch_halt(reset)? || (loader.fixed.is_some() && !same_chip(arm)?) {
                         return Err("Target changed before FLM entry".into());
                     }
                     started.set(generic);
