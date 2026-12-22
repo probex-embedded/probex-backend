@@ -1043,6 +1043,7 @@ impl<'a> Arm<'a> {
 
     /// Re-establishes debug power after `SYSRESETREQ` without consuming
     /// `DHCSR.S_RESET_ST`.
+    #[cfg(feature = "bundled-catalog")]
     pub fn reconnect_psoc6_debug(&mut self) -> Result<(), String> {
         let id = self.reconnect_psoc6()?;
         self.check_identity(&Loader::psoc6(), id)
