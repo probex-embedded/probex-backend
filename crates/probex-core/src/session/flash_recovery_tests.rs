@@ -102,7 +102,13 @@ fn durable_roundtrip_corruption_and_removal() {
     .unwrap();
     fs::write(&store.path, &legacy).unwrap();
     assert_eq!(
-        digest(Store::open(&dir.0, "physical-port").record.as_ref().unwrap()).unwrap(),
+        digest(
+            Store::open(&dir.0, "physical-port")
+                .record
+                .as_ref()
+                .unwrap()
+        )
+        .unwrap(),
         digest(&record()).unwrap()
     );
     store.replace(Some(record())).unwrap();

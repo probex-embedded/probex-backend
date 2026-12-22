@@ -434,8 +434,7 @@ impl Stop {
             _ if needs_suffix(self.instruction) => {
                 let low = self.wide?;
                 if h & 0xf800 == 0xf000 && low & 0x8000 != 0 {
-                    let (target, new_lr) =
-                        wide_branch(pc, h, low, f, self.core.access())?;
+                    let (target, new_lr) = wide_branch(pc, h, low, f, self.core.access())?;
                     if let Some(lr) = new_lr {
                         r[14] = lr;
                     }
@@ -924,9 +923,18 @@ mod tests {
         assert_eq!(
             step.mem_writes,
             vec![
-                MemWrite { address: 0x2000_0ff4, value: 0x1111 },
-                MemWrite { address: 0x2000_0ff8, value: 0x2222 },
-                MemWrite { address: 0x2000_0ffc, value: 0x0800_0201 },
+                MemWrite {
+                    address: 0x2000_0ff4,
+                    value: 0x1111
+                },
+                MemWrite {
+                    address: 0x2000_0ff8,
+                    value: 0x2222
+                },
+                MemWrite {
+                    address: 0x2000_0ffc,
+                    value: 0x0800_0201
+                },
             ]
         );
         assert_eq!(step.reg_writes, vec![(13, 0x2000_0ff4), (15, s.pc + 2)]);
@@ -949,13 +957,22 @@ mod tests {
         // SUB SP, #16 (0xb084) / ADD SP, #16 (0xb004) / ADD R0, SP, #8 (0xa802)
         let mut sub_sp = stop(0xb084);
         sub_sp.regs[13] = 0x2000_1000;
-        assert_eq!(sub_sp.plan_with_memory(|_| None).unwrap().after[13], 0x2000_0ff0);
+        assert_eq!(
+            sub_sp.plan_with_memory(|_| None).unwrap().after[13],
+            0x2000_0ff0
+        );
         let mut add_sp = stop(0xb004);
         add_sp.regs[13] = 0x2000_0ff0;
-        assert_eq!(add_sp.plan_with_memory(|_| None).unwrap().after[13], 0x2000_1000);
+        assert_eq!(
+            add_sp.plan_with_memory(|_| None).unwrap().after[13],
+            0x2000_1000
+        );
         let mut add_r0 = stop(0xa802);
         add_r0.regs[13] = 0x2000_0ff0;
-        assert_eq!(add_r0.plan_with_memory(|_| None).unwrap().after[0], 0x2000_0ff8);
+        assert_eq!(
+            add_r0.plan_with_memory(|_| None).unwrap().after[0],
+            0x2000_0ff8
+        );
 
         // LDR R1, [PC, #4] (0x4901) / STR R1, [SP, #4] (0x9101) / LDR R2, [SP, #4] (0x9a01)
         let ldr_pc = stop(0x4901);
@@ -971,7 +988,10 @@ mod tests {
         str_sp.regs[13] = 0x2000_0ff0;
         assert_eq!(
             str_sp.plan_with_memory(|_| None).unwrap().mem_writes,
-            vec![MemWrite { address: 0x2000_0ff4, value: 0x1234_5678 }]
+            vec![MemWrite {
+                address: 0x2000_0ff4,
+                value: 0x1234_5678
+            }]
         );
         let mut ldr_sp = stop(0x9a01);
         ldr_sp.regs[13] = 0x2000_0ff0;
@@ -985,7 +1005,10 @@ mod tests {
 
         // ARMv8-M (M33) refuses stack-limit-sensitive instructions.
         let mut m33 = stop(0xb530);
-        m33.core = Core { cpuid: 0x410fd210, pfr1: Some(0x200) };
+        m33.core = Core {
+            cpuid: 0x410fd210,
+            pfr1: Some(0x200),
+        };
         assert!(m33.plan_with_memory(|_| Some(0)).is_none());
     }
 
@@ -999,7 +1022,10 @@ mod tests {
             let step = bl.plan().unwrap();
             assert_eq!(step.after[14], (bl.pc + 4) | 1);
             assert_eq!(step.after[15], bl.pc + 4 + 0x10);
-            assert_eq!(step.writes, vec![(14, (bl.pc + 4) | 1), (15, bl.pc + 4 + 0x10)]);
+            assert_eq!(
+                step.writes,
+                vec![(14, (bl.pc + 4) | 1), (15, bl.pc + 4 + 0x10)]
+            );
         }
 
         // Negative BL -0x100 (S=1, imm10=0x3ff, J1=1, J2=1, imm11=0x780).
@@ -1054,9 +1080,15 @@ mod tests {
         assert_eq!(mov_sp.plan().unwrap().after[0], 0x2000_1000);
         let mut mov_lr = stop(0x4686);
         mov_lr.regs[0] = 0x0800_0771;
-        assert_eq!(mov_lr.plan().unwrap().writes, vec![(14, 0x0800_0771), (15, mov_lr.pc + 2)]);
+        assert_eq!(
+            mov_lr.plan().unwrap().writes,
+            vec![(14, 0x0800_0771), (15, mov_lr.pc + 2)]
+        );
         let mut mov_to_sp_m33 = stop(0x4685);
-        mov_to_sp_m33.core = Core { cpuid: 0x410fd210, pfr1: Some(0x200) };
+        mov_to_sp_m33.core = Core {
+            cpuid: 0x410fd210,
+            pfr1: Some(0x200),
+        };
         assert!(mov_to_sp_m33.plan().is_none());
 
         // Modified-immediate Thumb-2:
@@ -1071,7 +1103,10 @@ mod tests {
         cmp_w.regs[1] = 0x20;
         let cmp_step = cmp_w.plan().unwrap();
         assert_eq!(cmp_step.after[16] & (N | Z | C | V), Z | C);
-        assert_eq!(cmp_step.writes, vec![(16, cmp_step.after[16]), (15, cmp_w.pc + 4)]);
+        assert_eq!(
+            cmp_step.writes,
+            vec![(16, cmp_step.after[16]), (15, cmp_w.pc + 4)]
+        );
         // ADD.W R2, R1, #0x40 (0xf101 0x0240).
         let mut add_w = stop(0xf101);
         add_w.wide = Some(0x0240);

@@ -124,10 +124,9 @@ impl Session {
     }
 
     fn lands_inside_flash_patch(&self, pc: u32) -> bool {
-        self.flash_runtime
-            .points
-            .iter()
-            .any(|(&start, point)| point.enabled && point.original.len() == 4 && start.wrapping_add(2) == pc)
+        self.flash_runtime.points.iter().any(|(&start, point)| {
+            point.enabled && point.original.len() == 4 && start.wrapping_add(2) == pc
+        })
     }
 
     fn plan_register_step(
@@ -183,92 +182,92 @@ impl Session {
         Ok(())
     }
 
-pub(super) fn needed_gprs(original: &[u8]) -> Option<Vec<u32>> {
-    let mut gprs = Vec::with_capacity(3);
-    let mut push = |r: u32| {
-        if r != 0 && !gprs.contains(&r) {
-            gprs.push(r);
+    pub(super) fn needed_gprs(original: &[u8]) -> Option<Vec<u32>> {
+        let mut gprs = Vec::with_capacity(3);
+        let mut push = |r: u32| {
+            if r != 0 && !gprs.contains(&r) {
+                gprs.push(r);
+            }
+        };
+        if original.len() == 2 {
+            let h = u32::from(u16::from_le_bytes(original.try_into().ok()?));
+            let op = h & 3;
+            let f3 = (h >> 13) & 7;
+            match (op, f3) {
+                (0, 0) => push(2), // c.addi4spn
+                (0, 2 | 3) => {
+                    push(8 + ((h >> 7) & 7));
+                    push(8 + ((h >> 2) & 7));
+                }
+                (0, 6 | 7) => {
+                    push(8 + ((h >> 7) & 7));
+                    push(8 + ((h >> 2) & 7));
+                }
+                (1, 0) => push((h >> 7) & 31), // c.addi / c.nop
+                (1, 1 | 5) => {}               // c.jal / c.j
+                (1, 2) => push((h >> 7) & 31), // c.li
+                (1, 3) => push((h >> 7) & 31), // c.addi16sp / c.lui
+                (1, 4) => {
+                    push(8 + ((h >> 7) & 7));
+                    push(8 + ((h >> 2) & 7));
+                }
+                (1, 6 | 7) => push(8 + ((h >> 7) & 7)), // c.beqz / c.bnez
+                (2, 0) => push((h >> 7) & 31),          // c.slli
+                (2, 2 | 3) => push(2),                  // c.lwsp / c.fldsp
+                (2, 4) => {
+                    push((h >> 7) & 31);
+                    push((h >> 2) & 31);
+                }
+                (2, 6 | 7) => {
+                    push(2);
+                    push((h >> 2) & 31);
+                }
+                _ => return None,
+            }
+            return Some(gprs);
         }
-    };
-    if original.len() == 2 {
-        let h = u32::from(u16::from_le_bytes(original.try_into().ok()?));
-        let op = h & 3;
-        let f3 = (h >> 13) & 7;
-        match (op, f3) {
-            (0, 0) => push(2), // c.addi4spn
-            (0, 2 | 3) => {
-                push(8 + ((h >> 7) & 7));
-                push(8 + ((h >> 2) & 7));
+        if original.len() == 4 {
+            let w = u32::from_le_bytes(original.try_into().ok()?);
+            let op = w & 0x7f;
+            let rd = (w >> 7) & 31;
+            let rs1 = (w >> 15) & 31;
+            let rs2 = (w >> 20) & 31;
+            match op {
+                0x37 | 0x17 | 0x6f => push(rd), // lui / auipc / jal
+                0x67 | 0x13 | 0x03 => {
+                    push(rd);
+                    push(rs1);
+                }
+                0x63 | 0x23 | 0x27 => {
+                    push(rs1);
+                    push(rs2);
+                }
+                0x33 | 0x2f => {
+                    push(rd);
+                    push(rs1);
+                    push(rs2);
+                }
+                0x0b => {
+                    // XAndesPerf gp-relative
+                    push(3);
+                    push(rd);
+                    push(rs2);
+                }
+                0x5b => {
+                    // XAndesPerf branch
+                    push(rs1);
+                    push(rs2);
+                }
+                0x73 => {
+                    push(rd);
+                    push(rs1);
+                }
+                _ => return None,
             }
-            (0, 6 | 7) => {
-                push(8 + ((h >> 7) & 7));
-                push(8 + ((h >> 2) & 7));
-            }
-            (1, 0) => push((h >> 7) & 31),       // c.addi / c.nop
-            (1, 1 | 5) => {}                     // c.jal / c.j
-            (1, 2) => push((h >> 7) & 31),       // c.li
-            (1, 3) => push((h >> 7) & 31),       // c.addi16sp / c.lui
-            (1, 4) => {
-                push(8 + ((h >> 7) & 7));
-                push(8 + ((h >> 2) & 7));
-            }
-            (1, 6 | 7) => push(8 + ((h >> 7) & 7)), // c.beqz / c.bnez
-            (2, 0) => push((h >> 7) & 31),          // c.slli
-            (2, 2 | 3) => push(2),                  // c.lwsp / c.fldsp
-            (2, 4) => {
-                push((h >> 7) & 31);
-                push((h >> 2) & 31);
-            }
-            (2, 6 | 7) => {
-                push(2);
-                push((h >> 2) & 31);
-            }
-            _ => return None,
+            return Some(gprs);
         }
-        return Some(gprs);
+        None
     }
-    if original.len() == 4 {
-        let w = u32::from_le_bytes(original.try_into().ok()?);
-        let op = w & 0x7f;
-        let rd = (w >> 7) & 31;
-        let rs1 = (w >> 15) & 31;
-        let rs2 = (w >> 20) & 31;
-        match op {
-            0x37 | 0x17 | 0x6f => push(rd),             // lui / auipc / jal
-            0x67 | 0x13 | 0x03 => {
-                push(rd);
-                push(rs1);
-            }
-            0x63 | 0x23 | 0x27 => {
-                push(rs1);
-                push(rs2);
-            }
-            0x33 | 0x2f => {
-                push(rd);
-                push(rs1);
-                push(rs2);
-            }
-            0x0b => {
-                // XAndesPerf gp-relative
-                push(3);
-                push(rd);
-                push(rs2);
-            }
-            0x5b => {
-                // XAndesPerf branch
-                push(rs1);
-                push(rs2);
-            }
-            0x73 => {
-                push(rd);
-                push(rs1);
-            }
-            _ => return None,
-        }
-        return Some(gprs);
-    }
-    None
-}
 
     pub(super) fn step_flash_breakpoint(
         &mut self,
@@ -291,7 +290,8 @@ pub(super) fn needed_gprs(original: &[u8]) -> Option<Vec<u32>> {
         // Only read the GPRs the instruction actually touches (typically 1-2
         // instead of all 32) plus the 4 control CSRs. Read `mie`/`mip` only
         // when `mstatus.MIE` is actually enabled.
-        let gprs: Vec<u32> = Self::needed_gprs(&point.original).unwrap_or_else(|| (1..32).collect());
+        let gprs: Vec<u32> =
+            Self::needed_gprs(&point.original).unwrap_or_else(|| (1..32).collect());
         let mut names: Vec<u32> = gprs.iter().map(|&r| 0x1000 + r).collect();
         let csr_base = names.len();
         names.extend([0x301, 0x300, 0x7b0, 0x7b1]);
@@ -486,10 +486,9 @@ pub(super) fn needed_gprs(original: &[u8]) -> Option<Vec<u32>> {
     ) -> probex_proto::MemoryReadMethod {
         use probex_proto::MemoryReadMethod;
         if halted_guaranteed
-            && self
-                .interface_info
-                .as_ref()
-                .is_some_and(|info| info.supports_explicit_memory_method(MemoryReadMethod::ProgramBuffer))
+            && self.interface_info.as_ref().is_some_and(|info| {
+                info.supports_explicit_memory_method(MemoryReadMethod::ProgramBuffer)
+            })
         {
             MemoryReadMethod::ProgramBuffer
         } else {
