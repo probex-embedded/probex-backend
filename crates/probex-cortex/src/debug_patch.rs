@@ -243,7 +243,7 @@ impl Arm<'_> {
         let state = self.patch_guard(&reset, core, controller)?;
         controller.check(&state.flash, plan, loader.flash.start)?;
         let mut active_loader = std::borrow::Cow::Borrowed(loader);
-        let mut active_layout = plan.layout.clone();
+        let mut active_layout = plan.layout;
         let relocatable =
             generic && loader.pinned.is_none() && loader.fixed.is_none_or(|f| f.relocatable);
         if relocatable {
@@ -258,12 +258,12 @@ impl Arm<'_> {
             let regs = self.patch_registers()?;
             for &sp in &[regs[13], regs[17], regs[18]] {
                 if sp != 0 {
-                    avoid.push(Range::new(sp, 4)?);
+                    if let Ok(range) = Range::new(sp, 4) {
+                        avoid.push(range);
+                    }
                 }
             }
-            if active_layout.ram.end() <= u64::from(u32::MAX)
-                && avoid.iter().any(|r| r.overlaps(active_layout.ram))
-            {
+            if avoid.iter().any(|r| r.overlaps(active_layout.ram)) {
                 let align = (loader.code_align.max(16) as u32).max(4);
                 let ws = context::pick_debug_workspace(
                     target.ram_candidates(),
