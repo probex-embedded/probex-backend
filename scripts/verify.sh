@@ -13,7 +13,7 @@ echo "==> Check architecture boundaries"
 ./scripts/check_architecture.sh
 
 echo "==> Check native workspace & lints"
-cargo clippy --workspace --all-features --lib -- -D warnings
+cargo clippy --workspace --all-features --all-targets -- -D warnings
 
 echo "==> Check probex-step feature isolation"
 cargo check -p probex-step --no-default-features --features thumb
