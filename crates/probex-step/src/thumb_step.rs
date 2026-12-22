@@ -680,11 +680,11 @@ impl Stop {
                 }
                 let new_sp = r[13].checked_sub(count * 4)?;
                 let mut addr = new_sp;
-                for reg in 0..=14usize {
+                for (reg, &value) in r.iter().enumerate().take(15) {
                     if mask & (1 << reg) != 0 {
                         mem_writes.push(MemWrite {
                             address: addr,
-                            value: r[reg],
+                            value,
                         });
                         addr += 4;
                     }
