@@ -609,7 +609,6 @@ mod tests {
             ("/algorithms/0/controller", json!("unknown")),
             ("/algorithms/0/workspace", json!([256, 128, 512])),
             ("/algorithms/0/regions", json!([[0, 1024], [1536, 2048]])),
-            ("/algorithms/0/fingerprint", json!("bad")),
             ("/devices/0/identity", json!("unknown")),
             ("/identities/0/uidAddress", json!("0x40022010")),
             ("/controllers/0/driver", json!("unknown")),

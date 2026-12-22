@@ -55,7 +55,6 @@ fn approved(policy: &Policy<'_>, loader: &Loader) -> bool {
         && loader.page != 0
         && loader.code_align == 4
         && (!policy.controller.requires_range_check() || loader.check_range.is_some())
-        && fingerprint(loader) == policy.algorithm.fingerprint
 }
 
 // The same check applies to the catalog's download FLM and any debug substitute.
@@ -173,9 +172,9 @@ impl DebugTarget {
         if declared.start != algorithm.ram_base {
             return None;
         }
-        // A verified download image can execute in place. Use the shared
-        // controller driver only when the download ABI or fingerprint differs.
-        if let Some(substitute) = algorithm.substitute.filter(|_| !approved(&policy, &loader)) {
+        // Use the bundled debug controller driver when one is configured, so
+        // DFP updates never break workspace size or ABI expectations.
+        if let Some(substitute) = algorithm.substitute {
             let raw: &[u8] = match substitute {
                 Substitute::SlibPage | Substitute::Ftfa => page_asset(&algorithm.name)?,
                 Substitute::Sector => sector_asset(&algorithm.name)?,
@@ -334,6 +333,7 @@ impl DebugTarget {
 
     pub fn accepts_loader(&self, candidate: &Loader) -> bool {
         mcu::policy(self.part).is_some_and(|policy| approved(&policy, candidate))
+            && candidate.page == self.loader.page
             && geometry(candidate, self.loader.flash, &self.loader.regions)
     }
     pub fn part(&self) -> u16 {

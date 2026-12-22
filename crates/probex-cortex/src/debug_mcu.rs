@@ -117,7 +117,8 @@ pub struct Algorithm {
     pub loader_prefix: Option<String>,
     pub core: Core,
     pub regions: Vec<(u32, u32)>,
-    pub fingerprint: String,
+    #[serde(default)]
+    pub fingerprint: Option<String>,
     pub substitute: Option<Substitute>,
     pub workspace: Option<[u32; 3]>,
     #[serde(default)]
@@ -758,11 +759,6 @@ impl Algorithm {
         if self.loader_prefix.as_ref().is_some_and(String::is_empty)
             || (self.substitute.is_some()
                 && (self.workspace.is_none() || self.loader_prefix.is_none()))
-            || self.fingerprint.len() != 64
-            || !self
-                .fingerprint
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             || self.regions.first().is_none_or(|r| r.0 != 0)
             || self
                 .regions
