@@ -298,8 +298,10 @@ impl Arm<'_> {
                     return Err("FLM upload mismatch".into());
                 }
                 let call = |arm: &mut Self, entry, args, timeout| -> Result<(), String> {
-                    if !arm.patch_halt(reset)? {
-                        return Err("Target lost halt before FLM entry".into());
+                    if !arm.patch_halt(reset)?
+                        || (loader.fixed.is_some() && !same_chip(arm)?)
+                    {
+                        return Err("Target changed before FLM entry".into());
                     }
                     started.set(generic);
                     active.set(generic);
@@ -374,8 +376,10 @@ impl Arm<'_> {
                     if !xip {
                         init(work, 1)?;
                     }
-                    if mapped_read(work, s)? != before[&s.start] {
-                        return Err("Sector changed before debug erase".into());
+                    if mapped_read(work, s)? != before[&s.start]
+                        || work.patch_guard(reset, core, controller)? != state
+                    {
+                        return Err("Sector or context changed before debug erase".into());
                     }
                     if xip {
                         init(work, 1)?;
