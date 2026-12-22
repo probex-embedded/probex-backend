@@ -346,7 +346,7 @@ fn scope_in_unit<'a>(
 }
 
 /// Omitted groups list roots. Explicit paths can select individual members,
-/// array indices or the immediate children of a struct (.*) or array ([*]).
+/// array indices or the immediate children of a struct (`.*`) or array (`[*]`).
 #[derive(Default, Debug)]
 pub struct ScopeSelection<'a> {
     pub parameters: Option<Vec<&'a str>>,

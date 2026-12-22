@@ -114,7 +114,7 @@ pub struct InterfaceInfo {
     /// when the firmware predates the extension.
     pub capabilities_ext: [u32; 3],
     /// Cumulative DMI BUSY responses observed by the firmware (tunnel
-    /// >= 1.25 reply shape, offset 39). None on older firmware.
+    /// `>= 1.25` reply shape, offset 39). None on older firmware.
     pub busy_response_count: Option<u32>,
     pub idcode: u32,
     pub dtmcs: u32,

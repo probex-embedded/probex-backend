@@ -371,6 +371,8 @@ pub struct TransportMetrics {
     pub usb_read_seconds_max: f64,
 }
 
+// Native USB/TCP/Unix transports are excluded on `wasm32-unknown-unknown`,
+// where the browser worker supplies its own `TunnelTransport` implementation.
 #[cfg(not(target_arch = "wasm32"))]
 enum TransportReader {
     #[cfg(target_os = "linux")]

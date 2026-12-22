@@ -136,7 +136,7 @@ pub(crate) enum ResolvedTarget {
 /// **Opaque on purpose.** What is inside is either `nusb`'s snapshot of a USB
 /// device or a parsed stream-proxy endpoint (`tcp://` / `unix://`), and nothing
 /// outside this module has any business reading it - what a caller does with a
-/// `ResolvedProbe` is hand it back to [`UsbTransport::open_resolved`].
+/// `ResolvedProbe` is hand it back to `UsbTransport::open_resolved`.
 #[derive(Clone)]
 pub struct ResolvedProbe(ResolvedTarget);
 

@@ -22,3 +22,8 @@ publish = false
 [workspace.lints.clippy]
 format_collect = "allow"
 type_complexity = "allow"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+

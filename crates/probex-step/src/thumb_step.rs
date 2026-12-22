@@ -1,37 +1,55 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Register-only Thumb instructions. Wide forms require a Mainline core.
-//! Callers establish ownership of the comparator or the live SRAM BKPT.
-//! Never retry on the CPU once a register write has been dispatched.
+//! Register-only Cortex-M Thumb instruction stepping planner.
+//!
+//! Narrow 16-bit forms are supported on ARMv6-M and ARMv7-M cores; wide 32-bit
+//! forms additionally require a Mainline core without Security extensions.
+//! Callers must establish ownership of the comparator or live SRAM `BKPT` and
+//! must never retry on the CPU once a register write has been dispatched.
+
 const N: u32 = 1 << 31;
 const Z: u32 = 1 << 30;
 const C: u32 = 1 << 29;
 const V: u32 = 1 << 28;
 
-// A debugger read at PC is not necessarily the instruction seen by the PE.
-// DSCSR.CDS alone does not establish the MEM-AP view, SAU/IDAU attribution
-// or the bank used by the interrupt snapshot. Do not guess from the PC.
+/// Core identification registers used to gate host-side instruction stepping.
+///
+/// A debugger read at `PC` is not necessarily the instruction seen by the PE:
+/// `DSCSR.CDS` alone does not establish the MEM-AP view, SAU/IDAU attribution,
+/// or the bank used by the interrupt snapshot.
 #[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub struct Core {
+    /// Value of `SCB->CPUID`.
     pub cpuid: u32,
+    /// Optional value of `ID_PFR1` (required for ARMv8-M Mainline admission).
     pub pfr1: Option<u32>,
 }
 
+/// Stepping capability level derived from [`Core`].
 #[derive(serde::Serialize, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
+    /// Fall back to hardware stepping on the core.
     Hardware,
+    /// Caller must read `ID_PFR1` before deciding whether wide stepping is safe.
     ReadPfr1,
+    /// 16-bit register-only Thumb instructions may be emulated.
     Narrow,
+    /// Both 16-bit and supported 32-bit Thumb instructions may be emulated.
     Wide,
 }
 
+/// ARMv8-M / ARMv8.1-M architecture profile decoded from `CPUID`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum V8Profile {
+    /// ARMv8-M Baseline (e.g., Cortex-M23).
     Baseline,
+    /// ARMv8-M Mainline (e.g., Cortex-M33).
     Mainline,
+    /// ARMv8.1-M (e.g., Cortex-M55 / Cortex-M85).
     V81,
 }
 
 impl Core {
+    /// Returns the ARMv8-M / v8.1-M profile matching `self.cpuid`, if any.
     pub fn v8_profile(self) -> Option<V8Profile> {
         match self.cpuid & 0xff0f_fff0 {
             0x410c_d200 => Some(V8Profile::Baseline),
@@ -41,6 +59,7 @@ impl Core {
         }
     }
 
+    /// Classifies which subset of instructions may be emulated for this core.
     pub fn access(self) -> Access {
         // Ignore only Variant and Revision. ID_PFR1 is RES0 on Baseline.
         match self.cpuid & 0xff0f_fff0 {
@@ -53,13 +72,16 @@ impl Core {
                 _ => Access::Hardware,
             },
             // M23 cannot prove absence of Security via ID_PFR1. On v8.1-M
-            // the snapshot also lacks loop, VPT and branch protection state.
+            // the snapshot also lacks loop, VPT, and branch protection state.
             _ => Access::Hardware,
         }
     }
-    // Permission to inspect an instruction for host simulation. Debug AP
-    // snapshots cannot attest a processor fetch or expose LO_BRANCH_INFO.
-    // Do not consume P0, LTPSIZE or a clear LOB bit as an opt-in.
+
+    /// Returns a reason string if host-side instruction inspection is unsafe.
+    ///
+    /// Debug AP snapshots cannot attest a processor fetch or expose
+    /// `LO_BRANCH_INFO`, so `P0`, `LTPSIZE`, and clear `LOB` bits are never
+    /// treated as opt-in evidence.
     pub fn fetch_barrier(self, dhcsr: u32, ccr: u32) -> Option<&'static str> {
         if matches!(self.pfr1, Some(0x210 | 0x230)) || dhcsr & (1 << 20) != 0 {
             Some("unproven-fetch-view")
@@ -78,30 +100,46 @@ impl Core {
         }
     }
 
+    /// Returns `true` if `xpsr`, `dhcsr`, and `ccr` allow safe register-only emulation.
     pub fn register_context(self, xpsr: u32, dhcsr: u32, ccr: u32) -> bool {
         self.fetch_barrier(dhcsr, ccr).is_none() && xpsr & 0x0720_fdff == 0x0100_0000
     }
+
+    /// Returns `true` if this core supports at least narrow Thumb emulation.
     pub fn supported(self) -> bool {
         matches!(self.access(), Access::Narrow | Access::Wide)
     }
 }
 
+/// Captured Cortex-M halt state for single-instruction stepping.
 #[derive(serde::Deserialize)]
 pub struct Stop {
+    /// Halted program counter (halfword-aligned, below `0x4000_0000`).
     pub pc: u32,
+    /// First Thumb halfword at `pc` in fetch order.
     pub instruction: u16,
+    /// Core identification registers.
     pub core: Core,
-    pub wide: Option<u16>, // second halfword in fetch order
-    pub regs: [u32; 17],   // r0..r15, xPSR
+    /// Second halfword in fetch order when [`needs_suffix`] returns `true`.
+    pub wide: Option<u16>,
+    /// Register snapshot ordered `r0..=r15, xPSR`.
+    pub regs: [u32; 17],
+    /// Value of `DHCSR`.
     pub dhcsr: u32,
+    /// Value of `DFSR`.
     pub dfsr: u32,
+    /// Value of `ICSR`.
     pub icsr: u32,
+    /// Value of `CCR`.
     pub ccr: u32,
 }
 
+/// Computed post-step register state and minimal write list.
 #[derive(serde::Serialize)]
 pub struct Step {
+    /// Full register snapshot after executing the instruction (`r0..=r15, xPSR`).
     pub after: [u32; 17],
+    /// Ordered `(reg_index, value)` writes to apply; `PC` (15) is always last.
     pub writes: Vec<(u8, u32)>,
 }
 
@@ -153,6 +191,8 @@ fn taken(cond: u32, f: u32) -> bool {
     yes ^ (cond & 1 != 0)
 }
 
+/// Returns `true` if `h` is the leading halfword of a supported 32-bit Thumb
+/// instruction and [`Stop::wide`] must be supplied.
 pub fn needs_suffix(h: u16) -> bool {
     matches!(h & 0xfbf0, 0xf200 | 0xf2a0 | 0xf240 | 0xf2c0) || h & 0xfe00 == 0xea00
 }
@@ -227,6 +267,10 @@ fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
 }
 
 impl Stop {
+    /// Plans register writes for the instruction at `self.pc`.
+    ///
+    /// Returns `None` if the core state, exception state, address range, or
+    /// instruction encoding requires hardware stepping.
     pub fn plan(&self) -> Option<Step> {
         let pc = self.pc;
         let mut r = self.regs;

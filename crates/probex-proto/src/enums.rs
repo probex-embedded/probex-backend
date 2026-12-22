@@ -18,7 +18,7 @@ pub enum MemoryReadMethod {
 /// Stop reason - why the target halted
 ///
 /// From CONTRACTS.md §3.1
-/// Determined by daemon from firmware dcsr[8:6] cause + secondary evidence
+/// Determined by daemon from firmware `dcsr[8:6]` cause + secondary evidence
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {

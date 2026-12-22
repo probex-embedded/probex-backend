@@ -1,32 +1,93 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Shared by GDB and both workbenches. Solely plans effects on a stopped hart.
-//! The snapshot order is rv32::STOP. No memory/CSR side effects are simulated.
+//! Register-only RV32IC / XAndesPerf stepping planner for halted HPM harts.
+//!
+//! Shared by GDB server, desktop, and WebAssembly workbenches. The register
+//! snapshot order matches `rv32::STOP` (42 words: `x0..=x31`, `pc`, `mstatus`,
+//! `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`,
+//! `dcsr`). No memory or CSR side effects are simulated.
+
 use rv32_breakpoint_step::{Capabilities, Effect};
 
+/// Expected register snapshot length matching `rv32::STOP`.
+const STOP_REG_COUNT: usize = 42;
+/// Index of `pc` in the stop register snapshot.
+const IDX_PC: usize = 32;
+/// Index of `mstatus` in the stop register snapshot.
+const IDX_MSTATUS: usize = 33;
+/// Index of `misa` in the stop register snapshot.
+const IDX_MISA: usize = 34;
+/// Index of `mie` in the stop register snapshot.
+const IDX_MIE: usize = 35;
+/// Index of `mip` in the stop register snapshot.
+const IDX_MIP: usize = 40;
+/// Index of `dcsr` in the stop register snapshot.
+const IDX_DCSR: usize = 41;
+
+/// `misa` bits checked for RV32IC: MXL=01 (32-bit), I (bit 8), C (bit 2).
+const MISA_RV32IC_MASK: u32 = 0xc000_0104;
+const MISA_RV32IC_VALUE: u32 = 0x4000_0104;
+/// `misa` bit for the M (multiply/divide) extension.
+const MISA_M_BIT: u32 = 1 << 12;
+/// `misa` bit for the B (bitmanip) extension.
+const MISA_B_BIT: u32 = 1 << 1;
+
+/// `dcsr` bits checked for M-mode `ebreak` with no pending NMI, `step`, or `stepie`.
+const DCSR_SAFE_MASK: u32 = 0x89cf;
+const DCSR_M_EBREAK_VALUE: u32 = 0x8043;
+/// `mstatus.MIE` global machine interrupt enable bit.
+const MSTATUS_MIE_BIT: u32 = 1 << 3;
+
+/// Debug-module register number base for GPRs (`x0..=x31`).
+const DM_GPR_BASE: u16 = 0x1000;
+/// Debug CSR address for `dpc`.
+const CSR_DPC: u16 = 0x7b1;
+
+/// Plans register writes to emulate one instruction at `pc` on a halted hart.
+///
+/// # Arguments
+///
+/// * `pc` - Halted program counter (must be halfword-aligned and match `regs[32]`).
+/// * `original` - Original instruction bytes before software-breakpoint patching.
+/// * `regs` - 42-word register snapshot in `rv32::STOP` order.
+/// * `andes_perf` - Whether XAndesPerf custom encodings (`0x0b`, `0x2b`, `0x5b`)
+///   are allowed for this core.
+///
+/// # Returns
+///
+/// A list of `(regno, value)` debug writes (optional GPR update followed by
+/// `dpc`), or `None` when the instruction or hart state must execute on hardware.
+/// Callers must also verify that the actual patch bytes match an inserted
+/// software breakpoint rather than a loader's own `ebreak`.
 pub fn plan(pc: u32, original: &[u8], regs: &[u32], andes_perf: bool) -> Option<Vec<(u16, u32)>> {
-    if regs.len() != 42 || regs[0] != 0 || regs[32] != pc || pc & 1 != 0 {
+    if regs.len() != STOP_REG_COUNT || regs[0] != 0 || regs[IDX_PC] != pc || pc & 1 != 0 {
         return None;
     }
-    let (mstatus, misa, mie, mip, dcsr) = (regs[33], regs[34], regs[35], regs[40], regs[41]);
-    // RV32IC, M-mode EBREAK, no pending NMI, STEP, STEPIE or enabled interrupt.
-    // A loader's own EBREAK is not evidence: caller also checks actual patch bytes.
-    if misa & 0xc000_0104 != 0x4000_0104
-        || dcsr & 0x89cf != 0x8043
-        || (mstatus & 8 != 0 && mie & mip != 0)
+    let (mstatus, misa, mie, mip, dcsr) = (
+        regs[IDX_MSTATUS],
+        regs[IDX_MISA],
+        regs[IDX_MIE],
+        regs[IDX_MIP],
+        regs[IDX_DCSR],
+    );
+    // Require RV32IC, M-mode EBREAK, and no pending NMI, STEP, STEPIE, or
+    // enabled interrupt.
+    if misa & MISA_RV32IC_MASK != MISA_RV32IC_VALUE
+        || dcsr & DCSR_SAFE_MASK != DCSR_M_EBREAK_VALUE
+        || (mstatus & MSTATUS_MIE_BIT != 0 && mie & mip != 0)
     {
         return None;
     }
     let caps = Capabilities {
         compressed: true,
-        multiply: misa & (1 << 12) != 0,
-        bitmanip: misa & 2 != 0,
+        multiply: misa & MISA_M_BIT != 0,
+        bitmanip: misa & MISA_B_BIT != 0,
         zbc: false,
     };
     if original.len() == 4 && matches!(original[0] & 0x7f, 0x0b | 0x2b | 0x5b) && !andes_perf {
         return None;
     }
     // Includes XAndesPerf branches and GP arithmetic. LR/SC, AMOs, loads,
-    // stores, fences, privilege changes and unqualified DSP encodings must
+    // stores, fences, privilege changes, and unqualified DSP encodings must
     // execute on the hart. Never model a reservation using debugger writes.
     let Effect::Registers(step) =
         rv32_breakpoint_step::plan(pc, original, regs[..32].try_into().ok()?, caps).ok()?
@@ -35,9 +96,9 @@ pub fn plan(pc: u32, original: &[u8], regs: &[u32], andes_perf: bool) -> Option<
     };
     let mut writes = Vec::with_capacity(2);
     if let Some(reg) = step.write {
-        writes.push((0x1000 + u16::from(reg.register), reg.value));
+        writes.push((DM_GPR_BASE + u16::from(reg.register), reg.value));
     }
-    writes.push((0x7b1, step.next_pc));
+    writes.push((CSR_DPC, step.next_pc));
     Some(writes)
 }
 

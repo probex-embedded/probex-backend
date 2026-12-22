@@ -1175,8 +1175,8 @@ impl Session {
 
     /// Reset the target with the requested mechanism.
     ///
-    /// Drives the firmware's bounded reset transaction; see
-    /// [`reset`](self::reset) module for the phase machine and the token rules.
+    /// Drives the firmware's bounded reset transaction; see the internal
+    /// `reset` module for the phase machine and the token rules.
     ///
     /// ## There is no host-side fallback chain here, and there must not be one
     ///

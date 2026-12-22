@@ -274,7 +274,7 @@ impl From<crate::usb::TransportError> for ProberError {
 /// Classify a core failure.
 ///
 /// Every `ProberError` variant that a caller can act on differently gets its
-/// own `DaemonError`. The rest become [`DaemonError::Other`], which is a
+/// own `DaemonError`. The rest become [`probex_proto::DaemonError::Other`], which is a
 /// countable outcome rather than a silent one.
 impl From<ProberError> for probex_proto::DaemonError {
     fn from(error: ProberError) -> Self {

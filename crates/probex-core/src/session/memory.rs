@@ -1169,8 +1169,8 @@ impl Session {
 
     /// Read a byte range at the widest access width its alignment allows.
     ///
-    /// The mirror of [`write_bytes`], and it exists for the same reason: a
-    /// caller names a start and a length, not an access size. [`read_memory`]
+    /// The mirror of [`Self::write_bytes`], and it exists for the same reason: a
+    /// caller names a start and a length, not an access size. [`Self::read_memory`]
     /// requires **both** the address and the length to divide by the access
     /// size, and the ordinary case in a RISC-V debugger is a 4-byte instruction
     /// at a 2-byte-aligned address — the C extension puts functions there. That
@@ -1178,7 +1178,7 @@ impl Session {
     /// `main` was refused.
     ///
     /// The ends that cannot be aligned go byte-wise and everything between them
-    /// does not, exactly as [`write_bytes`] does it.
+    /// does not, exactly as [`Self::write_bytes`] does it.
     pub fn read_bytes(&mut self, address: u64, length: usize) -> Result<Vec<u8>, ProberError> {
         const WIDEST: u64 = 4;
 

@@ -433,7 +433,7 @@ pub enum IpcRequest {
     /// **The image does not travel in this message.** It follows the frame as
     /// `image_len` raw bytes, because the two encodings are not comparable: a
     /// `Vec<u8>` in JSON costs about four bytes on the wire per byte of image,
-    /// inside a frame capped at [`MAX_FRAME_SIZE`], so the largest image this
+    /// inside a frame capped at `MAX_FRAME_SIZE`, so the largest image this
     /// could carry was about 2 KiB and the daemon refused anything over 1 KiB.
     /// The contract has no such ceiling - it says `flash` takes an image - and
     /// a flash service that cannot program a real one is not one.

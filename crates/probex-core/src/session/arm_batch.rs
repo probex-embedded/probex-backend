@@ -73,16 +73,17 @@ pub enum ArmDapBatchOp {
 }
 
 impl ArmDapBatchOp {
-    /// Capability bit required by this operation in the DFP flag words.
+    /// Returns the capability bit required by this operation in DFP flag words.
     pub fn wire_capability(self) -> u16 {
         self.capability()
     }
 
+    /// Returns whether the probe ignores a DAP fault for this operation.
     pub fn wire_ignores_fault(self) -> bool {
         self.ignores_fault()
     }
 
-    /// Append the operation record, without the tunnel opcode, to a batch body.
+    /// Appends the encoded operation record (without the tunnel opcode) to `body`.
     pub fn encode_wire(self, body: &mut Vec<u8>) -> Result<(), ProberError> {
         self.encode(body)
     }
