@@ -264,7 +264,7 @@ impl ArmLink {
 }
 
 /// Resolved RAM footprint and call addresses, also used for offline FLM analysis.
-#[derive(serde::Serialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 pub struct Layout {
     ram: Range,
     code: u32,

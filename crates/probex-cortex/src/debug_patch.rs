@@ -211,7 +211,7 @@ impl Arm<'_> {
         }
         let uninit = loader.uninit.ok_or("FLM lacks UnInit")?;
         let xip = loader.external_flash;
-        let check_setup = |arm: &mut Self| {
+        let check_setup = |arm: &mut Self, layout: &Layout| {
             if target.bank().setup.is_some() {
                 let script = settings
                     .script
@@ -228,7 +228,7 @@ impl Arm<'_> {
             }
             Ok::<(), String>(())
         };
-        check_setup(self)?;
+        check_setup(self, layout)?;
         for (part, sector) in images.iter().zip(&plan.sectors) {
             if part.region != *sector
                 || part.bytes.len() != sector.size as usize
@@ -242,6 +242,44 @@ impl Arm<'_> {
         self.check_device_id(plan)?;
         let state = self.patch_guard(&reset, core, controller)?;
         controller.check(&state.flash, plan, loader.flash.start)?;
+        let mut active_loader = std::borrow::Cow::Borrowed(loader);
+        let mut active_layout = plan.layout.clone();
+        let relocatable =
+            generic && loader.pinned.is_none() && loader.fixed.is_none_or(|f| f.relocatable);
+        if relocatable {
+            let mut avoid = target.forbidden_ranges().to_vec();
+            avoid.push(self.vector_table_range(core, state.core.vtor)?);
+            if let Some(fixed) = loader.fixed {
+                avoid.push(self.peer_vector_table_range(fixed.secondary_ap, Core::M4)?);
+            }
+            if let Some(msp_lim) = state.core.min_stack_address() {
+                avoid.push(Range::new(0, msp_lim)?);
+            }
+            let regs = self.patch_registers()?;
+            for &sp in &[regs[13], regs[17], regs[18]] {
+                if sp != 0 {
+                    avoid.push(Range::new(sp, 4)?);
+                }
+            }
+            if active_layout.ram.end() <= u64::from(u32::MAX)
+                && avoid.iter().any(|r| r.overlaps(active_layout.ram))
+            {
+                let align = (loader.code_align.max(16) as u32).max(4);
+                let ws = context::pick_debug_workspace(
+                    target.ram_candidates(),
+                    active_layout.ram.size,
+                    align,
+                    &avoid,
+                )
+                .ok_or("No non-overlapping SRAM workspace for debug FLM")?;
+                if let Some(fixed) = active_loader.fixed {
+                    active_loader.to_mut().fixed = Some(fixed.relocated(ws.start)?);
+                }
+                active_layout = Layout::new(&active_loader, ws, target.stack_bytes())?;
+            }
+        }
+        let loader = active_loader.as_ref();
+        let layout = &active_layout;
         let active = Cell::new(false);
         // A successful UnInit alone does not prove that the debugger and
         // CPU can fetch the original XIP window again.
@@ -372,7 +410,7 @@ impl Arm<'_> {
                 };
                 for part in images {
                     let s = part.region;
-                    check_setup(work)?;
+                    check_setup(work, layout)?;
                     if !xip {
                         init(work, 1)?;
                     }

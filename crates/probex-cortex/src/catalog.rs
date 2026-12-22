@@ -1352,7 +1352,7 @@ impl Catalog {
             source_url: None,
             flash_aliases: Vec::new(),
             flash_regions: vec![loader.flash],
-            ram_regions: Vec::new(),
+            ram_regions: vec![Range::new(0x0800_0000, 1024 * 1024).unwrap()],
             dfp_flash: Vec::new(),
             dfp_flash_error: None,
             ap: 1,
