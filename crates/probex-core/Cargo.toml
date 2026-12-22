@@ -1,6 +1,6 @@
 [package]
 name = "probex-core"
-version = "0.2.1"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,7 +10,10 @@ publish.workspace = true
 name = "probex_core"
 
 [features]
-usb-stop-trace = []
+default = []
+# Exposes narrow white-box hooks solely for `probex-transport-native`'s ignored
+# hardware-in-the-loop (HIL) diagnostic tests.
+hil-diagnostics = []
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -19,6 +22,10 @@ thiserror = "1.0"
 # Pure host-side contract types live in probex-proto so callers and firmware
 # session engines share one typed vocabulary without IPC duplication.
 probex-proto = { path = "../probex-proto" }
+# Monotonic time shim (std on native targets, worker imports on wasm32).
+probex-clock = { path = "../probex-clock" }
+# Pure Flash geometry, manifest validation, and internal code-flash metadata.
+probex-flash-meta = { path = "../probex-flash-meta" }
 # **The SEGGER control-block format has one parser, and this is it.** The crate
 # is a port of the same module the desktop utility used, and its descriptor
 # reader already carries the decisions that are easy to get wrong and expensive
@@ -30,9 +37,6 @@ hpm-rtt = { path = "../hpm-rtt" }
 # Reuse the instruction model without its mock target or Linux-only SoftFloat
 # harness. Actual FP instructions execute on the target.
 rv32-breakpoint-step = { path = "../rv32-breakpoint-step", default-features = false }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-nusb = "0.2.5"
 
 [dev-dependencies]
 # For tests with mock transport

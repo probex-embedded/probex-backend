@@ -15,13 +15,19 @@ echo "==> Check architecture boundaries"
 echo "==> Check native workspace & lints"
 cargo clippy --workspace --all-features --lib -- -D warnings
 
+echo "==> Check probex-step feature isolation"
+cargo check -p probex-step --no-default-features --features thumb
+cargo check -p probex-step --no-default-features --features rv32
+
 echo "==> Check rustdoc"
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
 if rustup target list --installed | grep -qx 'wasm32-unknown-unknown'; then
   echo "==> Check wasm32-unknown-unknown targets"
   cargo check --target wasm32-unknown-unknown \
-    -p probex-proto -p probex-core -p probex-script -p probex-step -p rsp -p hpm-rtt
+    -p probex-proto -p probex-clock -p probex-flash-meta -p probex-targets \
+    -p probex-core -p probex-script -p probex-step -p rsp -p hpm-rtt
+  cargo check --target wasm32-unknown-unknown -p probex-step --no-default-features --features thumb
   cargo check --target wasm32-unknown-unknown -p rv32-breakpoint-step --no-default-features
   cargo check --target wasm32-unknown-unknown -p probex-cortex --features bundled-catalog
 else

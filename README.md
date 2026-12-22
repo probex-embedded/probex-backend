@@ -10,28 +10,38 @@ Shared, frontend-agnostic backend workspace for `probex-host-tools` and `probex-
                           \--- git submodule (HTTPS) ----/
                                          |
                                    probex-backend
+
+Layer 4 (native host I/O):  probex-transport-native  (nusb, TCP/Unix proxy, Linux URB)
+Layer 3 (Cortex-M engine):  probex-cortex
+Layer 2 (session & script): probex-core, probex-script
+Layer 1 (device catalog):   probex-targets           (HPM/RISC-V/WCH pure descriptions)
+Layer 0 (pure leaf crates): probex-proto, probex-clock, probex-flash-meta,
+                            probex-step, rv32-breakpoint-step, probex-symbols, rsp, hpm-rtt
 ```
 
-### Workspace Crates
+### Workspace Crates (all version `0.2.1`)
 
-| Crate | Purpose | `wasm32` |
-| :--- | :--- | :---: |
-| `probex-proto` | Wire vocabulary, WCH definitions, and `clock` monotonic time shim | Yes |
-| `probex-core` | Session logic, flash map, soft flash breakpoints, native USB/proxy transport (`not(wasm32)`) | Yes |
-| `probex-script` | `.hpscript` virtual machine | Yes |
-| `probex-targets` | RISC-V / HPM board & XPI device descriptions (pure data) | — |
-| `probex-cortex` | Cortex-M catalog, DFP/FLM engine, `cortex_flash`, `cortex_patch` | Yes (`bundled-catalog`) |
-| `probex-step` | Pure instruction-stepping planners (`thumb_step`, `hpm_step`) | Yes |
-| `rv32-breakpoint-step` | RV32 / XAndesPerf instruction stepping | Yes (`--no-default-features`) |
-| `probex-symbols` | Pure ELF/DWARF/SVD parser | — |
-| `rsp` | Pure GDB Remote Serial Protocol wire codec | Yes |
-| `hpm-rtt` | Software RTT implementation for HPMicro RISC-V MCUs | Yes |
+| Layer | Crate | Purpose | `wasm32` |
+| :---: | :--- | :--- | :---: |
+| 0 | `probex-proto` | Pure wire vocabulary and WCH types (no FFI imports) | Yes |
+| 0 | `probex-clock` | Monotonic `Instant` / `sleep` (`std` on native, worker imports on `wasm32`) | Yes |
+| 0 | `probex-flash-meta` | `flash_map`, `Manifest`, and WCH / GD32VF103 code-flash metadata | Yes |
+| 0 | `probex-step` | Instruction-stepping planners (`thumb` and `rv32` Cargo features) | Yes |
+| 0 | `rv32-breakpoint-step` | RV32 / XAndesPerf instruction stepping | Yes (`--no-default-features`) |
+| 0 | `probex-symbols` | Pure ELF/DWARF/SVD parser | — |
+| 0 | `rsp` | Pure GDB Remote Serial Protocol wire codec | Yes |
+| 0 | `hpm-rtt` | Software RTT implementation for HPMicro RISC-V MCUs | Yes |
+| 1 | `probex-targets` | HPM/RISC-V boards, XPI manifests, and WCH series table (`wch-cores.tsv`) | Yes |
+| 2 | `probex-script` | `.hpscript` virtual machine | Yes |
+| 2 | `probex-core` | Session engine, framing, `TunnelTransport`, soft flash breakpoints (no `nusb`) | Yes |
+| 3 | `probex-cortex` | Cortex-M catalog, DFP/FLM engine, `cortex_flash`, `cortex_patch` | Yes (`bundled-catalog`) |
+| 4 | `probex-transport-native` | Native `UsbTransport`, probe discovery, TCP/Unix proxy, and HIL tests | Native only |
 
 ### Shared Assets
 
 - `flashloader/`: WCH (`code_flash.c`, guarded by `#ifdef PROBEX_WCH_PACKAGE_ID`) and RV32 flashloaders.
-- `desktop/assets/`: embedded FLM & catalog assets consumed by `probex-cortex` (paths preserved from `probex-host-tools` to minimize diff churn during submodule adoption).
-- `desktop/tools/` & `desktop/examples/cortex-m-attach.hpscript`: embedded scripts and test fixtures referenced by `probex-cortex`.
+- `assets/`: embedded FLM & catalog assets consumed by `probex-cortex`.
+- `tools/` & `fixtures/examples/cortex-m-attach.hpscript`: embedded scripts and test fixtures referenced by `probex-cortex`.
 - `docs/flm-audit/page-debug-review.tsv` & `docs/stm32-sector-admission.tsv`: audit tables verified by `probex-cortex`.
 
 ## Consuming via Git Submodule

@@ -436,6 +436,12 @@ impl From<ProberError> for probex_proto::DaemonError {
 /// classified by first becoming a `ProberError`, which is where the mapping
 /// from transport failures to semantic ones already lives (see the `impl`
 /// above); a second mapping would be a second place for the two to disagree.
+impl From<probex_flash_meta::ManifestError> for ProberError {
+    fn from(error: probex_flash_meta::ManifestError) -> Self {
+        Self::Protocol(error.0)
+    }
+}
+
 impl From<crate::usb::TransportError> for probex_proto::DaemonError {
     fn from(error: crate::usb::TransportError) -> Self {
         probex_proto::DaemonError::from(ProberError::from(error))

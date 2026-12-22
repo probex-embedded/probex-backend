@@ -99,9 +99,8 @@ impl FlashBank {
     fn checked_profile(
         &self,
         manifest: &str,
-    ) -> Result<(probex_core::FlashloaderManifest, serde_json::Value), String> {
-        let loader =
-            probex_core::FlashloaderManifest::from_json(manifest).map_err(|e| e.to_string())?;
+    ) -> Result<(probex_flash_meta::Manifest, serde_json::Value), String> {
+        let loader = probex_flash_meta::Manifest::from_json(manifest).map_err(|e| e.to_string())?;
         if loader.flash_base != self.config.flash_base
             || loader.xpi_base != self.config.controller_base
         {
@@ -122,8 +121,7 @@ impl FlashBank {
 /// Custom script windows must participate in the same controller identity
 /// checks as built-in windows, even if they are absent from the SDK.
 pub fn script_bank(base: u32, length: u32, manifest: &str) -> Result<FlashBank, String> {
-    let loader =
-        probex_core::FlashloaderManifest::from_json(manifest).map_err(|e| e.to_string())?;
+    let loader = probex_flash_meta::Manifest::from_json(manifest).map_err(|e| e.to_string())?;
     if loader.flash_base != base || length == 0 {
         return Err(format!("Invalid script Flash window at {base:#010x}"));
     }
@@ -331,7 +329,7 @@ pub fn plan<'a>(
             ])
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let pieces = probex_core::flash_map::plan(&windows, &spans)?;
+    let pieces = probex_flash_meta::flash_map::plan(&windows, &spans)?;
     // A controller window can exceed the per-request IPC payload limit.
     let mut result = Vec::new();
     for piece in pieces {
@@ -389,7 +387,7 @@ pub fn preflight<'a, 'b>(
         let sector = u64::from(geometry.sector_size);
         let end = group.last().unwrap();
         let size = u64::from(end.address - bank.config.flash_base) + end.bytes.len() as u64;
-        probex_core::flash_map::check_nor_geometry(
+        probex_flash_meta::flash_map::check_nor_geometry(
             geometry.total_size,
             geometry.page_size,
             geometry.sector_size,
@@ -476,7 +474,7 @@ mod tests {
             );
             for bank in &banks {
                 let json = bank.config.manifest(board).unwrap();
-                let loader = probex_core::FlashloaderManifest::from_json(&json).unwrap();
+                let loader = probex_flash_meta::Manifest::from_json(&json).unwrap();
                 assert!(loader.loader_hart_only);
                 assert_eq!(loader.flash_base, bank.config.flash_base);
             }
@@ -490,7 +488,7 @@ mod tests {
         let primary = default_bank("hpm6200evk").unwrap();
         let json = primary.config.manifest("hpm6200evk").unwrap();
         assert!(
-            !probex_core::FlashloaderManifest::from_json(&json)
+            !probex_flash_meta::Manifest::from_json(&json)
                 .unwrap()
                 .loader_hart_only
         );

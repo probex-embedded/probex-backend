@@ -18,7 +18,7 @@ use super::{
     MAX_LOADER,
 };
 
-const BUNDLE: &[u8] = include_bytes!("../../../desktop/assets/programmer-catalog.zip");
+const BUNDLE: &[u8] = include_bytes!("../../../assets/programmer-catalog.zip");
 const SCRIPT_INDEX: &str = "script-index.tsv";
 const INPUTS: &[(Source, &str, &str)] = &[
     (
@@ -174,9 +174,9 @@ pub(super) fn supply_ram(devices: &mut [Device]) -> Result<(), String> {
         ranges: Vec<(u32, u32)>,
     }
     let mut index = BTreeMap::new();
-    for line in include_str!("../../../desktop/assets/cortex-sram.jsonl")
+    for line in include_str!("../../../assets/cortex-sram.jsonl")
         .lines()
-        .chain(include_str!("../../../desktop/assets/cortex-sram-extra.jsonl").lines())
+        .chain(include_str!("../../../assets/cortex-sram-extra.jsonl").lines())
     {
         let group: Group<'_> = serde_json::from_str(line).map_err(show)?;
         let ranges = group
@@ -233,8 +233,7 @@ struct BankGeometry {
 fn read_devices() -> Result<Vec<Device>, String> {
     // Some MCUX packs use the family maximum for every package.
     let geometry: BTreeMap<String, BankGeometry> =
-        serde_json::from_str(include_str!("../../../desktop/tools/kinetis-banks.json"))
-            .map_err(show)?;
+        serde_json::from_str(include_str!("../../../tools/kinetis-banks.json")).map_err(show)?;
     let mut archive = open()?;
     let data = pack_file(&mut archive, "", "devices.json", MAX_DESCRIPTION)?;
     let records: Vec<Record> = serde_json::from_slice(&data).map_err(show)?;
@@ -286,7 +285,7 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
         {
             return Some((
                 "scripts/NXP/KW43-MCXW70/CPU0.hpscript",
-                include_str!("../../../desktop/tools/scripts/kw43-mcxw70-attach.hpscript"),
+                include_str!("../../../tools/scripts/kw43-mcxw70-attach.hpscript"),
             ));
         }
         if device.ap == 0
@@ -297,20 +296,18 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
         {
             return Some((
                 "scripts/NXP/KW45-K32W148/CPU0.hpscript",
-                include_str!("../../../desktop/tools/scripts/kw45-app-attach.hpscript"),
+                include_str!("../../../tools/scripts/kw45-app-attach.hpscript"),
             ));
         }
         if matches!(device.name.as_str(), "KW47B42ZB7AFTA" | "MCXW727CMFTA") {
             return match (device.ap, device.processor.as_deref()) {
                 (0, Some("CPU0")) => Some((
                     "scripts/NXP/KW47-MCXW72/CPU0.hpscript",
-                    include_str!("../../../desktop/tools/scripts/kw47-mcxw72-app-attach.hpscript"),
+                    include_str!("../../../tools/scripts/kw47-mcxw72-app-attach.hpscript"),
                 )),
                 (1, Some("Radio")) => Some((
                     "scripts/NXP/KW47-MCXW72/Radio.hpscript",
-                    include_str!(
-                        "../../../desktop/tools/scripts/kw47-mcxw72-radio-attach.hpscript"
-                    ),
+                    include_str!("../../../tools/scripts/kw47-mcxw72-radio-attach.hpscript"),
                 )),
                 _ => None,
             };
@@ -326,7 +323,7 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     {
         return Some((
             "scripts/NXP/KV58/attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/kv58-attach.hpscript"),
+            include_str!("../../../tools/scripts/kv58-attach.hpscript"),
         ));
     }
     if device.vendor == "NXP"
@@ -339,20 +336,20 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     {
         return Some((
             "scripts/NXP/MCXW71/attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/mcxw71-attach.hpscript"),
+            include_str!("../../../tools/scripts/mcxw71-attach.hpscript"),
         ));
     }
     if device.vendor == "NXP" && device.core == "Cortex-M23" && device.ap == 0 {
         if device.name.starts_with("MCXC352") {
             return Some((
                 "scripts/NXP/MCXC352/debug.hpscript",
-                include_str!("../../../desktop/tools/scripts/mcxc352-attach.hpscript"),
+                include_str!("../../../tools/scripts/mcxc352-attach.hpscript"),
             ));
         }
         if device.name.starts_with("MCXC353") {
             return Some((
                 "scripts/NXP/MCXC353/debug.hpscript",
-                include_str!("../../../desktop/tools/scripts/mcxc353-attach.hpscript"),
+                include_str!("../../../tools/scripts/mcxc353-attach.hpscript"),
             ));
         }
     }
@@ -367,13 +364,13 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     {
         return Some((
             "scripts/NXP/KE0x-FRDM/debug.hpscript",
-            include_str!("../../../desktop/tools/scripts/kinetis-ke0x-frdm.hpscript"),
+            include_str!("../../../tools/scripts/kinetis-ke0x-frdm.hpscript"),
         ));
     }
     if device.vendor == "NXP" && device.family == "LPC812" && device.ap == 0 {
         return Some((
             "scripts/NXP/LPC812/debug.hpscript",
-            include_str!("../../../desktop/tools/scripts/lpc812.hpscript"),
+            include_str!("../../../tools/scripts/lpc812.hpscript"),
         ));
     }
     if device.vendor == "NXP"
@@ -396,7 +393,7 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     {
         return Some((
             "scripts/NXP/LPC541xx/debug.hpscript",
-            include_str!("../../../desktop/tools/scripts/lpc541xx.hpscript"),
+            include_str!("../../../tools/scripts/lpc541xx.hpscript"),
         ));
     }
     if device.vendor == "NXP"
@@ -409,7 +406,7 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     {
         return Some((
             "scripts/NXP/LPC51U68/cm0plus.hpscript",
-            include_str!("../../../desktop/tools/scripts/lpc51u68-cm0plus.hpscript"),
+            include_str!("../../../tools/scripts/lpc51u68-cm0plus.hpscript"),
         ));
     }
     // Only these part numbers share the LPC55S6x debug mailbox and core layout.
@@ -431,13 +428,13 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
             (Some("cm33_core0"), 0) => {
                 return Some((
                     "scripts/NXP/LPC55S6x/cm33_core0.hpscript",
-                    include_str!("../../../desktop/tools/scripts/lpc55s6x-cpu0.hpscript"),
+                    include_str!("../../../tools/scripts/lpc55s6x-cpu0.hpscript"),
                 ))
             }
             (Some("cm33_core1"), 1) => {
                 return Some((
                     "scripts/NXP/LPC55S6x/cm33_core1.hpscript",
-                    include_str!("../../../desktop/tools/scripts/lpc55s6x-cpu1.hpscript"),
+                    include_str!("../../../tools/scripts/lpc55s6x-cpu1.hpscript"),
                 ))
             }
             _ => {}
@@ -449,11 +446,11 @@ fn fallback_script(device: &Device) -> Option<(&'static str, &'static str)> {
     match device.banks.first()?.origin {
         Origin::Bundled(Source::Stm32F3 | Source::Stm32Expanded) => Some((
             "scripts/STMicroelectronics/common/coresight-vendor-check.hpscript",
-            include_str!("../../../desktop/tools/scripts/stm32f3-attach.hpscript"),
+            include_str!("../../../tools/scripts/stm32f3-attach.hpscript"),
         )),
         Origin::Bundled(Source::Nxp) => Some((
             "scripts/NXP/common/mem-ap0.hpscript",
-            include_str!("../../../desktop/tools/scripts/nxp-open-swd.hpscript"),
+            include_str!("../../../tools/scripts/nxp-open-swd.hpscript"),
         )),
         _ => None,
     }

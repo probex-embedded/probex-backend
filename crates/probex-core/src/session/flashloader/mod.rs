@@ -71,124 +71,21 @@ const MSTATUS_MIE_BITS: u32 = 0xF;
 /// The loader's argument width on this target.
 const XLEN_BYTES: u8 = 4;
 
-/// One callable entry in the function table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Entry {
-    Init,
-    Erase,
-    Program,
-    ProgramPingPong,
-    Read,
-    GetInfo,
-    EraseChip,
-    Deinit,
-    VerifyChecksum,
-    ReadJedecId,
-    ReadFlashIdentity,
-    ReadFlashIdentityV2,
-    ReadSfdp,
-    ExportRuntime,
-}
+pub use probex_flash_meta::{
+    sha256_hex as image_sha256, Borrowed, CodeFlash, Entry, Gd32vf103Flash, Manifest, WchCodeFlash,
+};
 
-impl Entry {
-    fn key(self) -> &'static str {
-        match self {
-            Entry::Init => "init",
-            Entry::Erase => "erase",
-            Entry::Program => "program",
-            Entry::ProgramPingPong => "program_ping_pong",
-            Entry::Read => "read",
-            Entry::GetInfo => "get_info",
-            Entry::EraseChip => "erase_chip",
-            Entry::Deinit => "deinit",
-            Entry::VerifyChecksum => "verify_checksum",
-            Entry::ReadJedecId => "read_jedec_id",
-            Entry::ReadFlashIdentity => "read_flash_identity",
-            Entry::ReadFlashIdentityV2 => "read_flash_identity_v2",
-            Entry::ReadSfdp => "read_sfdp",
-            Entry::ExportRuntime => "export_runtime",
-        }
-    }
-}
 mod gd32vf103;
-mod manifest;
 mod wch;
 
-pub use gd32vf103::Gd32vf103Flash;
-pub use manifest::{Borrowed, Manifest};
-pub use wch::WchCodeFlash;
-
-#[derive(Clone, Copy, Debug)]
-pub enum CodeFlash {
-    Wch(WchCodeFlash),
-    Gd32vf103(Gd32vf103Flash),
-}
-
-impl CodeFlash {
-    pub const BASE: u32 = 0x0800_0000;
-
-    pub fn for_part(part: &str) -> Option<Self> {
-        WchCodeFlash::for_part(part)
-            .map(Self::Wch)
-            .or_else(|| Gd32vf103Flash::for_part(part).map(Self::Gd32vf103))
+pub(in crate::session) fn identify_code_flash(
+    profile: CodeFlash,
+    session: &mut Session,
+) -> Result<(), ProberError> {
+    match profile {
+        CodeFlash::Wch(profile) => wch::identify(profile, session),
+        CodeFlash::Gd32vf103(profile) => gd32vf103::identify(profile, session),
     }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Wch(profile) => profile.name(),
-            Self::Gd32vf103(profile) => profile.name(),
-        }
-    }
-
-    pub fn geometry(self) -> (u32, u32, u32) {
-        match self {
-            Self::Wch(wch) => (wch.size(), WchCodeFlash::SECTOR_SIZE, 256),
-            Self::Gd32vf103(gd) => (
-                gd.size(),
-                Gd32vf103Flash::SECTOR_SIZE,
-                Gd32vf103Flash::SECTOR_SIZE,
-            ),
-        }
-    }
-
-    pub(in crate::session) fn identify(self, session: &mut Session) -> Result<(), ProberError> {
-        match self {
-            Self::Wch(profile) => profile.identify(session),
-            Self::Gd32vf103(profile) => profile.identify(session),
-        }
-    }
-
-    pub fn flash_address(self, address: u64, length: usize) -> Option<u32> {
-        match self {
-            Self::Wch(profile) => profile.flash_address(address, length),
-            Self::Gd32vf103(profile) => profile.flash_address(address, length),
-        }
-    }
-
-    pub fn transports(self) -> &'static [probex_proto::TransportType] {
-        match self {
-            Self::Wch(profile) => profile.transports(),
-            Self::Gd32vf103(_) => &[probex_proto::TransportType::Jtag4Wire],
-        }
-    }
-
-    pub fn manifest_reference(self) -> String {
-        match self {
-            Self::Wch(profile) => profile.manifest_reference().into(),
-            Self::Gd32vf103(profile) => profile.manifest_reference(),
-        }
-    }
-
-    pub fn loader(self) -> Result<Loader, ProberError> {
-        match self {
-            Self::Wch(profile) => Loader::for_wch(profile),
-            Self::Gd32vf103(profile) => Loader::for_gd32vf103(profile),
-        }
-    }
-}
-
-pub(super) fn image_sha256(image: &[u8]) -> String {
-    manifest::sha256_hex(image)
 }
 
 /// **The geometry type, re-exported rather than redefined.**

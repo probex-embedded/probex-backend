@@ -3437,7 +3437,7 @@ mod tests {
                 .unwrap();
         }
         Script::parse(include_str!(
-            "../../../desktop/examples/cortex-m-attach.hpscript"
+            "../../../fixtures/examples/cortex-m-attach.hpscript"
         ))
         .unwrap();
     }

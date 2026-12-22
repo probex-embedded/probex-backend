@@ -2,7 +2,10 @@
 resolver = "2"
 members = [
     "crates/probex-proto",
+    "crates/probex-clock",
+    "crates/probex-flash-meta",
     "crates/probex-core",
+    "crates/probex-transport-native",
     "crates/probex-script",
     "crates/probex-targets",
     "crates/probex-cortex",
@@ -14,6 +17,7 @@ members = [
 ]
 
 [workspace.package]
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.87"
 license = "BSD-3-Clause"
@@ -26,4 +30,3 @@ type_complexity = "allow"
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
-

@@ -39,7 +39,10 @@ use probex_proto::{
 };
 use serde::{Deserialize, Serialize};
 
+pub mod wch;
 pub mod xpi;
+
+pub use wch::wch_series_core;
 
 /// The board values, bundled.
 const BUNDLED: &str = include_str!("../boards.json");
@@ -338,7 +341,7 @@ impl Boards {
         transport: TransportType,
         base: u64,
         len: usize,
-    ) -> Result<Option<(probex_core::WchCodeFlash, u64)>, String> {
+    ) -> Result<Option<(probex_flash_meta::WchCodeFlash, u64)>, String> {
         let Some(profile) = self
             .resolve_device(board)
             .ok()
@@ -355,12 +358,12 @@ impl Boards {
         Ok(Some((profile, u64::from(addr))))
     }
 
-    pub fn wch_flash(&self, board: &str) -> Option<probex_core::WchCodeFlash> {
-        probex_core::WchCodeFlash::for_part(&self.boards.get(board)?.part_number)
+    pub fn wch_flash(&self, board: &str) -> Option<probex_flash_meta::WchCodeFlash> {
+        probex_flash_meta::WchCodeFlash::for_part(&self.boards.get(board)?.part_number)
     }
 
-    pub fn riscv_code_flash(&self, board: &str) -> Option<probex_core::RiscvCodeFlash> {
-        probex_core::RiscvCodeFlash::for_part(&self.boards.get(board)?.part_number)
+    pub fn riscv_code_flash(&self, board: &str) -> Option<probex_flash_meta::CodeFlash> {
+        probex_flash_meta::CodeFlash::for_part(&self.boards.get(board)?.part_number)
     }
 
     /// Refuse a board this build does not carry.

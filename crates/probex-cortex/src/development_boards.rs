@@ -1633,7 +1633,7 @@ mod tests {
         }
 
         let script = Program::parse(include_str!(
-            "../../../desktop/assets/renesas-ra8/prepare-mram.hpscript"
+            "../../../assets/renesas-ra8/prepare-mram.hpscript"
         ))
         .unwrap();
         for (active, halted) in [(false, false), (true, true), (true, false)] {
@@ -1943,12 +1943,10 @@ mod tests {
                 }
             }
         }
-        let cm33 = Program::parse(include_str!(
-            "../../../desktop/tools/scripts/rt118x-cm33.hpscript"
-        ))
-        .unwrap();
+        let cm33 =
+            Program::parse(include_str!("../../../tools/scripts/rt118x-cm33.hpscript")).unwrap();
         let cm7 = Program::parse(include_str!(
-            "../../../desktop/tools/scripts/rt118x-cm7-attach.hpscript"
+            "../../../tools/scripts/rt118x-cm7-attach.hpscript"
         ))
         .unwrap();
         for (release, wait, checks) in [(0, 0, 0), (1, 0x10, 0), (1, 0, 1)] {
@@ -2469,7 +2467,7 @@ mod tests {
             reset: false,
         };
         let script = Program::parse(include_str!(
-            "../../../desktop/tools/scripts/hc32-efm-attach.hpscript"
+            "../../../tools/scripts/hc32-efm-attach.hpscript"
         ))
         .unwrap();
         script
@@ -2679,10 +2677,8 @@ mod tests {
             reset: false,
             halted: false,
         };
-        let script = Program::parse(include_str!(
-            "../../../desktop/assets/nsing-h76/board.hpscript"
-        ))
-        .unwrap();
+        let script =
+            Program::parse(include_str!("../../../assets/nsing-h76/board.hpscript")).unwrap();
         script
             .run_with_state("ResetTarget", &[], &mut core, &mut None)
             .unwrap();
@@ -3279,7 +3275,7 @@ mod tests {
 pub fn supported() -> &'static [Board] {
     static BOARDS: OnceLock<Vec<Board>> = OnceLock::new();
     BOARDS.get_or_init(|| {
-        let nxp = include_str!("../../../desktop/assets/nxp-development-boards.tsv")
+        let nxp = include_str!("../../../assets/nxp-development-boards.tsv")
             .lines()
             .skip(1)
             .filter(|line| !line.is_empty())
@@ -3301,7 +3297,7 @@ pub fn supported() -> &'static [Board] {
                     source,
                 }
             });
-        let others = include_str!("../../../desktop/assets/development-boards.tsv")
+        let others = include_str!("../../../assets/development-boards.tsv")
             .lines()
             .skip(1)
             .map(|line| {
@@ -3332,8 +3328,7 @@ pub fn supported() -> &'static [Board] {
 }
 
 pub fn apply_pyocd_aliases(catalog: &mut Catalog) {
-    const STANDARD_ATTACH: &str =
-        include_str!("../../../desktop/tools/scripts/nxp-open-swd.hpscript");
+    const STANDARD_ATTACH: &str = include_str!("../../../tools/scripts/nxp-open-swd.hpscript");
 
     for board in supported()
         .iter()
@@ -3365,9 +3360,7 @@ pub fn apply_pyocd_aliases(catalog: &mut Catalog) {
                 let attach = match board.vendor {
                     "NXP" if board.part == "MKE18F512VLL16" => Some((
                         "scripts/NXP/MKE18F16/attach.hpscript",
-                        include_str!(
-                            "../../../desktop/tools/scripts/kinetis-ke18f16-attach.hpscript"
-                        ),
+                        include_str!("../../../tools/scripts/kinetis-ke18f16-attach.hpscript"),
                     )),
                     "NXP" => Some(("scripts/NXP/common/mem-ap0.hpscript", STANDARD_ATTACH)),
                     "XHSC" => xhsc_script(board.part),
@@ -3386,23 +3379,23 @@ fn xhsc_script(part: &str) -> Option<(&'static str, &'static str)> {
     Some(match part.get(..8)? {
         "HC32F334" => (
             "scripts/XHSC/hc32-efm-attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/hc32-efm-attach.hpscript"),
+            include_str!("../../../tools/scripts/hc32-efm-attach.hpscript"),
         ),
         "HC32F448" => (
             "scripts/XHSC/hc32f448-attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/hc32f448-attach.hpscript"),
+            include_str!("../../../tools/scripts/hc32f448-attach.hpscript"),
         ),
         "HC32F460" => (
             "scripts/XHSC/hc32f460-attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/hc32f460-attach.hpscript"),
+            include_str!("../../../tools/scripts/hc32f460-attach.hpscript"),
         ),
         "HC32F472" => (
             "scripts/XHSC/hc32f472-attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/hc32f472-attach.hpscript"),
+            include_str!("../../../tools/scripts/hc32f472-attach.hpscript"),
         ),
         "HC32F4A0" => (
             "scripts/XHSC/hc32f4a0-attach.hpscript",
-            include_str!("../../../desktop/tools/scripts/hc32f4a0-attach.hpscript"),
+            include_str!("../../../tools/scripts/hc32f4a0-attach.hpscript"),
         ),
         _ => return None,
     })

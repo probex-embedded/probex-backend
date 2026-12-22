@@ -1,114 +1,41 @@
 // SPDX-License-Identifier: BSD-3-Clause
+//! Target-side runner helpers for WCH QingKe internal Code Flash.
 
-use super::{Loader, Manifest};
+use super::{CodeFlash, Loader, Manifest, WchCodeFlash};
 use crate::{ProberError, Session};
-use probex_proto::TransportType;
 
 const IMAGE: &[u8] = include_bytes!("../../../../../flashloader/wch/code_flash.bin");
-pub(super) const IMAGE_SHA256: &str =
-    "a0cb81c159f3049b619ecc62317794deac96d2796d301ac3cda268df82b1a870";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WchCodeFlash {
-    Ch32x315,
-    Ch32v407,
-}
-
-impl WchCodeFlash {
-    pub const BASE: u32 = 0x0800_0000;
-    pub const SECTOR_SIZE: u32 = 4096;
-
-    pub fn for_part(part: &str) -> Option<Self> {
-        match part {
-            "CH32X315" | "CH32X315CCU6" | "CH32X315MCU6" | "CH32X315WCU6" => Some(Self::Ch32x315),
-            "CH32V407VET6" => Some(Self::Ch32v407),
-            _ => None,
-        }
+/// Checks the silicon identification word while the hart is halted, before lending RAM.
+pub(in crate::session) fn identify(
+    profile: WchCodeFlash,
+    session: &mut Session,
+) -> Result<(), ProberError> {
+    let kind = session.configured_transport.map(|(kind, _)| kind);
+    if !matches!(kind, Some(5 | 6)) {
+        return Err(ProberError::Protocol(format!(
+            "{} needs a configured WCH debug interface",
+            profile.name()
+        )));
     }
-
-    pub fn manifest_reference(self) -> &'static str {
-        match self {
-            Self::Ch32x315 => r#"{"wch_code_flash":"CH32X315"}"#,
-            Self::Ch32v407 => r#"{"wch_code_flash":"CH32V407VET6"}"#,
-        }
+    let raw = session.read_flashloader_ram(0x1fff_f704, 4, 4)?;
+    let actual = u32::from_le_bytes(
+        raw.try_into()
+            .map_err(|_| ProberError::Protocol("short WCH chip identification word".into()))?,
+    );
+    if actual & 0xffff_fff0 != profile.chip_id() {
+        return Err(ProberError::Protocol(format!(
+            "{} chip ID mismatch: expected {:#010x}, read {actual:#010x}",
+            profile.name(),
+            profile.chip_id()
+        )));
     }
-
-    pub(super) fn from_reference(reference: &str) -> Option<Self> {
-        [Self::Ch32x315, Self::Ch32v407]
-            .into_iter()
-            .find(|profile| profile.manifest_reference() == reference.trim())
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Ch32x315 => "CH32X315",
-            Self::Ch32v407 => "CH32V407VET6",
-        }
-    }
-
-    pub fn size(self) -> u32 {
-        match self {
-            Self::Ch32x315 => 480 * 1024,
-            Self::Ch32v407 => 512 * 1024,
-        }
-    }
-
-    /// WCH's linker scripts can use the boot alias at zero for the same Code Flash.
-    pub fn flash_address(self, address: u64, length: usize) -> Option<u32> {
-        let base = u64::from(Self::BASE);
-        let offset = if address >= base {
-            address - base
-        } else {
-            address
-        };
-        if length != 0 && offset.checked_add(length as u64)? <= u64::from(self.size()) {
-            Some(Self::BASE + offset as u32)
-        } else {
-            None
-        }
-    }
-
-    pub fn transports(self) -> &'static [TransportType] {
-        match self {
-            Self::Ch32x315 | Self::Ch32v407 => &[TransportType::WchSdi, TransportType::WchRvswd],
-        }
-    }
-
-    pub(super) fn chip_id(self) -> u32 {
-        match self {
-            Self::Ch32x315 => 0x3150_0010,
-            Self::Ch32v407 => 0x4670_0010,
-        }
-    }
-
-    /// Check the silicon identification word while the hart is halted, before lending RAM.
-    pub(in crate::session) fn identify(self, session: &mut Session) -> Result<(), ProberError> {
-        let kind = session.configured_transport.map(|(kind, _)| kind);
-        if !matches!(kind, Some(5 | 6)) {
-            return Err(ProberError::Protocol(format!(
-                "{} needs a configured WCH debug interface",
-                self.name()
-            )));
-        }
-        let raw = session.read_flashloader_ram(0x1fff_f704, 4, 4)?;
-        let actual = u32::from_le_bytes(
-            raw.try_into()
-                .map_err(|_| ProberError::Protocol("short WCH chip identification word".into()))?,
-        );
-        if actual & 0xffff_fff0 != self.chip_id() {
-            return Err(ProberError::Protocol(format!(
-                "{} chip ID mismatch: expected {:#010x}, read {actual:#010x}",
-                self.name(),
-                self.chip_id()
-            )));
-        }
-        Ok(())
-    }
+    Ok(())
 }
 
 impl Loader {
     pub fn for_wch(profile: WchCodeFlash) -> Result<Self, ProberError> {
-        let manifest = Manifest::code_flash(super::CodeFlash::Wch(profile));
+        let manifest = Manifest::code_flash(CodeFlash::Wch(profile));
         manifest.check_image(IMAGE)?;
         Ok(Self {
             manifest,

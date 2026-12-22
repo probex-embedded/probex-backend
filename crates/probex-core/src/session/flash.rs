@@ -42,10 +42,6 @@ impl Default for FlashPolicy {
 #[path = "flash_delta.rs"]
 mod flash_delta;
 
-#[cfg(test)]
-#[path = "flash_pipeline_profile_hil.rs"]
-mod flash_pipeline_profile_hil;
-
 impl Session {
     pub(super) fn prepare_flash_runtime(
         &mut self,
@@ -153,7 +149,7 @@ impl Session {
     ) -> Result<super::loader_context::LoaderContext, ProberError> {
         let profile = loader.manifest().code_flash;
         if let Some(profile) = profile {
-            profile.identify(self)?;
+            super::flashloader::identify_code_flash(profile, self)?;
         }
         self.save_rv32_loader_context(profile.is_none())
     }
@@ -545,6 +541,37 @@ impl Session {
     /// Factored out when the second erase arrived: the chip erase and the range
     /// erase differ only in the call in the middle, and two copies of this
     /// sequence would be two chances to get the restore wrong.
+    /// White-box wrapper around `with_flash_loader` for ignored HIL diagnostics.
+    #[cfg(feature = "hil-diagnostics")]
+    pub fn with_flash_loader_for_hil<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self, &flashloader::Loader, u32) -> Result<T, ProberError>,
+    ) -> Result<T, ProberError> {
+        self.with_flash_loader(body)
+    }
+
+    /// White-box wrapper around `read_flashloader_ram` for ignored HIL diagnostics.
+    #[cfg(feature = "hil-diagnostics")]
+    pub fn read_flashloader_ram_for_hil(
+        &mut self,
+        address: u64,
+        access_size: u8,
+        length: usize,
+    ) -> Result<Vec<u8>, ProberError> {
+        self.read_flashloader_ram(address, access_size, length)
+    }
+
+    /// White-box wrapper around `write_flashloader_ram` for ignored HIL diagnostics.
+    #[cfg(feature = "hil-diagnostics")]
+    pub fn write_flashloader_ram_for_hil(
+        &mut self,
+        address: u64,
+        access_size: u8,
+        data: &[u8],
+    ) -> Result<(), ProberError> {
+        self.write_flashloader_ram(address, access_size, data)
+    }
+
     fn with_flash_loader<T>(
         &mut self,
         body: impl FnOnce(&mut Self, &flashloader::Loader, u32) -> Result<T, ProberError>,
@@ -1471,6 +1498,11 @@ const CHECKSUM_UNIT: usize = 64 * 1024;
 /// before this was used to decide whether a flash write took. A digest that
 /// quietly used a different variant would report every image as corrupt, or
 /// worse, every corrupt image as fine.
+#[cfg(feature = "hil-diagnostics")]
+pub fn hil_crc32(data: &[u8]) -> u32 {
+    crc32(data)
+}
+
 fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for byte in data {

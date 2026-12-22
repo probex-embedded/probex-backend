@@ -1,6 +1,6 @@
 [package]
 name = "rsp"
-version = "0.2.1"
+version.workspace = true
 description = "GDB Remote Serial Protocol codec, for both the server and the client role"
 edition.workspace = true
 rust-version.workspace = true

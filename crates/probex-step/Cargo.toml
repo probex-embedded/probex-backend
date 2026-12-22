@@ -1,14 +1,19 @@
 [package]
 name = "probex-step"
-version = "0.1.0"
+version.workspace = true
 description = "Pure instruction-stepping planners for Cortex-M Thumb and RV32/XAndesPerf targets"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["thumb", "rv32"]
+thumb = []
+rv32 = ["dep:rv32-breakpoint-step"]
+
 [dependencies]
-rv32-breakpoint-step = { path = "../rv32-breakpoint-step", default-features = false }
+rv32-breakpoint-step = { path = "../rv32-breakpoint-step", default-features = false, optional = true }
 serde = { version = "1.0", features = ["derive"] }
 
 [lints]

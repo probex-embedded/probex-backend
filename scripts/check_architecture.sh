@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
+# Enforces the crate layering documented in README.md and CONTRIBUTING.md.
 set -euo pipefail
 
 for tool in grep cargo; do
@@ -35,20 +36,39 @@ for manifest in Cargo.toml crates/*/Cargo.toml; do
   fi
 done
 
-if matches_file 'probex-(core|runtime)|nusb' crates/probex-symbols/Cargo.toml; then
-  fail "probex-symbols must stay free of USB/runtime dependencies"
+# Only probex-transport-native may depend on nusb or host USB/socket transports.
+for manifest in crates/*/Cargo.toml; do
+  [[ "$manifest" == crates/probex-transport-native/Cargo.toml ]] && continue
+  if matches_file '^[[:space:]]*nusb[[:space:]]*=' "$manifest"; then
+    fail "native USB dependency 'nusb' is only allowed in crates/probex-transport-native/Cargo.toml (found in $manifest)"
+  fi
+done
+
+# Pure leaf crates must stay free of upper-layer dependencies.
+for leaf in probex-proto probex-clock rsp hpm-rtt rv32-breakpoint-step probex-symbols; do
+  if matches_file 'probex-(core|cortex|script|targets|flash-meta|transport-native)' "crates/${leaf}/Cargo.toml"; then
+    fail "$leaf must stay a pure leaf crate"
+  fi
+done
+
+# probex-flash-meta may only depend on probex-proto.
+if matches_file 'probex-(core|cortex|script|targets|transport-native)' crates/probex-flash-meta/Cargo.toml; then
+  fail "probex-flash-meta must not depend on upper layers"
 fi
 
-if matches_file 'probex-runtime|probex-script' crates/probex-targets/Cargo.toml; then
-  fail "probex-targets must stay device-description-only"
+# probex-targets must stay pure device descriptions (no probex-core/runtime/script/cortex).
+if matches_file 'probex-(core|runtime|script|cortex|transport-native)' crates/probex-targets/Cargo.toml; then
+  fail "probex-targets must stay pure device descriptions (no probex-core/runtime/script/cortex)"
 fi
 
-if matches_file 'probex-(core|cortex|script|targets)|nusb' crates/probex-step/Cargo.toml; then
-  fail "probex-step must stay pure (no USB/catalog/script deps)"
+# probex-step must stay pure (optional rv32-breakpoint-step only).
+if matches_file 'probex-(core|cortex|script|targets|flash-meta|transport-native)' crates/probex-step/Cargo.toml; then
+  fail "probex-step must stay pure"
 fi
 
-if matches_file 'probex-(core|cortex|script|targets)|nusb' crates/rsp/Cargo.toml; then
-  fail "rsp must stay a pure wire codec"
+# No frontend-named asset directories inside probex-backend.
+if [[ -d desktop ]]; then
+  fail "legacy 'desktop/' directory must not exist in probex-backend"
 fi
 
 tree_out="$(cargo tree --workspace --no-default-features)"

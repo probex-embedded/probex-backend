@@ -219,7 +219,7 @@ impl Loader {
             program_ms: 1_000,
             erase_ms: 1_000,
             regions: vec![(0, 0x200)],
-            code: include_bytes!("../../../desktop/assets/cy8c6xxa-main.bin")[4..].to_vec(),
+            code: include_bytes!("../../../assets/cy8c6xxa-main.bin")[4..].to_vec(),
             code_align: 4,
             static_offset: 0x790,
             init: 0x1c,

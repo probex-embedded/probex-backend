@@ -1,0 +1,23 @@
+[package]
+name = "probex-transport-native"
+version.workspace = true
+description = "Native host USB bulk and stream-proxy (tcp/unix) transport for ProbeX"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+usb-stop-trace = []
+
+[dependencies]
+nusb = "0.2.5"
+probex-core = { path = "../probex-core" }
+probex-proto = { path = "../probex-proto" }
+
+[dev-dependencies]
+probex-core = { path = "../probex-core", features = ["hil-diagnostics"] }
+serde_json = "1.0"
+
+[lints]
+workspace = true

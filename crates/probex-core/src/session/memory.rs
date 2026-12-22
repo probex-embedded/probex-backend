@@ -19,10 +19,6 @@ use super::Session;
 use crate::errors::{FirmwareStatus, ProberError};
 use crate::protocol::TUNNEL_RISCV;
 
-#[cfg(test)]
-#[path = "rvswd_ping_pong_hil.rs"]
-mod rvswd_ping_pong_hil;
-
 impl Session {
     // Use the same effective flash threshold as breakpoint classification.
     // Check the complete range before issuing any reads, including split reads.
@@ -949,6 +945,12 @@ impl Session {
             _ => usize::MAX,
         };
         (usable / unit).min(elements) * unit
+    }
+
+    /// White-box wrapper around `rvswd_memory_queue_needed` for ignored HIL diagnostics.
+    #[cfg(feature = "hil-diagnostics")]
+    pub fn rvswd_memory_queue_needed_for_hil(&self, width: u8, length: usize) -> bool {
+        self.rvswd_memory_queue_needed(width, length)
     }
 
     fn rvswd_memory_queue_needed(&self, width: u8, length: usize) -> bool {

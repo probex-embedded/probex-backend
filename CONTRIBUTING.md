@@ -6,17 +6,22 @@ UI/CLI/async-runtime dependencies.
 
 ## Architecture & Dependency Rules
 
-- Keep dependencies strictly layered:
-  - Leaf pure crates: `probex-proto`, `rsp`, `hpm-rtt`, `rv32-breakpoint-step`, `probex-step`,
-    `probex-symbols`
-  - Core protocol & transport: `probex-core` (`nusb` and native sockets gated under
-    `cfg(not(target_arch = "wasm32"))`)
-  - Device descriptions & scripting: `probex-targets` (data only), `probex-script`
-  - Cortex-M catalog, FLM & patch engine: `probex-cortex`
+Keep dependencies strictly layered (enforced by `./scripts/check_architecture.sh`):
+
+- **Layer 0 (pure leaves):** `probex-proto`, `probex-clock`, `probex-flash-meta` (may only depend
+  on `probex-proto`), `rsp`, `hpm-rtt`, `rv32-breakpoint-step`, `probex-step` (`rv32` feature
+  pulls optional `rv32-breakpoint-step` only), `probex-symbols`.
+- **Layer 1 (device descriptions):** `probex-targets` — pure HPM/RISC-V/WCH metadata; must not
+  depend on `probex-core`, `probex-script`, or `probex-cortex`.
+- **Layer 2 (core logic):** `probex-script` and `probex-core` — completely free of `nusb` and OS
+  sockets.
+- **Layer 3 (Cortex-M engine):** `probex-cortex`.
+- **Layer 4 (native host I/O):** `probex-transport-native` — the only crate allowed to depend on
+  `nusb` or open TCP/Unix proxy sockets, and where live USB HIL tests live.
 - Forbidden dependencies across all workspace crates: `eframe`, `tauri`, `clap`, `tokio`,
   `wayland`, `x11`, and `glow`.
-- Do not add cross-parent `#[path = "../..."]` module inclusions.
-- Run `./scripts/check_architecture.sh` to enforce these boundaries.
+- Do not add cross-parent `#[path = "../..."]` module inclusions or frontend-named directories
+  such as `desktop/`.
 
 ## Coding Standards
 
@@ -35,15 +40,16 @@ Follow standard Rust conventions and Google Rust style practices:
   - Public types, functions, and methods carry `///` doc comments explaining the contract,
     caller preconditions, and non-obvious hardware constraints.
   - Document `unsafe` blocks with a `// SAFETY:` comment explaining why the invariants hold.
-  - Use valid intra-doc links (escape literal brackets like `\[*\]` or `dcsr\[8:6\]`).
   - Keep `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features` clean.
 - **WASM Portability:**
-  - Gate host-only I/O (`nusb`, sockets, blocking waits) with `#[cfg(not(target_arch = "wasm32"))]`.
-  - Use `probex_proto::clock::{Instant, sleep}` (re-exported as `probex_core::clock`) instead of
+  - Keep host I/O isolated inside `probex-transport-native`.
+  - Use `probex_clock::{Instant, sleep}` (re-exported as `probex_core::clock`) instead of
     `std::time::Instant` or `std::thread::sleep` in crates compiled for `wasm32-unknown-unknown`.
+- **Versioning:** All workspace crates inherit `version.workspace = true` from root `Cargo.toml`.
 - **Testing:**
   - Add focused unit tests alongside pure planners and protocol codecs.
-  - Hardware-in-the-loop (HIL) tests must stay marked `#[ignore]`.
+  - Live hardware-in-the-loop (HIL) tests belong in `probex-transport-native/tests/` and must stay
+    marked `#[ignore]`.
 
 ## Verification
 

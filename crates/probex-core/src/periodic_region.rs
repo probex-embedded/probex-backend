@@ -37,7 +37,7 @@ use crate::errors::ProberError;
 
 /// `PERIODIC_REGION_DUMP`.
 pub const OP_PERIODIC_REGION_DUMP: u8 = 0x2D;
-pub(crate) const CANCEL_MEMORY_STREAM: u8 = 0x16;
+pub const CANCEL_MEMORY_STREAM: u8 = 0x16;
 /// Opcode, range count, two reserved bytes, period, count, samples per frame,
 /// two reserved bytes.
 pub const REQUEST_HEADER: usize = 16;

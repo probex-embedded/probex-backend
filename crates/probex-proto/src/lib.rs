@@ -46,5 +46,3 @@ pub use requests::*;
 pub use responses::*;
 mod wch;
 pub use wch::*;
-
-pub mod clock;

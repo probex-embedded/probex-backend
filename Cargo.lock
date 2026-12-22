@@ -386,11 +386,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "probex-clock"
+version = "0.2.1"
+
+[[package]]
 name = "probex-core"
 version = "0.2.1"
 dependencies = [
  "hpm-rtt",
- "nusb",
+ "probex-clock",
+ "probex-flash-meta",
  "probex-proto",
  "rv32-breakpoint-step",
  "serde",
@@ -400,13 +405,14 @@ dependencies = [
 
 [[package]]
 name = "probex-cortex"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "ihex",
  "object 0.36.7",
  "probex-core",
  "probex-proto",
  "probex-script",
+ "probex-targets",
  "roxmltree",
  "serde",
  "serde_json",
@@ -414,6 +420,16 @@ dependencies = [
  "shlex",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "probex-flash-meta"
+version = "0.2.1"
+dependencies = [
+ "probex-proto",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
@@ -427,15 +443,15 @@ dependencies = [
 
 [[package]]
 name = "probex-script"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
- "probex-proto",
+ "probex-clock",
  "serde_json",
 ]
 
 [[package]]
 name = "probex-step"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "rv32-breakpoint-step",
  "serde",
@@ -443,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "probex-symbols"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "gimli",
  "object 0.40.0",
@@ -457,9 +473,19 @@ dependencies = [
 name = "probex-targets"
 version = "0.2.1"
 dependencies = [
- "probex-core",
+ "probex-flash-meta",
  "probex-proto",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "probex-transport-native"
+version = "0.2.1"
+dependencies = [
+ "nusb",
+ "probex-core",
+ "probex-proto",
  "serde_json",
 ]
 

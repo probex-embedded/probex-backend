@@ -1,0 +1,11 @@
+[package]
+name = "probex-clock"
+version.workspace = true
+description = "Monotonic clock and sleep primitives for native and wasm32 targets"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -48,7 +48,7 @@ const RT685_AUD_FILE: &str = "MIMXRT6XX_FLEXSPI_B_SFDP_QSPI.FLM";
 const RT685_AUD_SECURE_FILE: &str = "MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM";
 #[cfg(feature = "bundled-catalog")]
 const RT685_AUD_SECURE_LOADER: &[u8] =
-    include_bytes!("../../../desktop/assets/nxp-rt685-aud/MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM");
+    include_bytes!("../../../assets/nxp-rt685-aud/MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM");
 
 #[cfg(feature = "bundled-catalog")]
 struct Rt11xxBoard {
@@ -64,25 +64,19 @@ const RT11XX_BOARDS: [Rt11xxBoard; 3] = [
         part: "MIMXRT1166DVM6A",
         nor: "RT1160-EVK · IS25WP128",
         filename: "ProbeX-RT1160-EVK-FlexSPI1.FLM",
-        loader: include_bytes!(
-            "../../../desktop/assets/rt11xx-flexspi/ProbeX-RT1160-EVK-FlexSPI1.FLM"
-        ),
+        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1160-EVK-FlexSPI1.FLM"),
     },
     Rt11xxBoard {
         part: "MIMXRT1176AVM8A",
         nor: "RT1170-EVK · IS25WP128",
         filename: "ProbeX-RT1170-EVK-FlexSPI1.FLM",
-        loader: include_bytes!(
-            "../../../desktop/assets/rt11xx-flexspi/ProbeX-RT1170-EVK-FlexSPI1.FLM"
-        ),
+        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1170-EVK-FlexSPI1.FLM"),
     },
     Rt11xxBoard {
         part: "MIMXRT1176DVMAB",
         nor: "RT1170-EVKB · W25Q512NW",
         filename: "ProbeX-RT1170-EVKB-FlexSPI1.FLM",
-        loader: include_bytes!(
-            "../../../desktop/assets/rt11xx-flexspi/ProbeX-RT1170-EVKB-FlexSPI1.FLM"
-        ),
+        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1170-EVKB-FlexSPI1.FLM"),
     },
 ];
 
@@ -90,15 +84,15 @@ const RT11XX_BOARDS: [Rt11xxBoard; 3] = [
 const STM32F1_FLASH: [(&str, &[u8]); 3] = [
     (
         "ProbeX-STM32F1-1K.FLM",
-        include_bytes!("../../../desktop/assets/stm32f1-flash/ProbeX-STM32F1-1K.FLM"),
+        include_bytes!("../../../assets/stm32f1-flash/ProbeX-STM32F1-1K.FLM"),
     ),
     (
         "ProbeX-STM32F1-2K.FLM",
-        include_bytes!("../../../desktop/assets/stm32f1-flash/ProbeX-STM32F1-2K.FLM"),
+        include_bytes!("../../../assets/stm32f1-flash/ProbeX-STM32F1-2K.FLM"),
     ),
     (
         "ProbeX-STM32F1-XL.FLM",
-        include_bytes!("../../../desktop/assets/stm32f1-flash/ProbeX-STM32F1-XL.FLM"),
+        include_bytes!("../../../assets/stm32f1-flash/ProbeX-STM32F1-XL.FLM"),
     ),
 ];
 
@@ -106,27 +100,27 @@ const STM32F1_FLASH: [(&str, &[u8]); 3] = [
 const STM32_RADIO_FLASH: [(&str, &[u8]); 6] = [
     (
         "ProbeX-STM32WB05.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WB05.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB05.FLM"),
     ),
     (
         "ProbeX-STM32WB06-07.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WB06-07.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB06-07.FLM"),
     ),
     (
         "ProbeX-STM32WB09.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WB09.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB09.FLM"),
     ),
     (
         "ProbeX-STM32WL3.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WL3.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL3.FLM"),
     ),
     (
         "ProbeX-STM32WL43-256K.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WL43-256K.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL43-256K.FLM"),
     ),
     (
         "ProbeX-STM32WL43-512K.FLM",
-        include_bytes!("../../../desktop/assets/stm32-radio-flash/ProbeX-STM32WL43-512K.FLM"),
+        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL43-512K.FLM"),
     ),
 ];
 
@@ -134,26 +128,26 @@ const STM32_RADIO_FLASH: [(&str, &[u8]); 6] = [
 const STM32H7_FLASH: [(&str, &[u8]); 4] = [
     (
         "ProbeX-STM32H72-73.FLM",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/ProbeX-STM32H72-73.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H72-73.FLM"),
     ),
     (
         "ProbeX-STM32H750.FLM",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/ProbeX-STM32H750.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H750.FLM"),
     ),
     (
         "ProbeX-STM32H7A3-B3.FLM",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/ProbeX-STM32H7A3-B3.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7A3-B3.FLM"),
     ),
     (
         "ProbeX-STM32H7B0.FLM",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/ProbeX-STM32H7B0.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7B0.FLM"),
     ),
 ];
 
 #[cfg(feature = "bundled-catalog")]
 const STM32H7RS_BOOT: (&str, &[u8]) = (
     "ProbeX-STM32H7RS-Boot.FLM",
-    include_bytes!("../../../desktop/assets/stm32h7-flash/ProbeX-STM32H7RS-Boot.FLM"),
+    include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7RS-Boot.FLM"),
 );
 
 #[cfg(feature = "bundled-catalog")]
@@ -162,13 +156,13 @@ const STM32H7RS_XSPI: [(&str, &str, &str, &[u8]); 2] = [
         "STM32H7S3L8Hx",
         "NUCLEO-H7S3L8",
         "MX25UW25645G",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/NUCLEO-H7S3L8-MX25UW25645G.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/NUCLEO-H7S3L8-MX25UW25645G.FLM"),
     ),
     (
         "STM32H7S7L8HxH",
         "STM32H7S78-DK",
         "MX66UW1G45G",
-        include_bytes!("../../../desktop/assets/stm32h7-flash/STM32H7S78-DK-MX66UW1G45G.FLM"),
+        include_bytes!("../../../assets/stm32h7-flash/STM32H7S78-DK-MX66UW1G45G.FLM"),
     ),
 ];
 
@@ -186,12 +180,12 @@ const STM32N6_XSPI: [(&str, &str, &[u8]); 2] = [
     (
         "NUCLEO-N657X0-Q",
         "MX25UM51245G",
-        include_bytes!("../../../desktop/assets/stm32n6-xspi/NUCLEO-N657X0-Q-MX25UM51245G.FLM"),
+        include_bytes!("../../../assets/stm32n6-xspi/NUCLEO-N657X0-Q-MX25UM51245G.FLM"),
     ),
     (
         "STM32N6570-DK",
         "MX66UW1G45G",
-        include_bytes!("../../../desktop/assets/stm32n6-xspi/STM32N6570-DK-MX66UW1G45G.FLM"),
+        include_bytes!("../../../assets/stm32n6-xspi/STM32N6570-DK-MX66UW1G45G.FLM"),
     ),
 ];
 
@@ -211,77 +205,77 @@ const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 15] = [
     (
         "ProbeX GD32F10x",
         "ProbeX-GD32F10x-MD.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F10x-MD.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F10x-MD.FLM"),
     ),
     (
         "ProbeX GD32F10x",
         "ProbeX-GD32F10x.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F10x.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F10x.FLM"),
     ),
     (
         "ProbeX GD32F30x",
         "ProbeX-GD32F30x.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F30x.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F30x.FLM"),
     ),
     (
         "ProbeX GD32E10x",
         "ProbeX-GD32E10x.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32E10x.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32E10x.FLM"),
     ),
     (
         "ProbeX GD32F1x0",
         "ProbeX-GD32F1x0.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F1x0.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F1x0.FLM"),
     ),
     (
         "ProbeX GD32F3x0",
         "ProbeX-GD32F3x0.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F3x0.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F3x0.FLM"),
     ),
     (
         "ProbeX GD32F403",
         "ProbeX-GD32F403.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F403.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F403.FLM"),
     ),
     (
         "ProbeX GD32E50x",
         "ProbeX-GD32E50x.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32E50x.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32E50x.FLM"),
     ),
     (
         "ProbeX GD32F20x",
         "ProbeX-GD32F20x.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F20x.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F20x.FLM"),
     ),
     (
         "ProbeX GD32F4xx",
         "ProbeX-GD32F4xx.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F4xx.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F4xx.FLM"),
     ),
     (
         "ProbeX GD32F4xx",
         "ProbeX-GD32F4xx-1M.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F4xx-1M.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F4xx-1M.FLM"),
     ),
     (
         "ProbeX GD32F4xx",
         "ProbeX-GD32F4xx-1M-DBS.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32F4xx-1M-DBS.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F4xx-1M-DBS.FLM"),
     ),
     (
         "ProbeX GD32W515",
         "ProbeX-GD32W515.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32W515.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32W515.FLM"),
     ),
     (
         "ProbeX GD32W515",
         "ProbeX-GD32W515-TZ-NS.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32W515-TZ-NS.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32W515-TZ-NS.FLM"),
     ),
     (
         "ProbeX GD32W515",
         "ProbeX-GD32W515-TZ-S.FLM",
-        include_bytes!("../../../desktop/assets/gd32-main-flash/ProbeX-GD32W515-TZ-S.FLM"),
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32W515-TZ-S.FLM"),
     ),
 ];
 
@@ -338,95 +332,95 @@ const XHSC_EFM: [XhscEfm; 3] = [
         label: "ProbeX HC32F467 Code Flash",
         filename: "ProbeX-HC32F467-Code.FLM",
         size: 1 << 20,
-        bytes: include_bytes!("../../../desktop/assets/xhsc-efm/ProbeX-HC32F467-Code.FLM"),
+        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F467-Code.FLM"),
     },
     XhscEfm {
         family: "HC32F4A2-Series",
         label: "ProbeX HC32F4A2 Code Flash",
         filename: "ProbeX-HC32F4A2-Code.FLM",
         size: 2 << 20,
-        bytes: include_bytes!("../../../desktop/assets/xhsc-efm/ProbeX-HC32F4A2-Code.FLM"),
+        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F4A2-Code.FLM"),
     },
     XhscEfm {
         family: "HC32F4A8-Series",
         label: "ProbeX HC32F4A8 Code Flash",
         filename: "ProbeX-HC32F4A8-Code.FLM",
         size: 2 << 20,
-        bytes: include_bytes!("../../../desktop/assets/xhsc-efm/ProbeX-HC32F4A8-Code.FLM"),
+        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F4A8-Code.FLM"),
     },
 ];
 #[cfg(feature = "bundled-catalog")]
 const RA_LOW_POWER: [(&str, &[u8]); 7] = [
     (
         "ProbeX-RA0-MF4.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA0-MF4.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0-MF4.FLM"),
     ),
     (
         "ProbeX-RA0E3-MF4.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA0E3-MF4.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0E3-MF4.FLM"),
     ),
     (
         "ProbeX-RA2-MF4.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA2-MF4.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2-MF4.FLM"),
     ),
     (
         "ProbeX-RA2L2-MF4.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA2L2-MF4.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2L2-MF4.FLM"),
     ),
     (
         "ProbeX-RA2A2-MF4.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA2A2-MF4.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A2-MF4.FLM"),
     ),
     (
         "ProbeX-RA2A1-MF3.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA2A1-MF3.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A1-MF3.FLM"),
     ),
     (
         "ProbeX-RA4-M4-MF3.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf4/ProbeX-RA4-M4-MF3.FLM"),
+        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA4-M4-MF3.FLM"),
     ),
 ];
 #[cfg(feature = "bundled-catalog")]
 const RA_FACI: [(&str, &[u8]); 10] = [
     (
         "ProbeX-RA6-M4-MF40-Linear.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA6-M4-MF40-Linear.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA6-M4-MF40-Linear.FLM"),
     ),
     (
         "ProbeX-RA4-RA6-MF40-Linear.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Linear.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Linear.FLM"),
     ),
     (
         "ProbeX-RA4-RA6-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Lower.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Lower.FLM"),
     ),
     (
         "ProbeX-RA4-RA6-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Upper.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Upper.FLM"),
     ),
     (
         "ProbeX-RA8-MF40-Linear.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA8-MF40-Linear.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Linear.FLM"),
     ),
     (
         "ProbeX-RA8-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Lower.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Lower.FLM"),
     ),
     (
         "ProbeX-RA8-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Upper.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Upper.FLM"),
     ),
     (
         "ProbeX-RA4-MF4-Linear.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-MF4-Linear.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Linear.FLM"),
     ),
     (
         "ProbeX-RA4-MF4-Dual-Lower.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Lower.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Lower.FLM"),
     ),
     (
         "ProbeX-RA4-MF4-Dual-Upper.FLM",
-        include_bytes!("../../../desktop/assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Upper.FLM"),
+        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Upper.FLM"),
     ),
 ];
 pub const RA_FACI_SECOND_BANK: u32 = 0x0020_0000;
@@ -445,7 +439,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 128 << 10,
         ram_size: 0x4000,
         filename: "ProbeX-N32G05x-128.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G05x-128.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G05x-128.FLM"),
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
@@ -453,7 +447,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 32 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32G401-G430-32.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g4/ProbeX-N32G401-G430-32.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-32.FLM"),
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
@@ -461,7 +455,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 64 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32G401-G430-64.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g4/ProbeX-N32G401-G430-64.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-64.FLM"),
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455"],
@@ -469,7 +463,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 128 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32A455-G45x-128.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g4/ProbeX-N32A455-G45x-128.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-128.FLM"),
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455", "N32G457"],
@@ -477,7 +471,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 256 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32A455-G45x-256.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g4/ProbeX-N32A455-G45x-256.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-256.FLM"),
     },
     NsingLoader {
         families: &["N32A455", "N32G451", "N32G452", "N32G455", "N32G457"],
@@ -485,7 +479,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 512 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32A455-G45x-512.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g4/ProbeX-N32A455-G45x-512.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-512.FLM"),
     },
     NsingLoader {
         families: &["N32G003"],
@@ -493,7 +487,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 16 << 10,
         ram_size: 0xc00,
         filename: "ProbeX-N32G003-16.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G003-16.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-16.FLM"),
     },
     NsingLoader {
         families: &["N32G003"],
@@ -501,7 +495,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 59 * 512,
         ram_size: 0xc00,
         filename: "ProbeX-N32G003-29.5.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G003-29.5.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-29.5.FLM"),
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
@@ -509,7 +503,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 32 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32G03x-32.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G03x-32.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-32.FLM"),
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
@@ -517,7 +511,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 64 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32G03x-64.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G03x-64.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-64.FLM"),
     },
     NsingLoader {
         families: &["N32G033", "N32M012", "N32M016"],
@@ -525,7 +519,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 64 << 10,
         ram_size: 0x1000,
         filename: "ProbeX-N32G033-64.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g0/ProbeX-N32G033-64.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G033-64.FLM"),
     },
     NsingLoader {
         families: &["N32G41x"],
@@ -533,7 +527,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 64 << 10,
         ram_size: 16 << 10,
         filename: "ProbeX-N32G41x-64.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g41x/ProbeX-N32G41x-64.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-64.FLM"),
     },
     NsingLoader {
         families: &["N32G41x"],
@@ -541,7 +535,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 128 << 10,
         ram_size: 24 << 10,
         filename: "ProbeX-N32G41x-128.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-g41x/ProbeX-N32G41x-128.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-128.FLM"),
     },
     NsingLoader {
         families: &["N32H473", "N32H474"],
@@ -549,7 +543,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 256 << 10,
         ram_size: 0x3000,
         filename: "ProbeX-N32H47x-H48x-256.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-h47h48/ProbeX-N32H47x-H48x-256.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-256.FLM"),
     },
     NsingLoader {
         families: &[
@@ -559,7 +553,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 512 << 10,
         ram_size: 0x3000,
         filename: "ProbeX-N32H47x-H48x-512.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-h47h48/ProbeX-N32H47x-H48x-512.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-512.FLM"),
     },
     NsingLoader {
         families: &["N32H49x"],
@@ -567,7 +561,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 512 << 10,
         ram_size: 0x3000,
         filename: "ProbeX-N32H49x-512.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-h49x/ProbeX-N32H49x-512.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-512.FLM"),
     },
     NsingLoader {
         families: &["N32H49x"],
@@ -575,7 +569,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 1024 << 10,
         ram_size: 0x3000,
         filename: "ProbeX-N32H49x-1024.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-h49x/ProbeX-N32H49x-1024.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-1024.FLM"),
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
@@ -583,7 +577,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 64 << 10,
         ram_size: 16 << 10,
         filename: "ProbeX-N32L43x-64.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-l43x/ProbeX-N32L43x-64.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-64.FLM"),
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
@@ -591,7 +585,7 @@ const NSING_LOADERS: [NsingLoader; 19] = [
         size: 128 << 10,
         ram_size: 24 << 10,
         filename: "ProbeX-N32L43x-128.FLM",
-        bytes: include_bytes!("../../../desktop/assets/nsing-l43x/ProbeX-N32L43x-128.FLM"),
+        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-128.FLM"),
     },
 ];
 
@@ -633,21 +627,7 @@ fn is_excluded_device(vendor: &str, part: &str, family: &str, core: &str) -> boo
             }))
 }
 
-// WCH 32-bit MCU/SoC overview, 2026-10-09.
-// https://img.wch.cn/20261009/d10efcbd-d9de-439f-aded-5df8683f9091.png
-const WCH_CORES: &str = include_str!("../wch-cores.tsv");
-
-/// Official core label for an exact WCH series, without a package suffix.
-/// This metadata does not grant debug, trigger or flash capabilities.
-pub fn wch_series_core(series: &str) -> Option<&'static str> {
-    WCH_CORES.lines().skip(1).find_map(|row| {
-        let (core, names) = row.split_once('\t')?;
-        names
-            .split_ascii_whitespace()
-            .any(|name| name.eq_ignore_ascii_case(series.trim()))
-            .then_some(core)
-    })
-}
+pub use probex_targets::wch_series_core;
 
 fn canonical_core<'a>(vendor: &str, part: &str, core: &'a str) -> &'a str {
     // N32G401 DFP 1.0.1 reports Cortex-M0. The datasheet and DFP 1.2.0 identify Cortex-M4F.
@@ -1616,11 +1596,9 @@ impl Catalog {
                 device.core = core.to_owned();
             }
         }
-        let board_descriptors = parse_xml(include_bytes!(
-            "../../../desktop/assets/board-dfp-catalog.xml"
-        ))
-        .and_then(|xml| parse_pdsc(&xml, true, true))
-        .expect("bundled board device definitions");
+        let board_descriptors = parse_xml(include_bytes!("../../../assets/board-dfp-catalog.xml"))
+            .and_then(|xml| parse_pdsc(&xml, true, true))
+            .expect("bundled board device definitions");
         for descriptor in board_descriptors {
             if let Some(device) = devices.iter_mut().find(|device| {
                 device.vendor == descriptor.vendor
@@ -1656,7 +1634,7 @@ impl Catalog {
                 && device.script.is_none()
         }) {
             device.script = Some(Ok(Arc::from(include_str!(
-                "../../../desktop/tools/scripts/nrf5340-network-attach.hpscript"
+                "../../../tools/scripts/nrf5340-network-attach.hpscript"
             ))));
             device.script_file = Some("scripts/Nordic/nRF5340/network-attach.hpscript".into());
         }
@@ -1731,7 +1709,7 @@ impl Catalog {
             };
             let core_ap = device.ap;
             let dual_core = u8::from(dual_core);
-            let script = include_str!("../../../desktop/tools/scripts/mcxe3.hpscript");
+            let script = include_str!("../../../tools/scripts/mcxe3.hpscript");
             let source = format!(
                 "const U32 core_ap = {core_ap};\nconst U32 work_ram_size = {work_ram_size};\n\
                  const U32 flash_sizes = {flash_sizes};\nconst int dual_core = {dual_core};\n{script}",
@@ -1767,12 +1745,12 @@ impl Catalog {
                         }
                         (
                             "rt118x-cm33.hpscript",
-                            include_str!("../../../desktop/tools/scripts/rt118x-cm33.hpscript"),
+                            include_str!("../../../tools/scripts/rt118x-cm33.hpscript"),
                         )
                     }
                     ("Cortex-M7", Some("cm7"), 2) => (
                         "rt118x-cm7-attach.hpscript",
-                        include_str!("../../../desktop/tools/scripts/rt118x-cm7-attach.hpscript"),
+                        include_str!("../../../tools/scripts/rt118x-cm7-attach.hpscript"),
                     ),
                     _ => continue,
                 };
@@ -1846,14 +1824,12 @@ impl Catalog {
                         });
                         (
                             "rt11xx-flexspi1-m7.hpscript",
-                            include_str!(
-                                "../../../desktop/tools/scripts/rt11xx-flexspi1-m7.hpscript"
-                            ),
+                            include_str!("../../../tools/scripts/rt11xx-flexspi1-m7.hpscript"),
                         )
                     }
                     ("Cortex-M4", Some("cm4"), 1) => (
                         "rt11xx-m4.hpscript",
-                        include_str!("../../../desktop/tools/scripts/rt11xx-m4.hpscript"),
+                        include_str!("../../../tools/scripts/rt11xx-m4.hpscript"),
                     ),
                     _ => continue,
                 };
@@ -2087,7 +2063,7 @@ impl Catalog {
             device.bind_renesas_faci();
         }
         let ra8_mram_script = Arc::from(include_str!(
-            "../../../desktop/assets/renesas-ra8/prepare-mram.hpscript"
+            "../../../assets/renesas-ra8/prepare-mram.hpscript"
         ));
         let ra8_code = Range {
             start: RA8_MRAM_BASE,
@@ -2156,7 +2132,7 @@ impl Catalog {
             });
         }
         let xhsc_script = Arc::from(include_str!(
-            "../../../desktop/tools/scripts/hc32-efm-attach.hpscript"
+            "../../../tools/scripts/hc32-efm-attach.hpscript"
         ));
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "XHSC" && device.core == "Cortex-M4" && device.ap == 0
@@ -2187,9 +2163,7 @@ impl Catalog {
                 origin: Origin::XhscEfm(index),
             });
         }
-        let h76_script = Arc::from(include_str!(
-            "../../../desktop/assets/nsing-h76/board.hpscript"
-        ));
+        let h76_script = Arc::from(include_str!("../../../assets/nsing-h76/board.hpscript"));
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "NSING"
                 && device.core == "Cortex-M7"
@@ -2326,13 +2300,11 @@ impl Catalog {
             Origin::Psoc6 => return Ok(Loader::psoc6()),
             #[cfg(feature = "bundled-catalog")]
             Origin::Pyocd(index) => {
-                return pyocd()[index]
-                    .loader(include_bytes!("../../../desktop/assets/pyocd-flash.dat"));
+                return pyocd()[index].loader(include_bytes!("../../../assets/pyocd-flash.dat"));
             }
             #[cfg(feature = "bundled-catalog")]
             Origin::WchF1(index) => {
-                return wch_f1()[index]
-                    .loader(include_bytes!("../../../desktop/assets/wch-f1-flash.dat"));
+                return wch_f1()[index].loader(include_bytes!("../../../assets/wch-f1-flash.dat"));
             }
             #[cfg(feature = "bundled-catalog")]
             Origin::Stm32F1(id) => {
@@ -2376,7 +2348,7 @@ impl Catalog {
             #[cfg(feature = "bundled-catalog")]
             Origin::Stm32U3a6 => {
                 return Loader::parse(include_bytes!(
-                    "../../../desktop/assets/stm32u3a6-flash/ProbeX-STM32U396-U3A6-1536K.FLM"
+                    "../../../assets/stm32u3a6-flash/ProbeX-STM32U396-U3A6-1536K.FLM"
                 ))
             }
             #[cfg(feature = "bundled-catalog")]
@@ -2412,7 +2384,7 @@ impl Catalog {
             #[cfg(feature = "bundled-catalog")]
             Origin::NsingH76 => {
                 let mut loader = Loader::parse(include_bytes!(
-                    "../../../desktop/assets/nsing-h76/ProbeX-N32H76x-Code.FLM"
+                    "../../../assets/nsing-h76/ProbeX-N32H76x-Code.FLM"
                 ))?;
                 // The on-package Flash is mapped by xSPI, so readback needs Init(Verify).
                 loader.external_flash = true;
@@ -2450,7 +2422,7 @@ impl Catalog {
             #[cfg(feature = "bundled-catalog")]
             Origin::RenesasRa8Mram => {
                 return Loader::parse(include_bytes!(
-                    "../../../desktop/assets/renesas-ra8/ProbeX-RA8-Code-MRAM.FLM"
+                    "../../../assets/renesas-ra8/ProbeX-RA8-Code-MRAM.FLM"
                 ))
             }
             #[cfg(feature = "bundled-catalog")]
@@ -2668,7 +2640,7 @@ impl PinnedDevice {
 fn pyocd() -> &'static [PinnedDevice] {
     static DEVICES: std::sync::OnceLock<Vec<PinnedDevice>> = std::sync::OnceLock::new();
     DEVICES.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../desktop/assets/pyocd-devices.json"))
+        serde_json::from_str(include_str!("../../../assets/pyocd-devices.json"))
             .expect("bundled pyOCD catalog")
     })
 }
@@ -2677,7 +2649,7 @@ fn pyocd() -> &'static [PinnedDevice] {
 fn wch_f1() -> &'static [PinnedDevice] {
     static DEVICES: std::sync::OnceLock<Vec<PinnedDevice>> = std::sync::OnceLock::new();
     DEVICES.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../desktop/assets/wch-f1-devices.json"))
+        serde_json::from_str(include_str!("../../../assets/wch-f1-devices.json"))
             .expect("bundled WCH CH32F103 flash profiles")
     })
 }
@@ -3750,22 +3722,6 @@ mod tests {
             .iter()
             .any(|d| d.vendor == "XHSC" && d.name.starts_with("HC32F460") && !d.banks.is_empty()));
         assert!(catalog.devices.iter().filter(|d| d.vendor == "NXP").count() > 2_000);
-    }
-
-    #[test]
-    fn wch_series_are_unique_and_exact() {
-        let mut seen = std::collections::BTreeSet::new();
-        for row in WCH_CORES.lines().skip(1) {
-            let (core, names) = row.split_once('\t').unwrap();
-            for series in names.split_ascii_whitespace() {
-                assert!(seen.insert(series));
-                assert_eq!(wch_series_core(series), Some(core));
-            }
-        }
-        assert_eq!(seen.len(), 53);
-        assert_eq!(wch_series_core(" ch579 "), Some("Cortex-M0"));
-        assert_eq!(wch_series_core("CH32V40"), None);
-        assert_eq!(wch_series_core("CH32V004"), None);
     }
 
     #[cfg(feature = "bundled-catalog")]

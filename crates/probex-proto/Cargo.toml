@@ -1,6 +1,6 @@
 [package]
 name = "probex-proto"
-version = "0.2.1"
+version.workspace = true
 description = "Shared host-side ProbeX protocol, session, target, and error types"
 edition.workspace = true
 rust-version.workspace = true

@@ -1,51 +1,37 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use std::collections::VecDeque;
-use std::io::{self, Read, Write};
-#[cfg(not(target_arch = "wasm32"))]
-use std::net::{TcpStream, ToSocketAddrs};
-#[cfg(all(unix, not(target_arch = "wasm32")))]
-use std::os::unix::net::UnixStream;
-use std::time::{Duration, Instant};
+use std::io::Read;
+use std::time::Duration;
 
-#[cfg(all(not(target_os = "linux"), not(target_arch = "wasm32")))]
-use nusb::io::EndpointRead;
-#[cfg(not(target_arch = "wasm32"))]
-use nusb::io::EndpointWrite;
-#[cfg(not(target_arch = "wasm32"))]
-use nusb::transfer::{Bulk, In, Out};
-#[cfg(not(target_arch = "wasm32"))]
-use nusb::MaybeFuture;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::probes::{resolve_probe, ProxyEndpoint, ResolvedProbe, ResolvedTarget};
 use thiserror::Error;
 
 pub const VID: u16 = 0x34B7;
 pub const PID: u16 = 0x8003;
 /// Transitional support for probes running firmware with the retired PID.
 pub const LEGACY_PID: u16 = 0xE001;
-const INTERFACE: u8 = 0;
-const EP_OUT: u8 = 0x02;
-const EP_IN: u8 = 0x81;
-const WIRE_MAX_PAYLOAD: usize = 8180;
-const HOST_MAX_PAYLOAD: usize = WIRE_MAX_PAYLOAD;
-const FRAME_HEADER: usize = 8;
-const MAX_FRAME: usize = FRAME_HEADER + WIRE_MAX_PAYLOAD;
+pub const INTERFACE: u8 = 0;
+pub const EP_OUT: u8 = 0x02;
+pub const EP_IN: u8 = 0x81;
+pub const WIRE_MAX_PAYLOAD: usize = 8180;
+pub const HOST_MAX_PAYLOAD: usize = WIRE_MAX_PAYLOAD;
+pub const FRAME_HEADER: usize = 8;
+pub const MAX_FRAME: usize = FRAME_HEADER + WIRE_MAX_PAYLOAD;
 
-fn wire_tunnel(tunnel: u8, cjtag: bool) -> u8 {
+pub fn wire_tunnel(tunnel: u8, cjtag: bool) -> u8 {
     if tunnel == 2 && cjtag {
         5
     } else {
         tunnel
     }
 }
-const USB_PIPELINE_TRANSFERS: usize = 4;
+pub const USB_PIPELINE_TRANSFERS: usize = 4;
 /// USB IN requests kept outstanding during a cancellable periodic dump.
 pub const CAPTURE_IN_TRANSFERS: usize = 64;
 
-fn request_padding(tunnel: u8, payload: &[u8]) -> Option<usize> {
+pub fn request_padding(tunnel: u8, payload: &[u8]) -> Option<usize> {
     match (tunnel, payload[0], payload.len()) {
         (1, 0x13 | 0x1f | 0x28 | 0x2f, 13..) => Some(12),
         (1, 0x17, 33..) => Some(32),
@@ -53,7 +39,7 @@ fn request_padding(tunnel: u8, payload: &[u8]) -> Option<usize> {
     }
 }
 
-fn encode_tagged_request(
+pub fn encode_tagged_request(
     packet: &mut Vec<u8>,
     tags: &mut VecDeque<u16>,
     next: &mut u16,
@@ -72,7 +58,7 @@ fn encode_tagged_request(
 
 // Four 256-cycle EXECUTEs occupy at most 300 bytes including all headers.
 // Only group complete requests with known successful response lengths.
-fn short_scan(payload: &[u8], expected: usize, maximum: usize) -> bool {
+pub fn short_scan(payload: &[u8], expected: usize, maximum: usize) -> bool {
     let [2, 0, lo, hi, data @ ..] = payload else {
         return false;
     };
@@ -83,7 +69,7 @@ fn short_scan(payload: &[u8], expected: usize, maximum: usize) -> bool {
         && payload.len() - 1 <= maximum
 }
 
-fn validate_request(tunnel: u8, payload: &[u8], maximum: usize) -> Result<(), TransportError> {
+pub fn validate_request(tunnel: u8, payload: &[u8], maximum: usize) -> Result<(), TransportError> {
     if payload.is_empty() {
         return Err(TransportError::EmptyRequest);
     }
@@ -161,7 +147,7 @@ impl TransportError {
         matches!(self, Self::SessionLost(_))
     }
 
-    fn invalidates_session(&self) -> bool {
+    pub fn invalidates_session(&self) -> bool {
         match self {
             Self::EmptyRequest | Self::RequestTooLarge { .. } => false,
             Self::ProtocolStatus {
@@ -175,7 +161,7 @@ impl TransportError {
     }
 }
 
-fn receive_stream(
+pub fn receive_stream(
     mut receive: impl FnMut() -> Result<(Vec<u8>, u8), TransportError>,
     on_frame: &mut dyn FnMut(Vec<u8>),
 ) -> Result<(), TransportError> {
@@ -371,1075 +357,10 @@ pub struct TransportMetrics {
     pub usb_read_seconds_max: f64,
 }
 
-// Native USB/TCP/Unix transports are excluded on `wasm32-unknown-unknown`,
-// where the browser worker supplies its own `TunnelTransport` implementation.
-#[cfg(not(target_arch = "wasm32"))]
-enum TransportReader {
-    #[cfg(target_os = "linux")]
-    Usb(resident::ResidentIn),
-    #[cfg(not(target_os = "linux"))]
-    Usb(EndpointRead<Bulk>),
-    Tcp(TcpStream),
-    #[cfg(unix)]
-    Unix(UnixStream),
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl TransportReader {
-    fn set_read_timeout(&mut self, timeout: Duration) {
-        match self {
-            Self::Usb(reader) => {
-                reader.set_read_timeout(timeout);
-            }
-            Self::Tcp(stream) => {
-                let _ = stream.set_read_timeout(Some(timeout));
-            }
-            #[cfg(unix)]
-            Self::Unix(stream) => {
-                let _ = stream.set_read_timeout(Some(timeout));
-            }
-        }
-    }
-
-    fn set_num_transfers(&mut self, depth: usize) {
-        if let Self::Usb(reader) = self {
-            reader.set_num_transfers(depth);
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn recycle_consumed(&mut self) {
-        if let Self::Usb(reader) = self {
-            reader.recycle_consumed();
-        }
-    }
-
-    fn is_stream_proxy(&self) -> bool {
-        !matches!(self, Self::Usb(_))
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl Read for TransportReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match self {
-            Self::Usb(reader) => reader.read(buf),
-            Self::Tcp(stream) => stream.read(buf),
-            #[cfg(unix)]
-            Self::Unix(stream) => stream.read(buf),
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-enum TransportWriter {
-    Usb(EndpointWrite<Bulk>),
-    Tcp(TcpStream),
-    #[cfg(unix)]
-    Unix(UnixStream),
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl TransportWriter {
-    fn submit(&mut self) {
-        if let Self::Usb(writer) = self {
-            writer.submit();
-        }
-    }
-
-    fn submit_end(&mut self) {
-        if let Self::Usb(writer) = self {
-            writer.submit_end();
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl Write for TransportWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match self {
-            Self::Usb(writer) => writer.write(buf),
-            Self::Tcp(stream) => stream.write(buf),
-            #[cfg(unix)]
-            Self::Unix(stream) => stream.write(buf),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Self::Usb(writer) => writer.flush(),
-            Self::Tcp(stream) => stream.flush(),
-            #[cfg(unix)]
-            Self::Unix(stream) => stream.flush(),
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub struct UsbTransport {
-    ethernet_usb: bool,
-    reader: TransportReader,
-    writer: TransportWriter,
-    read_timeout: Duration,
-    max_payload: usize,
-    session_nonce: Option<u32>,
-    next_tag: u16,
-    pending_tags: VecDeque<u16>,
-    cjtag: bool,
-    session_lost: Option<String>,
-    pub metrics: TransportMetrics,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod primitive_reads;
-#[cfg(all(target_os = "linux", not(target_arch = "wasm32")))]
-mod resident;
-#[cfg(not(target_arch = "wasm32"))]
-mod scan_window;
-#[cfg(all(feature = "usb-stop-trace", not(target_arch = "wasm32")))]
-mod stop_trace;
-
-#[cfg(not(target_arch = "wasm32"))]
-impl UsbTransport {
-    pub fn open(probe_id: &str, timeout: Duration) -> Result<Self, TransportError> {
-        let resolved = resolve_probe(probe_id)?;
-        Self::open_resolved(&resolved, timeout)
-    }
-
-    /// Open a probe that has already been resolved.
-    ///
-    /// **The point of this is that `nusb::list_devices` is slow, and it is slow
-    /// for a reason nothing here can fix.** Measured on this bench: **4.5 seconds
-    /// for 14 devices**, about 320 ms each, while `device.open()` is 75 µs. The
-    /// cost is inside `nusb`'s `probe_device`, which reads `manufacturer`,
-    /// `product` and `serial_number` - **string descriptors, which this crate
-    /// never looks at**. On Linux those reads make the kernel fetch the string
-    /// from the device, and a device that does not answer promptly costs a
-    /// timeout each time.
-    ///
-    /// So a caller that has already resolved a probe passes it here and pays
-    /// nothing. See `resolve_probe`.
-    pub fn open_resolved(probe: &ResolvedProbe, timeout: Duration) -> Result<Self, TransportError> {
-        let (reader, writer) = match probe.target() {
-            ResolvedTarget::Usb(info) => {
-                let device = info
-                    .open()
-                    .wait()
-                    .map_err(|error| TransportError::Open(error.to_string()))?;
-
-                #[cfg(target_os = "macos")]
-                if device.active_configuration().is_err() {
-                    device
-                        .set_configuration(1)
-                        .wait()
-                        .map_err(|error| TransportError::Open(error.to_string()))?;
-                }
-
-                #[cfg(target_os = "linux")]
-                let interface = device
-                    .detach_and_claim_interface(INTERFACE)
-                    .wait()
-                    .map_err(|error| TransportError::Claim(error.to_string()))?;
-                #[cfg(not(target_os = "linux"))]
-                let interface = device
-                    .claim_interface(INTERFACE)
-                    .wait()
-                    .map_err(|error| TransportError::Claim(error.to_string()))?;
-
-                let reader = interface
-                    .endpoint::<Bulk, In>(EP_IN)
-                    .map_err(|error| TransportError::Open(error.to_string()))?;
-                #[cfg(target_os = "linux")]
-                let reader = resident::ResidentIn::new(reader, timeout);
-                #[cfg(not(target_os = "linux"))]
-                let reader = reader
-                    .reader(MAX_FRAME)
-                    // Keep several IN requests resident in the host controller so a
-                    // response can start in the next 125 us microframe without first
-                    // returning to userspace to queue another transfer.
-                    .with_num_transfers(USB_PIPELINE_TRANSFERS)
-                    .with_read_timeout(timeout);
-                let writer = interface
-                    .endpoint::<Bulk, Out>(EP_OUT)
-                    .map_err(|error| TransportError::Open(error.to_string()))?
-                    .writer(MAX_FRAME)
-                    .with_num_transfers(USB_PIPELINE_TRANSFERS)
-                    .with_write_timeout(timeout);
-                (TransportReader::Usb(reader), TransportWriter::Usb(writer))
-            }
-            ResolvedTarget::Proxy(ProxyEndpoint::Tcp(addr)) => {
-                let sock_addr = addr
-                    .to_socket_addrs()
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?
-                    .next()
-                    .ok_or_else(|| {
-                        TransportError::Open(format!("tcp://{addr}: address did not resolve"))
-                    })?;
-                let stream = TcpStream::connect_timeout(&sock_addr, timeout)
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?;
-                // Disable Nagle's algorithm so small control/SWD frames never stall behind delayed ACK.
-                stream
-                    .set_nodelay(true)
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?;
-                stream
-                    .set_read_timeout(Some(timeout))
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?;
-                stream
-                    .set_write_timeout(Some(timeout))
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?;
-                let writer = stream
-                    .try_clone()
-                    .map_err(|error| TransportError::Open(format!("tcp://{addr}: {error}")))?;
-                (TransportReader::Tcp(stream), TransportWriter::Tcp(writer))
-            }
-            ResolvedTarget::Proxy(ProxyEndpoint::Unix(path)) => {
-                #[cfg(unix)]
-                {
-                    let stream = UnixStream::connect(path).map_err(|error| {
-                        TransportError::Open(format!("unix://{}: {error}", path.display()))
-                    })?;
-                    stream.set_read_timeout(Some(timeout)).map_err(|error| {
-                        TransportError::Open(format!("unix://{}: {error}", path.display()))
-                    })?;
-                    stream.set_write_timeout(Some(timeout)).map_err(|error| {
-                        TransportError::Open(format!("unix://{}: {error}", path.display()))
-                    })?;
-                    let writer = stream.try_clone().map_err(|error| {
-                        TransportError::Open(format!("unix://{}: {error}", path.display()))
-                    })?;
-                    (TransportReader::Unix(stream), TransportWriter::Unix(writer))
-                }
-                #[cfg(not(unix))]
-                {
-                    return Err(TransportError::Open(format!(
-                        "unix://{} is only supported on Unix hosts",
-                        path.display()
-                    )));
-                }
-            }
-        };
-
-        Ok(Self {
-            ethernet_usb: matches!(probe.target(), ResolvedTarget::Usb(info)
-                if info.serial_number().is_some_and(|s| s.starts_with("PXETH-"))
-                    || info.product_string() == Some("ProbeX Ethernet")),
-            reader,
-            writer,
-            read_timeout: timeout,
-            max_payload: HOST_MAX_PAYLOAD,
-            session_nonce: None,
-            next_tag: 1,
-            pending_tags: VecDeque::with_capacity(2),
-            cjtag: false,
-            session_lost: None,
-            metrics: TransportMetrics::default(),
-        })
-    }
-
-    pub fn max_payload(&self) -> usize {
-        self.max_payload
-    }
-
-    pub fn set_max_payload(&mut self, maximum: usize) {
-        self.max_payload = maximum.min(HOST_MAX_PAYLOAD);
-    }
-
-    pub fn set_session_nonce(&mut self, nonce: u32) {
-        self.session_nonce = Some(nonce);
-    }
-
-    pub fn is_usable(&self) -> bool {
-        self.session_lost.is_none()
-    }
-
-    pub fn exchange(&mut self, tunnel: u8, payload: &[u8]) -> Result<Vec<u8>, TransportError> {
-        self.exchange_instance(tunnel, 0, payload)
-    }
-
-    pub fn exchange_instance(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payload: &[u8],
-    ) -> Result<Vec<u8>, TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        validate_request(tunnel, payload, self.max_payload)?;
-
-        let started = Instant::now();
-        self.metrics.exchange_calls += 1;
-        let result = self.exchange_inner(tunnel, instance, payload);
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.exchange_seconds_total += elapsed;
-        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
-        if result.is_err() {
-            self.metrics.exchange_errors += 1;
-        }
-        self.classify_exchange_result(result)
-    }
-
-    pub fn exchange_stream(
-        &mut self,
-        tunnel: u8,
-        payload: &[u8],
-    ) -> Result<Vec<Vec<u8>>, TransportError> {
-        let mut frames = Vec::new();
-        self.exchange_stream_into(tunnel, payload, &mut |frame| frames.push(frame))?;
-        Ok(frames)
-    }
-
-    pub fn exchange_stream_into(
-        &mut self,
-        tunnel: u8,
-        payload: &[u8],
-        on_frame: &mut dyn FnMut(Vec<u8>),
-    ) -> Result<(), TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        validate_request(tunnel, payload, self.max_payload)?;
-
-        let started = Instant::now();
-        self.metrics.exchange_calls += 1;
-        let read_timeout =
-            stream_read_timeout(self.read_timeout, self.max_payload, tunnel, payload);
-        let result = (|| {
-            self.write_request_frame(tunnel, payload)?;
-            receive_stream(
-                || {
-                    self.reader.set_read_timeout(read_timeout);
-                    let frame = self.read_response_frame_with_flags(tunnel, payload[0]);
-                    self.reader.set_read_timeout(self.read_timeout);
-                    frame
-                },
-                on_frame,
-            )
-        })();
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.exchange_seconds_total += elapsed;
-        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
-        if result.is_err() {
-            self.metrics.exchange_errors += 1;
-        }
-        self.classify_exchange_result(result)
-    }
-
-    pub fn exchange_deferred_response_with_status(
-        &mut self,
-        tunnel: u8,
-        payloads: &[Vec<u8>],
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        self.exchange_frames_with_status(tunnel, 0, payloads)
-    }
-
-    fn exchange_frames_with_status<P: AsRef<[u8]>>(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payloads: &[P],
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        let opcode = payloads
-            .first()
-            .and_then(|payload| payload.as_ref().first())
-            .copied()
-            .ok_or(TransportError::EmptyRequest)?;
-        for payload in payloads {
-            let payload = payload.as_ref();
-            if payload.is_empty() || payload[0] != opcode {
-                return Err(TransportError::Protocol(
-                    "deferred-response frames must share one non-empty opcode".into(),
-                ));
-            }
-            validate_request(tunnel, payload, self.max_payload)?;
-        }
-
-        let started = Instant::now();
-        self.metrics.exchange_calls += 1;
-        let result = (|| {
-            let payload_refs: Vec<&[u8]> = payloads.iter().map(AsRef::as_ref).collect();
-            self.write_request_frames(tunnel, instance, &payload_refs)?;
-            let (reply, flags) =
-                self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-            if tunnel == crate::protocol::TUNNEL_RISCV && opcode == 0x17 {
-                validate_write_window_receipt(payloads, &reply, flags)?;
-            }
-            Ok((reply, flags))
-        })();
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.exchange_seconds_total += elapsed;
-        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
-        if result.is_err() {
-            self.metrics.exchange_errors += 1;
-        }
-        self.classify_exchange_result(result)
-    }
-
-    fn classify_exchange_result<T>(
-        &mut self,
-        result: Result<T, TransportError>,
-    ) -> Result<T, TransportError> {
-        match result {
-            Err(
-                error @ TransportError::ProtocolStatus {
-                    tunnel,
-                    status: 0x03,
-                    ..
-                },
-            ) if tunnel != 0 => {
-                let reason = error.to_string();
-                match self.session_is_current() {
-                    Ok(true) => Err(error),
-                    Ok(false) => {
-                        self.session_lost = Some(reason.clone());
-                        Err(TransportError::SessionLost(reason))
-                    }
-                    Err(check_error) => {
-                        let reason =
-                            format!("{reason}; probe session verification failed: {check_error}");
-                        self.session_lost = Some(reason.clone());
-                        Err(TransportError::SessionLost(reason))
-                    }
-                }
-            }
-            Err(error) if error.invalidates_session() => {
-                let reason = error.to_string();
-                self.session_lost = Some(reason.clone());
-                Err(TransportError::SessionLost(reason))
-            }
-            result => result,
-        }
-    }
-
-    fn session_is_current(&mut self) -> Result<bool, TransportError> {
-        let Some(expected) = self.session_nonce else {
-            return Ok(true);
-        };
-        match self.exchange_inner(0, 0, &[0x07]) {
-            Ok(response) if response.len() == 6 => {
-                let actual = u32::from_le_bytes(response[2..6].try_into().expect("nonce length"));
-                Ok(actual == expected)
-            }
-            Ok(response) => Err(TransportError::Protocol(format!(
-                "unexpected session-nonce response length {}",
-                response.len()
-            ))),
-            Err(TransportError::ProtocolStatus {
-                tunnel: 0,
-                opcode: 0x07,
-                status: 0x01,
-                ..
-            }) => Ok(true),
-            Err(TransportError::ProtocolStatus {
-                tunnel: 0,
-                opcode: 0x07,
-                status: 0x03,
-                ..
-            }) => Ok(false),
-            Err(error) => Err(error),
-        }
-    }
-
-    fn exchange_inner(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payload: &[u8],
-    ) -> Result<Vec<u8>, TransportError> {
-        #[cfg(feature = "usb-stop-trace")]
-        let trace = stop_trace::Trace::begin(tunnel, payload[0], self.next_tag);
-        self.write_request_frames(tunnel, instance, std::slice::from_ref(&payload))?;
-        #[cfg(feature = "usb-stop-trace")]
-        let sent = Instant::now();
-        // Exact scalar memory owns its complete receipt, including outer
-        // refusals. Do not discard nonzero-envelope bytes or issue the generic
-        // INVALID_STATE nonce diagnostic before its caller can classify them.
-        let exact = tunnel == crate::TUNNEL_RISCV
-            && matches!(
-                payload[0],
-                0x12 | 0x13 | 0x1e | 0x1f | 0x27 | 0x28 | 0x2e | 0x2f
-            )
-            && payload.get(1).is_some_and(|width| width & 0x80 != 0);
-        let structured_status = exact
-            || (tunnel == crate::TUNNEL_RISCV && payload[0] == 0x30)
-            || (tunnel == crate::TUNNEL_ARM && matches!(payload[0], 0x01 | 0x02 | 0x09));
-        let result = self.read_response_frame(tunnel, payload[0], structured_status);
-        #[cfg(feature = "usb-stop-trace")]
-        if let Some(trace) = trace {
-            trace.finish(sent);
-        }
-        result
-    }
-
-    // Independent tags in one short OUT. Never use continuation flags or
-    // a shared receipt. Callers bound the window to less than one HS packet.
-    fn write_short_window(
-        &mut self,
-        tunnel: u8,
-        window: &[&[u8]],
-        packet: &mut Vec<u8>,
-    ) -> Result<(), TransportError> {
-        let tx = Instant::now();
-        packet.clear();
-        for q in window {
-            encode_tagged_request(
-                packet,
-                &mut self.pending_tags,
-                &mut self.next_tag,
-                tunnel,
-                q,
-            );
-        }
-        debug_assert!(packet.len() < 512);
-        self.writer.write_all(packet)?;
-        self.writer.submit_end();
-        self.writer.flush()?;
-        let elapsed = tx.elapsed().as_secs_f64();
-        self.metrics.usb_write_seconds_total += elapsed;
-        self.metrics.usb_write_seconds_max = self.metrics.usb_write_seconds_max.max(elapsed);
-        self.metrics.usb_requests += window.len() as u64;
-        self.metrics.tx_payload_bytes += (packet.len() - window.len() * (FRAME_HEADER - 1)) as u64;
-        self.metrics.tx_frame_bytes += packet.len() as u64;
-        Ok(())
-    }
-
-    fn write_request_frame(&mut self, tunnel: u8, payload: &[u8]) -> Result<(), TransportError> {
-        self.write_request_frames(tunnel, 0, std::slice::from_ref(&payload))
-    }
-
-    fn write_request_frames(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payloads: &[&[u8]],
-    ) -> Result<(), TransportError> {
-        let started = Instant::now();
-        let mut frame_bytes = 0;
-        let tag = self.next_tag;
-        self.next_tag = tag.wrapping_add(1).max(1);
-        let wire = wire_tunnel(tunnel, self.cjtag);
-        for (index, payload) in payloads.iter().enumerate() {
-            let padding = request_padding(tunnel, payload);
-            let body_len = payload.len() - 1 + usize::from(padding.is_some());
-            let mut frame = Vec::with_capacity(FRAME_HEADER + body_len);
-            frame.extend_from_slice(&[wire, if index == 0 { 0 } else { 3 }]);
-            frame.extend_from_slice(&tag.to_le_bytes());
-            frame.extend_from_slice(&(body_len as u16).to_le_bytes());
-            frame.extend_from_slice(&[payload[0], instance]);
-            if let Some(offset) = padding {
-                frame.extend_from_slice(&payload[1..offset]);
-                frame.push(0);
-                frame.extend_from_slice(&payload[offset..]);
-            } else {
-                frame.extend_from_slice(&payload[1..]);
-            }
-            self.writer.write_all(&frame)?;
-            // End each frame with a short packet (or required ZLP). Combining
-            // frames into the writer's rounded transfer buffer can exceed a
-            // device RX buffer and forfeits the parser's borrowed-frame path.
-            // Submit without waiting so successive frames can overlap target
-            // work; flush below checks every OUT completion before the reply.
-            self.writer.submit_end();
-            frame_bytes += frame.len();
-        }
-        #[cfg(target_os = "linux")]
-        self.reader.recycle_consumed();
-        self.writer.flush()?;
-        self.pending_tags.push_back(tag);
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.usb_write_seconds_total += elapsed;
-        self.metrics.usb_write_seconds_max = self.metrics.usb_write_seconds_max.max(elapsed);
-        self.metrics.usb_requests += payloads.len() as u64;
-        self.metrics.tx_payload_bytes += payloads
-            .iter()
-            .map(|payload| payload.len() as u64)
-            .sum::<u64>();
-        self.metrics.tx_frame_bytes += frame_bytes as u64;
-        Ok(())
-    }
-
-    fn read_response_frame(
-        &mut self,
-        tunnel: u8,
-        opcode: u8,
-        preserve_status: bool,
-    ) -> Result<Vec<u8>, TransportError> {
-        let (response, flags) = self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-        let register_receipt = tunnel == crate::TUNNEL_RISCV
-            && matches!(opcode, 0x1c | 0x1d | 0x39)
-            && response.len() > 2;
-        scalar_response(
-            tunnel,
-            opcode,
-            response,
-            flags,
-            preserve_status || register_receipt,
-        )
-    }
-
-    fn read_response_frame_with_flags(
-        &mut self,
-        tunnel: u8,
-        opcode: u8,
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        let (response, flags) = self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-        let status = response[1];
-        if status != 0 {
-            return Err(TransportError::ProtocolStatus {
-                tunnel,
-                opcode: response[0],
-                status,
-                name: status_name(status),
-            });
-        }
-        Ok((response, flags))
-    }
-
-    fn read_response_frame_with_flags_allow_status(
-        &mut self,
-        tunnel: u8,
-        opcode: u8,
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        let started = Instant::now();
-        let tag = *self
-            .pending_tags
-            .front()
-            .ok_or_else(|| TransportError::Protocol("response without a pending request".into()))?;
-        let wire = wire_tunnel(tunnel, self.cjtag);
-        let (response, flags) =
-            read_response_frame_from(&mut self.reader, WIRE_MAX_PAYLOAD, wire, opcode, tag)?;
-        if flags & 8 == 0 {
-            self.pending_tags.pop_front();
-        }
-        if tunnel == 0 && opcode == 0x21 && response.get(1) == Some(&0) {
-            self.cjtag = response.get(2) == Some(&2);
-        }
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.usb_read_seconds_total += elapsed;
-        self.metrics.usb_read_seconds_max = self.metrics.usb_read_seconds_max.max(elapsed);
-        self.metrics.usb_responses += 1;
-        self.metrics.rx_frame_bytes += (response.len() + FRAME_HEADER - 2) as u64;
-        self.metrics.rx_payload_bytes += response.len() as u64;
-        Ok((response, flags))
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl TunnelTransport for UsbTransport {
-    fn release_usb_on_close(&self) -> bool {
-        self.ethernet_usb && self.is_usable() && self.pending_tags.is_empty()
-    }
-
-    fn hello_options(&self) -> u8 {
-        // EndpointRead retains unread bytes across frame reads.
-        probex_proto::HELLO_CJTAG_IN_PAIR
-    }
-
-    fn exchange_primitive_reads(
-        &mut self,
-        requests: &[&[u8]],
-    ) -> Result<Vec<Vec<u8>>, TransportError> {
-        UsbTransport::exchange_primitive_reads(self, requests)
-    }
-
-    fn exchange_instance_with_status(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payload: &[u8],
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        self.exchange_frames_with_status(tunnel, instance, &[payload])
-    }
-
-    fn exchange_queued_instance(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        requests: &mut dyn Iterator<Item = (Vec<u8>, usize)>,
-        on_reply: &mut dyn FnMut(Vec<u8>),
-    ) -> Result<(), TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-
-        let started = Instant::now();
-        self.metrics.exchange_calls += 1;
-        let result = (|| {
-            let mut requests = requests.fuse().peekable();
-            if tunnel == crate::protocol::TUNNEL_CJTAG && self.cjtag && instance == 0 {
-                scan_window::drive(self, &mut requests, self.max_payload, on_reply)?;
-                if requests.peek().is_none() {
-                    return Ok(());
-                }
-            }
-            // The dedicated external SPI bus can use all three firmware RX slots.
-            let limit = if tunnel == crate::protocol::TUNNEL_SPI && instance == 1 {
-                3
-            } else {
-                2
-            };
-            let mut pending = VecDeque::with_capacity(limit);
-            let mut error = None;
-            loop {
-                while pending.len() < limit && error.is_none() {
-                    let Some((payload, expected)) = requests.next() else {
-                        break;
-                    };
-                    let Some(&opcode) = payload.first() else {
-                        error = Some(TransportError::EmptyRequest);
-                        break;
-                    };
-                    if let Err(failure) = validate_request(tunnel, &payload, self.max_payload) {
-                        error = Some(failure);
-                        break;
-                    }
-                    self.write_request_frames(tunnel, instance, &[&payload])?;
-                    pending.push_back((opcode, expected));
-                }
-
-                let Some((opcode, expected)) = pending.pop_front() else {
-                    break;
-                };
-                let (reply, flags) =
-                    self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-                if flags & 0x08 != 0 {
-                    return Err(TransportError::UnexpectedContinuation(opcode));
-                }
-                if error.is_none() {
-                    match check_queued_reply(tunnel, opcode, expected, reply) {
-                        Ok(reply) => on_reply(reply),
-                        Err(failure) => error = Some(failure),
-                    }
-                }
-            }
-            error.map_or(Ok(()), Err)
-        })();
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.exchange_seconds_total += elapsed;
-        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
-        if result.is_err() {
-            self.metrics.exchange_errors += 1;
-        }
-        self.classify_exchange_result(result)
-    }
-
-    fn exchange_sba_dma(
-        &mut self,
-        request: &[u8],
-        chunk: usize,
-        data: SbaDmaData<'_>,
-    ) -> Result<Option<Vec<u8>>, TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        let Some(&opcode) = request.first() else {
-            return Err(TransportError::EmptyRequest);
-        };
-        if chunk == 0 || chunk > HOST_MAX_PAYLOAD {
-            return Err(TransportError::Protocol(
-                "invalid SBA DMA chunk size".into(),
-            ));
-        }
-        let result = (|| {
-            let tunnel = crate::TUNNEL_RISCV;
-            self.write_request_frame(tunnel, request)?;
-            let (response, flags) =
-                self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-            // The same vendor endpoints carry a fixed-length data phase
-            // between the admission and the terminal frame.
-            match (flags & 0x08 != 0, response[1], response.len()) {
-                (true, 0, 2) => {}
-                (false, 0x0d, 2) => return Ok(None),
-                (false, status, 2) if status != 0 => return Ok(Some(response)),
-                _ => {
-                    return Err(TransportError::Protocol(
-                        "malformed SBA DMA admission".into(),
-                    ))
-                }
-            }
-            match data {
-                SbaDmaData::Read(bytes) => {
-                    self.reader.read_exact(bytes)?;
-                    self.metrics.rx_payload_bytes += bytes.len() as u64;
-                }
-                SbaDmaData::Write(bytes) => {
-                    for part in bytes.chunks(chunk) {
-                        self.writer.write_all(part)?;
-                        self.writer.submit();
-                    }
-                    self.writer.flush()?;
-                    self.metrics.tx_payload_bytes += bytes.len() as u64;
-                }
-            }
-            let (response, flags) =
-                self.read_response_frame_with_flags_allow_status(tunnel, opcode)?;
-            if flags & 0x08 != 0 || response.len() != 10 {
-                return Err(TransportError::Protocol(
-                    "malformed SBA DMA completion".into(),
-                ));
-            }
-            Ok(Some(response))
-        })();
-        self.classify_exchange_result(result)
-    }
-
-    fn drain_queued(&mut self) -> Result<usize, TransportError> {
-        let mut dropped = 0usize;
-        let is_proxy = self.reader.is_stream_proxy();
-        if is_proxy {
-            self.reader.set_read_timeout(Duration::from_millis(5));
-        }
-        let result = (|| {
-            loop {
-                let mut header = [0u8; FRAME_HEADER];
-                match read_frame_part(&mut self.reader, &mut header) {
-                    // A read that times out is how this ends: it is what an empty
-                    // queue looks like from here, and the reader's own timeout is
-                    // the one the transport was opened with.
-                    Err(_) => break,
-                    Ok(0) => break,
-                    Ok(read) if read == header.len() => {}
-                    Ok(_) => return Err(TransportError::ShortHeader),
-                }
-                let length = usize::from(u16::from_le_bytes([header[4], header[5]]));
-                if length > WIRE_MAX_PAYLOAD {
-                    return Err(TransportError::SessionLost(format!(
-                        "a queued frame claims {length} bytes, more than the {MAX_FRAME} \
-                         this host accepts; the framing cannot be trusted"
-                    )));
-                }
-                let mut payload = vec![0u8; length];
-                if read_frame_part(&mut self.reader, &mut payload)? != length {
-                    return Err(TransportError::ShortHeader);
-                }
-                dropped += 1;
-            }
-            Ok(dropped)
-        })();
-        if is_proxy {
-            self.reader.set_read_timeout(self.read_timeout);
-        }
-        result
-    }
-
-    fn exchange(&mut self, tunnel: u8, payload: &[u8]) -> Result<Vec<u8>, TransportError> {
-        UsbTransport::exchange(self, tunnel, payload)
-    }
-
-    fn exchange_instance(
-        &mut self,
-        tunnel: u8,
-        instance: u8,
-        payload: &[u8],
-    ) -> Result<Vec<u8>, TransportError> {
-        UsbTransport::exchange_instance(self, tunnel, instance, payload)
-    }
-
-    fn exchange_stream(
-        &mut self,
-        tunnel: u8,
-        payload: &[u8],
-    ) -> Result<Vec<Vec<u8>>, TransportError> {
-        UsbTransport::exchange_stream(self, tunnel, payload)
-    }
-
-    fn exchange_stream_into(
-        &mut self,
-        tunnel: u8,
-        payload: &[u8],
-        on_frame: &mut dyn FnMut(Vec<u8>),
-    ) -> Result<(), TransportError> {
-        UsbTransport::exchange_stream_into(self, tunnel, payload, on_frame)
-    }
-
-    fn capture_regions(
-        &mut self,
-        payload: &[u8],
-        deliver: &mut dyn FnMut(Vec<u8>) -> bool,
-    ) -> Result<(), TransportError> {
-        use crate::periodic_region::{CANCEL_MEMORY_STREAM, OP_PERIODIC_REGION_DUMP};
-        let tunnel = crate::TUNNEL_RISCV;
-        if let Some(reason) = &self.session_lost {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        validate_request(tunnel, payload, self.max_payload)?;
-        if payload[0] != OP_PERIODIC_REGION_DUMP || !self.pending_tags.is_empty() {
-            return Err(TransportError::Protocol(
-                "expected an idle periodic dump session".into(),
-            ));
-        }
-        let started = Instant::now();
-        self.reader.set_num_transfers(CAPTURE_IN_TRANSFERS);
-        self.reader.set_read_timeout(stream_read_timeout(
-            self.read_timeout,
-            self.max_payload,
-            tunnel,
-            payload,
-        ));
-        let result = (|| {
-            let stream = (payload[0], self.next_tag);
-            self.write_request_frame(tunnel, payload)?;
-            let mut cancel = None;
-            let mut ended = false;
-            loop {
-                let (packet, flags, key) = read_verified_packet::<_, true>(
-                    &mut self.reader,
-                    self.max_payload,
-                    tunnel,
-                    stream,
-                    cancel,
-                )?;
-                self.metrics.usb_responses += 1;
-                self.metrics.rx_frame_bytes += packet.len() as u64;
-                self.metrics.rx_payload_bytes += (packet.len() - 6) as u64;
-                if key != stream.1 {
-                    // A successful 0x16 ends the watch without another 0x2d.
-                    // The caller checks the offset against all preceding data.
-                    if flags != 1 {
-                        return Err(TransportError::Protocol(
-                            "periodic dump cancellation refused".into(),
-                        ));
-                    }
-                    self.pending_tags
-                        .retain(|&tag| tag != key && tag != stream.1);
-                    deliver(packet);
-                    break;
-                }
-                if ended {
-                    return Err(TransportError::UnexpectedContinuation(stream.0));
-                }
-                ended = flags & 8 == 0;
-                let keep = deliver(packet);
-                if ended {
-                    self.pending_tags.retain(|&tag| tag != key);
-                    if cancel.is_none() {
-                        break;
-                    }
-                } else if !keep && cancel.is_none() {
-                    cancel = Some((CANCEL_MEMORY_STREAM, self.next_tag));
-                    self.write_request_frame(tunnel, &[CANCEL_MEMORY_STREAM])?;
-                }
-            }
-            Ok(())
-        })();
-        self.reader.set_read_timeout(self.read_timeout);
-        self.reader.set_num_transfers(USB_PIPELINE_TRANSFERS);
-        self.metrics.exchange_calls += 1;
-        let elapsed = started.elapsed().as_secs_f64();
-        self.metrics.exchange_seconds_total += elapsed;
-        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
-        self.metrics.exchange_errors += u64::from(result.is_err());
-        self.classify_exchange_result(result)
-    }
-
-    fn exchange_stream_interleaved(
-        &mut self,
-        tunnel: u8,
-        stream: &[u8],
-        scalar: &[u8],
-        stop: Option<&dyn Fn() -> bool>,
-        on_stream: &mut dyn FnMut(Vec<u8>) -> bool,
-        on_scalar: &mut dyn FnMut(Vec<u8>, bool) -> bool,
-    ) -> Result<(), TransportError> {
-        if let Some(reason) = self.session_lost.as_ref() {
-            return Err(TransportError::SessionLost(reason.clone()));
-        }
-        validate_request(tunnel, stream, self.max_payload)?;
-        if !scalar.is_empty() || stop.is_none() {
-            validate_request(tunnel, scalar, self.max_payload)?;
-        }
-
-        let wire = wire_tunnel(tunnel, self.cjtag);
-        let result = (|| {
-            let stream_tag = self.next_tag;
-            self.write_request_frame(tunnel, stream)?;
-            let mut pending = None;
-            let mut streaming = true;
-            let mut runway = false;
-            let mut stop_sent = false;
-            while streaming || pending.is_some() {
-                let primary = if streaming {
-                    (stream[0], stream_tag)
-                } else {
-                    pending.expect("pending scalar reply")
-                };
-                let (response, flags, tag) = read_interleaved_response(
-                    &mut self.reader,
-                    WIRE_MAX_PAYLOAD,
-                    wire,
-                    primary,
-                    pending,
-                )?;
-                self.metrics.usb_responses += 1;
-                self.metrics.rx_frame_bytes += (response.len() + FRAME_HEADER - 2) as u64;
-                self.metrics.rx_payload_bytes += response.len() as u64;
-                if flags & 8 == 0 {
-                    self.pending_tags.retain(|&pending| pending != tag);
-                }
-
-                let send_scalar = if tag == stream_tag {
-                    streaming = flags & 8 != 0;
-                    runway = on_stream(response);
-                    runway
-                } else {
-                    if flags & 3 != 1 {
-                        return Err(TransportError::InvalidFlags(flags));
-                    }
-                    pending = None;
-                    if stop_sent {
-                        if response[1] != 0 && streaming {
-                            return Err(TransportError::Protocol(
-                                "probe refused to stop the active stream".into(),
-                            ));
-                        }
-                        false
-                    } else {
-                        on_scalar(response, streaming) && runway
-                    }
-                };
-                if streaming && pending.is_none() && !stop_sent {
-                    let request = if stop.is_some_and(|requested| requested()) {
-                        stop_sent = true;
-                        Some(&stream[..1]) // Empty body stops the continuous command.
-                    } else {
-                        (send_scalar && !scalar.is_empty()).then_some(scalar)
-                    };
-                    if let Some(request) = request {
-                        pending = Some((request[0], self.next_tag));
-                        self.write_request_frame(tunnel, request)?;
-                    }
-                }
-            }
-            Ok(())
-        })();
-        self.classify_exchange_result(result)
-    }
-
-    fn exchange_deferred_response_with_status(
-        &mut self,
-        tunnel: u8,
-        payloads: &[Vec<u8>],
-    ) -> Result<(Vec<u8>, u8), TransportError> {
-        UsbTransport::exchange_deferred_response_with_status(self, tunnel, payloads)
-    }
-
-    fn max_payload(&self) -> usize {
-        UsbTransport::max_payload(self)
-    }
-
-    fn set_max_payload(&mut self, maximum: usize) {
-        UsbTransport::set_max_payload(self, maximum);
-    }
-
-    fn set_session_nonce(&mut self, nonce: u32) {
-        UsbTransport::set_session_nonce(self, nonce);
-    }
-}
-
-fn read_frame_part<R: Read>(reader: &mut R, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
+pub fn read_frame_part<R: Read>(
+    reader: &mut R,
+    buffer: &mut [u8],
+) -> Result<usize, std::io::Error> {
     let mut received = 0;
     while received < buffer.len() {
         match reader.read(&mut buffer[received..]) {
@@ -1452,7 +373,7 @@ fn read_frame_part<R: Read>(reader: &mut R, buffer: &mut [u8]) -> Result<usize, 
     Ok(received)
 }
 
-fn read_response_frame_from<R: Read>(
+pub fn read_response_frame_from<R: Read>(
     reader: &mut R,
     max_payload: usize,
     tunnel: u8,
@@ -1463,7 +384,7 @@ fn read_response_frame_from<R: Read>(
         .map(|(response, flags, _)| (response, flags))
 }
 
-fn read_interleaved_response<R: Read>(
+pub fn read_interleaved_response<R: Read>(
     reader: &mut R,
     max_payload: usize,
     tunnel: u8,
@@ -1475,7 +396,7 @@ fn read_interleaved_response<R: Read>(
 
 // Regular exchanges retain just opcode and status. Capture keeps the original
 // header in the same allocation, without moving the body for either path.
-fn read_verified_packet<R: Read, const WIRE: bool>(
+pub fn read_verified_packet<R: Read, const WIRE: bool>(
     reader: &mut R,
     max_payload: usize,
     tunnel: u8,
@@ -1548,7 +469,12 @@ fn read_verified_packet<R: Read, const WIRE: bool>(
     Ok((packet, flags, tag))
 }
 
-fn stream_read_timeout(base: Duration, max_payload: usize, tunnel: u8, payload: &[u8]) -> Duration {
+pub fn stream_read_timeout(
+    base: Duration,
+    max_payload: usize,
+    tunnel: u8,
+    payload: &[u8],
+) -> Duration {
     use crate::periodic_region::{
         MAX_PERIOD_US, OP_PERIODIC_REGION_DUMP, REQUEST_ENTRY, REQUEST_HEADER, RESPONSE_HEADER,
         TIMESTAMP_SIZE,
@@ -1581,7 +507,7 @@ fn stream_read_timeout(base: Duration, max_payload: usize, tunnel: u8, payload: 
     base.saturating_add(Duration::from_micros(u64::from(period) * sets))
 }
 
-fn validate_write_window_receipt<P: AsRef<[u8]>>(
+pub fn validate_write_window_receipt<P: AsRef<[u8]>>(
     requests: &[P],
     reply: &[u8],
     flags: u8,
@@ -1617,7 +543,7 @@ fn validate_write_window_receipt<P: AsRef<[u8]>>(
 }
 
 // Structured commands preserve the error body for their command decoder.
-fn scalar_response(
+pub fn scalar_response(
     tunnel: u8,
     opcode: u8,
     response: Vec<u8>,
@@ -1638,7 +564,7 @@ fn scalar_response(
     Ok(response)
 }
 
-fn check_queued_reply(
+pub fn check_queued_reply(
     tunnel: u8,
     opcode: u8,
     expected: usize,
@@ -1663,7 +589,7 @@ fn check_queued_reply(
     Ok(reply)
 }
 
-fn status_name(status: u8) -> &'static str {
+pub fn status_name(status: u8) -> &'static str {
     match status {
         0x00 => "OK",
         0x01 => "UNSUPPORTED_OPCODE",
@@ -1954,72 +880,5 @@ mod tests {
                 (vec![0x15, status], flags),
             );
         }
-    }
-
-    #[test]
-    fn tcp_stream_proxy_exchanges_frames_including_fragmented_and_8k_replies() {
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
-        use std::time::Duration;
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-
-        let server = std::thread::spawn(move || {
-            let (mut sock, _) = listener.accept().unwrap();
-            let _ = sock.set_nodelay(true);
-            for round in 0..2 {
-                let mut hdr = [0u8; 8];
-                sock.read_exact(&mut hdr).unwrap();
-                let tunnel = hdr[0];
-                let tag = u16::from_le_bytes([hdr[2], hdr[3]]);
-                let body_len = u16::from_le_bytes([hdr[4], hdr[5]]) as usize;
-                let op = hdr[6];
-                let mut body = vec![0u8; body_len];
-                if body_len > 0 {
-                    sock.read_exact(&mut body).unwrap();
-                }
-
-                let reply_body = if round == 0 {
-                    vec![0xAA, 0xBB, 0xCC]
-                } else {
-                    (0..8168).map(|i| (i & 0xFF) as u8).collect()
-                };
-                let mut out = Vec::with_capacity(8 + reply_body.len());
-                out.extend_from_slice(&[tunnel, 0x01]);
-                out.extend_from_slice(&tag.to_le_bytes());
-                out.extend_from_slice(&(reply_body.len() as u16).to_le_bytes());
-                out.extend_from_slice(&[op, 0x00]);
-                out.extend_from_slice(&reply_body);
-
-                if round == 0 {
-                    // Deliver header + body fragmented across multiple writes to verify framing.
-                    sock.write_all(&out[..3]).unwrap();
-                    sock.flush().unwrap();
-                    sock.write_all(&out[3..9]).unwrap();
-                    sock.flush().unwrap();
-                    sock.write_all(&out[9..]).unwrap();
-                } else {
-                    sock.write_all(&out).unwrap();
-                }
-                sock.flush().unwrap();
-            }
-        });
-
-        let uri = format!("tcp://{addr}");
-        let mut tr = super::UsbTransport::open(&uri, Duration::from_secs(2)).unwrap();
-        assert_eq!(super::TunnelTransport::drain_queued(&mut tr).unwrap(), 0);
-
-        let r0 = tr.exchange(0, &[0x01, 2, 2, 0]).unwrap();
-        assert_eq!(r0, vec![0x01, 0x00, 0xAA, 0xBB, 0xCC]);
-
-        let r1 = tr.exchange(3, &[0x03, 0, 0, 0, 0]).unwrap();
-        assert_eq!(r1.len(), 2 + 8168);
-        assert_eq!(r1[0], 0x03);
-        assert_eq!(r1[1], 0x00);
-        assert_eq!(r1[2], 0x00);
-        assert_eq!(r1[2 + 8167], (8167 & 0xFF) as u8);
-
-        server.join().unwrap();
     }
 }

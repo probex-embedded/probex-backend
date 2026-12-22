@@ -1,6 +1,6 @@
 [package]
 name = "probex-symbols"
-version = "0.1.0"
+version.workspace = true
 description = "Portable ELF/DWARF, SEGGER RTT symbol, and CMSIS-SVD services"
 edition.workspace = true
 rust-version.workspace = true

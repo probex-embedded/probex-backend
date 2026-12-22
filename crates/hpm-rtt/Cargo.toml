@@ -1,6 +1,6 @@
 [package]
 name = "hpm-rtt"
-version = "0.2.1"
+version.workspace = true
 description = "Software RTT (Real-Time Transfer) implementation for HPMicro RISC-V MCUs"
 edition = "2021"
 rust-version.workspace = true

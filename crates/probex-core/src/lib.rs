@@ -1,43 +1,36 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-//! HPM Prober Core - Session engine library
+//! ProbeX Core - Session engine library
 //!
 //! This crate contains:
-//! - USB transport layer (ONLY place in repo that touches USB)
-//! - Firmware protocol tunnel
-//! - Session engine state machine
+//! - Firmware protocol tunnel framing and `TunnelTransport` trait
+//! - Session engine state machine (independent of OS USB/socket handles)
 //! - Typed error system
 //!
-//! The daemon is a thin wrapper around this library.
+//! Native USB bulk and stream-proxy (`tcp://` / `unix://`) transports live in
+//! `probex-transport-native`.
 
 mod errors;
-pub mod flash_map;
+pub use probex_flash_meta::flash_map;
 mod periodic_region;
-#[cfg(not(target_arch = "wasm32"))]
-mod probes;
 mod protocol;
 mod session;
-// Only the transport trait and receipts are used by the browser wire.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
-mod usb;
+#[path = "usb.rs"]
+pub mod transport_wire;
+use transport_wire as usb;
 pub mod util;
-pub use probex_proto::clock;
+pub use probex_clock as clock;
 pub mod wire;
 
 // Re-export public API
 pub use periodic_region::{
-    RegionDumpRequest, RegionFrame, RegionSet, SampleRegion, FAILED_REGION_UNKNOWN,
-    MAX_REGIONS as MAX_SAMPLE_REGIONS, OP_PERIODIC_REGION_DUMP,
+    RegionDumpRequest, RegionFrame, RegionSet, SampleRegion, CANCEL_MEMORY_STREAM,
+    FAILED_REGION_UNKNOWN, MAX_REGIONS as MAX_SAMPLE_REGIONS, OP_PERIODIC_REGION_DUMP,
     RESPONSE_HEADER as REGION_RESPONSE_HEADER, TIMESTAMP_SIZE as REGION_TIMESTAMP_SIZE,
 };
 
 // Re-export public API
 pub use errors::{FirmwareStatus, ProberError};
-#[cfg(not(target_arch = "wasm32"))]
-pub use probes::{
-    auto_select_probe, boot_rom_pid, firmware_present, list_probes, resolve_all, resolve_probe,
-    resolve_proxy_probe, ResolvedProbe, BOOT_ROM_PID_MAX,
-};
 pub use protocol::{
     riscv_misa_extensions, CdcStats, DebugModuleInfo, ElectricalCapabilities,
     ElectricalPresetSetResult, ElectricalStatus, FirmwareBuildInfo, HartState, InterfaceInfo,
@@ -52,7 +45,7 @@ pub use protocol::{
     CAP_RV32_STEP_PAST, CAP_RV32_TRIGGER_EVIDENCE, CAP_SBA_DMA, CAP_SBA_DMA_READ,
     CAP_SBA_DMA_WRITE, CAP_SBA_MEMORY, CAP_WAIT_HART_STOP, MEMORY_RING_MAX_READ_DATA,
     MEMORY_RING_MAX_WRITE_DATA, TUNNEL_ARM, TUNNEL_CJTAG, TUNNEL_CONTROL, TUNNEL_JTAG,
-    TUNNEL_RISCV, TUNNEL_WCH,
+    TUNNEL_RISCV, TUNNEL_SPI, TUNNEL_WCH,
 };
 #[cfg(unix)]
 pub use session::export_flash_recovery_record;
@@ -65,6 +58,8 @@ pub use session::gpio::{
     GpioCapabilities, GpioLease, GpioLine, GpioLineConfig, GpioRecord, GpioResult, GpioRun,
     GpioSample, GpioStep,
 };
+#[cfg(feature = "hil-diagnostics")]
+pub use session::hil_crc32;
 pub use session::spi::{
     SpiCapabilities, SpiChipSelect, SpiConfig, SpiExecution, SpiPhasedReadCapabilities, SpiRequest,
     SpiStep, SpiStreamExecution,
@@ -89,8 +84,6 @@ pub use session::{
 pub use session::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
 pub use session::{ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmPointKind};
 pub use session::{CaptureOutput, CaptureReport, PrimitiveBatch, PrimitiveRead, PrimitiveValue};
-#[cfg(not(target_arch = "wasm32"))]
-pub use usb::UsbTransport;
 pub use usb::{
     ProbeInfo, SbaDmaData, TransportError, TransportMetrics, TunnelTransport, CAPTURE_IN_TRANSFERS,
     PID, VID,

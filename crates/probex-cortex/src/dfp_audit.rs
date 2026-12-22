@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use super::{bundle, parse_pdsc, parse_xml, read_file, show, Catalog, Device, MAX_DESCRIPTION};
 
-const REVIEWED: &str = include_str!("../../../desktop/tools/dfp-script-sources.tsv");
-const LICENSE_REVIEW: &str = include_str!("../../../desktop/tools/dfp-license-review.tsv");
+const REVIEWED: &str = include_str!("../../../tools/dfp-script-sources.tsv");
+const LICENSE_REVIEW: &str = include_str!("../../../tools/dfp-license-review.tsv");
 
 #[derive(Serialize, Default)]
 struct Pack {

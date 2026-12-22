@@ -156,10 +156,10 @@ impl DebugTarget {
                 Substitute::SlibPage | Substitute::Ftfa => page_asset(&algorithm.name)?,
                 Substitute::Sector => sector_asset(&algorithm.name)?,
                 Substitute::F0Small => {
-                    include_bytes!("../../../desktop/assets/stm32f0-debug/ProbeX-STM32F0-1K.FLM")
+                    include_bytes!("../../../assets/stm32f0-debug/ProbeX-STM32F0-1K.FLM")
                 }
                 Substitute::F0Large => {
-                    include_bytes!("../../../desktop/assets/stm32f0-debug/ProbeX-STM32F0-2K.FLM")
+                    include_bytes!("../../../assets/stm32f0-debug/ProbeX-STM32F0-2K.FLM")
                 }
             };
             loader = Loader::parse(raw).ok()?;

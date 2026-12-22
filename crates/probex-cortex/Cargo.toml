@@ -1,6 +1,6 @@
 [package]
 name = "probex-cortex"
-version = "0.1.0"
+version.workspace = true
 description = "Portable Cortex-M image, DFP, FLM, and flash programming engine"
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ sha2 = { version = "0.10", optional = true }
 probex-core = { path = "../probex-core" }
 probex-proto = { path = "../probex-proto" }
 probex-script = { path = "../probex-script" }
+probex-targets = { path = "../probex-targets" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 object = { version = "=0.36.7", default-features = false, features = ["read", "std"] }
