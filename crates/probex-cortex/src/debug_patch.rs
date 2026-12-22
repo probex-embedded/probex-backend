@@ -293,19 +293,13 @@ impl Arm<'_> {
                 Ok(())
             },
             |work, reset| {
-                if work.patch_guard(reset, core, controller)? != state {
-                    return Err("Debug context changed before upload".into());
-                }
                 let code = work.upload_loader(loader, layout)?;
                 if work.read(layout.code, code.len())? != code {
                     return Err("FLM upload mismatch".into());
                 }
                 let call = |arm: &mut Self, entry, args, timeout| -> Result<(), String> {
-                    if !arm.patch_halt(reset)?
-                        || !same_chip(arm)?
-                        || arm.patch_guard(reset, core, controller)? != state
-                    {
-                        return Err("Target changed before FLM entry".into());
+                    if !arm.patch_halt(reset)? {
+                        return Err("Target lost halt before FLM entry".into());
                     }
                     started.set(generic);
                     active.set(generic);
@@ -380,10 +374,8 @@ impl Arm<'_> {
                     if !xip {
                         init(work, 1)?;
                     }
-                    if mapped_read(work, s)? != before[&s.start]
-                        || work.patch_guard(reset, core, controller)? != state
-                    {
-                        return Err("Sector or context changed before debug erase".into());
+                    if mapped_read(work, s)? != before[&s.start] {
+                        return Err("Sector changed before debug erase".into());
                     }
                     if xip {
                         init(work, 1)?;

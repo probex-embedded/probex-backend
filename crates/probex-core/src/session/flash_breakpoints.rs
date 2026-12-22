@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! Global ownership of physical NOR instruction patches; no hardware slots.
 use super::breakpoints::{software_instruction_width, software_patch};
-use super::{flash_runtime::TinyFlash, Session};
+use super::{flash_runtime::PatchBackend, Session};
 use crate::ProberError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,13 +16,22 @@ enum Edit {
     Enable(u32, bool),
 }
 
+// `dcsr` bits forbidden during displaced Flash-breakpoint execution:
+// `step` (2), `nmip` (3), and `stepie` (11).
+const DCSR_STEP_GUARD_MASK: u32 = (1 << 2) | (1 << 3) | (1 << 11);
+const MSTATUS_MIE_BIT: u32 = 1 << 3;
+
+fn is_andes_perf_opcode(original: &[u8]) -> bool {
+    original.len() == 4 && matches!(original[0] & 0x7f, 0x0b | 0x2b | 0x5b)
+}
+
 fn error(detail: impl std::fmt::Display) -> ProberError {
     ProberError::Protocol(format!("Flash breakpoint: {detail}"))
 }
 
 fn instruction(
     session: &mut Session,
-    runtime: &mut TinyFlash,
+    runtime: &mut dyn PatchBackend,
     address: u32,
 ) -> Result<Vec<u8>, ProberError> {
     let aligned = address & !3;
@@ -66,7 +75,7 @@ impl Session {
             u64::from(aligned),
             4,
             size,
-            probex_proto::MemoryReadMethod::Sba,
+            self.flash_code_read_method(false),
         )?;
         let mut data = raw[offset..offset + length].to_vec();
         let points: Vec<_> = self
@@ -81,7 +90,9 @@ impl Session {
             .map(|(&addr, p)| (addr, p.original.clone()))
             .collect();
         for (addr, original) in points {
-            if self.read_flash_patch(addr, original.len())? != software_patch(original.len()) {
+            if self.read_flash_patch_with(addr, original.len(), false)?
+                != software_patch(original.len())
+            {
                 return Err(error(format!(
                     "owned patch at {addr:#x} changed; logical code read refused"
                 )));
@@ -106,6 +117,159 @@ impl Session {
         Ok(())
     }
 
+    /// Enable or disable XAndesPerf custom opcode (`0x0b`/`0x2b`/`0x5b`)
+    /// emulation for Flash breakpoint stepping on qualified Andes V5 targets.
+    pub fn set_flash_andes_perf(&mut self, enabled: bool) {
+        self.flash_runtime.andes_perf = enabled;
+    }
+
+    fn lands_inside_flash_patch(&self, pc: u32) -> bool {
+        self.flash_runtime
+            .points
+            .iter()
+            .any(|(&start, point)| point.enabled && point.original.len() == 4 && start.wrapping_add(2) == pc)
+    }
+
+    fn plan_register_step(
+        &self,
+        pc: u32,
+        original: &[u8],
+        registers: &[u32; 32],
+        caps: rv32_breakpoint_step::Capabilities,
+    ) -> Option<rv32_breakpoint_step::Step> {
+        if is_andes_perf_opcode(original) && !self.flash_runtime.andes_perf {
+            return None;
+        }
+        match rv32_breakpoint_step::plan(pc, original, registers, caps) {
+            Ok(rv32_breakpoint_step::Effect::Registers(step)) => Some(step),
+            _ => None,
+        }
+    }
+
+    /// Reject addresses outside the configured loader window before borrowing
+    /// RAM or writing a durable recovery record. `flash_address()` remains
+    /// intentionally conservative for lower XPI0 aliases.
+    pub(super) fn check_flash_edit_bounds(&self, address: u32) -> Result<(), ProberError> {
+        let Some(manifest) = self.flash_loader.as_ref().map(|l| l.manifest()) else {
+            return Ok(());
+        };
+        if manifest.code_flash.is_some() {
+            return Ok(());
+        }
+        if address < manifest.flash_base {
+            return Err(error(format!(
+                "address {address:#x} is below configured Flash base {:#x}",
+                manifest.flash_base
+            )));
+        }
+        let known_len = match (
+            manifest.window_size.map(u64::from),
+            manifest.expected_geometry.map(|(cap, _, _)| cap),
+        ) {
+            (Some(window), Some(cap)) => Some(window.min(cap)),
+            (Some(window), None) => Some(window),
+            (None, Some(cap)) => Some(cap),
+            (None, None) => None,
+        };
+        if let Some(len) = known_len {
+            let end = u64::from(manifest.flash_base).saturating_add(len);
+            if u64::from(address).saturating_add(2) > end {
+                return Err(error(format!(
+                    "address {address:#x} exceeds configured Flash window [{:#x}, {end:#x})",
+                    manifest.flash_base
+                )));
+            }
+        }
+        Ok(())
+    }
+
+pub(super) fn needed_gprs(original: &[u8]) -> Option<Vec<u32>> {
+    let mut gprs = Vec::with_capacity(3);
+    let mut push = |r: u32| {
+        if r != 0 && !gprs.contains(&r) {
+            gprs.push(r);
+        }
+    };
+    if original.len() == 2 {
+        let h = u32::from(u16::from_le_bytes(original.try_into().ok()?));
+        let op = h & 3;
+        let f3 = (h >> 13) & 7;
+        match (op, f3) {
+            (0, 0) => push(2), // c.addi4spn
+            (0, 2 | 3) => {
+                push(8 + ((h >> 7) & 7));
+                push(8 + ((h >> 2) & 7));
+            }
+            (0, 6 | 7) => {
+                push(8 + ((h >> 7) & 7));
+                push(8 + ((h >> 2) & 7));
+            }
+            (1, 0) => push((h >> 7) & 31),       // c.addi / c.nop
+            (1, 1 | 5) => {}                     // c.jal / c.j
+            (1, 2) => push((h >> 7) & 31),       // c.li
+            (1, 3) => push((h >> 7) & 31),       // c.addi16sp / c.lui
+            (1, 4) => {
+                push(8 + ((h >> 7) & 7));
+                push(8 + ((h >> 2) & 7));
+            }
+            (1, 6 | 7) => push(8 + ((h >> 7) & 7)), // c.beqz / c.bnez
+            (2, 0) => push((h >> 7) & 31),          // c.slli
+            (2, 2 | 3) => push(2),                  // c.lwsp / c.fldsp
+            (2, 4) => {
+                push((h >> 7) & 31);
+                push((h >> 2) & 31);
+            }
+            (2, 6 | 7) => {
+                push(2);
+                push((h >> 2) & 31);
+            }
+            _ => return None,
+        }
+        return Some(gprs);
+    }
+    if original.len() == 4 {
+        let w = u32::from_le_bytes(original.try_into().ok()?);
+        let op = w & 0x7f;
+        let rd = (w >> 7) & 31;
+        let rs1 = (w >> 15) & 31;
+        let rs2 = (w >> 20) & 31;
+        match op {
+            0x37 | 0x17 | 0x6f => push(rd),             // lui / auipc / jal
+            0x67 | 0x13 | 0x03 => {
+                push(rd);
+                push(rs1);
+            }
+            0x63 | 0x23 | 0x27 => {
+                push(rs1);
+                push(rs2);
+            }
+            0x33 | 0x2f => {
+                push(rd);
+                push(rs1);
+                push(rs2);
+            }
+            0x0b => {
+                // XAndesPerf gp-relative
+                push(3);
+                push(rd);
+                push(rs2);
+            }
+            0x5b => {
+                // XAndesPerf branch
+                push(rs1);
+                push(rs2);
+            }
+            0x73 => {
+                push(rd);
+                push(rs1);
+            }
+            _ => return None,
+        }
+        return Some(gprs);
+    }
+    None
+}
+
     pub(super) fn step_flash_breakpoint(
         &mut self,
         hart: u32,
@@ -124,70 +288,113 @@ impl Session {
                 "code changed at {address:#x}; clear the stale point before continuing"
             )));
         }
-        let mut names: Vec<u32> = (0x1000..0x1020).collect();
-        names.extend([0x301, 0x300, 0x7b0]);
+        // Only read the GPRs the instruction actually touches (typically 1-2
+        // instead of all 32) plus the 4 control CSRs. Read `mie`/`mip` only
+        // when `mstatus.MIE` is actually enabled.
+        let gprs: Vec<u32> = Self::needed_gprs(&point.original).unwrap_or_else(|| (1..32).collect());
+        let mut names: Vec<u32> = gprs.iter().map(|&r| 0x1000 + r).collect();
+        let csr_base = names.len();
+        names.extend([0x301, 0x300, 0x7b0, 0x7b1]);
         let values = self.read_registers_batch(&names)?;
-        let registers: [u32; 32] = values[..32].try_into().unwrap();
-        let caps = flash_capabilities(values[32]);
+        let mut registers = [0u32; 32];
+        for (&r, &v) in gprs.iter().zip(&values[..csr_base]) {
+            registers[r as usize] = v;
+        }
+        let (misa, mstatus, dcsr, dpc) = (
+            values[csr_base],
+            values[csr_base + 1],
+            values[csr_base + 2],
+            values[csr_base + 3],
+        );
+        if dpc != address {
+            return Err(error(format!(
+                "stop snapshot does not match breakpoint at {address:#x} (dpc={dpc:#x})"
+            )));
+        }
+        if dcsr & DCSR_STEP_GUARD_MASK != 0 {
+            return Err(error(format!(
+                "cannot step Flash breakpoint with active step/stepie/nmip state (dcsr={dcsr:#x})"
+            )));
+        }
+        if mstatus & MSTATUS_MIE_BIT != 0 {
+            let irq = self.read_registers_batch(&[0x304, 0x344])?;
+            if irq[0] & irq[1] != 0 {
+                return Err(error(
+                    "pending enabled interrupt; cannot step Flash breakpoint without hardware trap",
+                ));
+            }
+        }
+        let caps = flash_capabilities(misa);
         let mut writes = Vec::new();
-        let next_pc =
-            match rv32_breakpoint_step::emulate(address, &point.original, &registers, caps) {
-                Ok(step) => {
-                    if let Some(write) = step.write {
-                        writes.push((0x1000 + u32::from(write.register), write.value));
-                    }
-                    step.next_pc
+        let next_pc = match self.plan_register_step(address, &point.original, &registers, caps) {
+            Some(step) => {
+                if self.lands_inside_flash_patch(step.next_pc) {
+                    return Err(error(format!(
+                        "next PC {:#x} lands inside an active 32-bit Flash breakpoint",
+                        step.next_pc
+                    )));
                 }
-                Err(_) => {
-                    if values[34] & 3 != 3 {
-                        return Err(error(
-                            "saved program-buffer instructions require original M-mode privilege",
-                        ));
-                    }
-                    let abstractcs = self.dmi_read(super::dmi::DMI_ABSTRACTS)?;
-                    let plan = rv32_breakpoint_step::plan_progbuf(
-                        &point.original,
-                        ((abstractcs >> 24) & 31) as usize,
-                        caps,
-                        false,
-                    )
-                    .map_err(|e| error(format!("cannot execute saved instruction: {e:?}")))?;
-                    check_progbuf_policy(&point.original, plan.class, values[32])?;
-                    let memory = matches!(
-                        plan.class,
-                        rv32_breakpoint_step::ProgbufClass::Memory
-                            | rv32_breakpoint_step::ProgbufClass::FloatMemory
-                            | rv32_breakpoint_step::ProgbufClass::Atomic
-                    );
-                    if memory && values[33] & (1 << 17) != 0 {
-                        return Err(error(
-                            "program-buffer memory execution requires direct M-mode addressing",
-                        ));
-                    }
-                    if (matches!(
-                        plan.class,
-                        rv32_breakpoint_step::ProgbufClass::Float
-                            | rv32_breakpoint_step::ProgbufClass::FloatMemory
-                            | rv32_breakpoint_step::ProgbufClass::FloatMove
-                    ) || fp_csr(&point.original))
-                        && values[33] & (3 << 13) == 0
-                    {
-                        return Err(error(
-                            "saved FP instruction requires enabled target FPU state",
-                        ));
-                    }
-                    // Keep unrelated watchpoints armed. A matching access must
-                    // not silently bypass the data stop in debug mode.
-                    if memory {
-                        self.check_flash_watchpoints(hart, address, &point.original, &registers)?;
-                    }
-                    self.flash_runtime.execution_uncertain = true;
-                    self.execute_flash_progbuf(&plan.words)?;
-                    address
-                        .checked_add(point.original.len() as u32)
-                        .ok_or_else(|| error("next PC overflow"))?
+                if let Some(write) = step.write {
+                    writes.push((0x1000 + u32::from(write.register), write.value));
                 }
-            };
+                step.next_pc
+            }
+            None => {
+                if dcsr & 3 != 3 {
+                    return Err(error(
+                        "saved program-buffer instructions require original M-mode privilege",
+                    ));
+                }
+                let abstractcs = self.dmi_read(super::dmi::DMI_ABSTRACTS)?;
+                let plan = rv32_breakpoint_step::plan_progbuf(
+                    &point.original,
+                    ((abstractcs >> 24) & 31) as usize,
+                    caps,
+                    false,
+                )
+                .map_err(|e| error(format!("cannot execute saved instruction: {e:?}")))?;
+                check_progbuf_policy(&point.original, plan.class, misa)?;
+                let memory = matches!(
+                    plan.class,
+                    rv32_breakpoint_step::ProgbufClass::Memory
+                        | rv32_breakpoint_step::ProgbufClass::FloatMemory
+                        | rv32_breakpoint_step::ProgbufClass::Atomic
+                );
+                if memory && mstatus & (1 << 17) != 0 {
+                    return Err(error(
+                        "program-buffer memory execution requires direct M-mode addressing",
+                    ));
+                }
+                if (matches!(
+                    plan.class,
+                    rv32_breakpoint_step::ProgbufClass::Float
+                        | rv32_breakpoint_step::ProgbufClass::FloatMemory
+                        | rv32_breakpoint_step::ProgbufClass::FloatMove
+                ) || fp_csr(&point.original))
+                    && mstatus & (3 << 13) == 0
+                {
+                    return Err(error(
+                        "saved FP instruction requires enabled target FPU state",
+                    ));
+                }
+                let next_pc = address
+                    .checked_add(point.original.len() as u32)
+                    .ok_or_else(|| error("next PC overflow"))?;
+                if self.lands_inside_flash_patch(next_pc) {
+                    return Err(error(format!(
+                        "next PC {next_pc:#x} lands inside an active 32-bit Flash breakpoint"
+                    )));
+                }
+                // Keep unrelated watchpoints armed. A matching access must
+                // not silently bypass the data stop in debug mode.
+                if memory {
+                    self.check_flash_watchpoints(hart, address, &point.original, &registers)?;
+                }
+                self.flash_runtime.execution_uncertain = true;
+                self.execute_flash_progbuf(&plan.words)?;
+                next_pc
+            }
+        };
         writes.push((0x7b1, next_pc));
         self.flash_runtime.execution_uncertain = true;
         self.write_registers_batch(&writes)?;
@@ -269,14 +476,48 @@ impl Session {
         Ok(())
     }
 
-    fn read_flash_patch(&mut self, address: u32, width: usize) -> Result<Vec<u8>, ProberError> {
+    /// Choose a Flash read method that avoids SBA cache-coherency issues when
+    /// the target hart is halted. `step_flash_breakpoint` and `rearm_flash_points`
+    /// run exclusively on halted harts, so prefer `ProgramBuffer` whenever the
+    /// probe firmware advertises it.
+    pub(super) fn flash_code_read_method(
+        &self,
+        halted_guaranteed: bool,
+    ) -> probex_proto::MemoryReadMethod {
+        use probex_proto::MemoryReadMethod;
+        if halted_guaranteed
+            && self
+                .interface_info
+                .as_ref()
+                .is_some_and(|info| info.supports_explicit_memory_method(MemoryReadMethod::ProgramBuffer))
+        {
+            MemoryReadMethod::ProgramBuffer
+        } else {
+            MemoryReadMethod::Sba
+        }
+    }
+
+    pub(super) fn read_flash_patch(
+        &mut self,
+        address: u32,
+        width: usize,
+    ) -> Result<Vec<u8>, ProberError> {
+        self.read_flash_patch_with(address, width, true)
+    }
+
+    fn read_flash_patch_with(
+        &mut self,
+        address: u32,
+        width: usize,
+        halted_guaranteed: bool,
+    ) -> Result<Vec<u8>, ProberError> {
         let aligned = address & !3;
         let count = ((address - aligned) as usize + width + 3) & !3;
         let bytes = self.read_memory_via(
             u64::from(aligned),
             4,
             count,
-            probex_proto::MemoryReadMethod::Sba,
+            self.flash_code_read_method(halted_guaranteed),
         )?;
         let offset = (address - aligned) as usize;
         Ok(bytes[offset..offset + width].to_vec())
@@ -448,6 +689,9 @@ impl Session {
             if address & 1 != 0 || !self.flash_address(address) || !requested.insert(address) {
                 return Err(error(format!("invalid or duplicate address {address:#x}")));
             }
+            if matches!(edit, Edit::Add(_) | Edit::Enable(_, true)) {
+                self.check_flash_edit_bounds(address)?;
+            }
             match edit {
                 Edit::Add(_)
                     if self.flash_runtime.points.contains_key(&address)
@@ -470,7 +714,7 @@ impl Session {
         let previous_points = self.flash_runtime.points.clone();
         let previous_record = self.begin_flash_record(&scope)?;
         let result = (|| {
-            self.with_tiny_flash(&scope, |session, runtime| {
+            self.with_flash_patch_backend(&scope, |session, runtime| {
                 let mut next = session.flash_runtime.points.clone();
                 let mut patches = Vec::new();
                 for edit in edits {
@@ -531,9 +775,9 @@ impl Session {
                     previous_end = u64::from(address) + point.original.len() as u64;
                 }
                 let writes = rv32_breakpoint_step::plan_instruction_patches(
-                    runtime.config.flash_base,
-                    runtime.config.capacity,
-                    runtime.config.sector_size,
+                    runtime.flash_base(),
+                    runtime.capacity(),
+                    runtime.sector_size(),
                     &patches,
                     |address, length| runtime.read(session, address, length),
                 )
@@ -563,8 +807,9 @@ impl Session {
                 session.record_flash_writes(
                     &writes,
                     &next,
-                    runtime.config.capacity,
-                    runtime.config.sector_size,
+                    &scope,
+                    runtime.capacity(),
+                    runtime.sector_size(),
                 )?;
                 session.flash_runtime.journal = writes;
                 let mut changed = 0;
@@ -580,7 +825,7 @@ impl Session {
                     Ok::<_, ProberError>(())
                 })();
                 if let Err(primary) = result {
-                    if !runtime.in_flight {
+                    if !runtime.in_flight() {
                         let mut failures = Vec::new();
                         for index in (0..changed).rev() {
                             let write = session.flash_runtime.journal[index].clone();
@@ -588,7 +833,7 @@ impl Session {
                                 runtime.write_sector(session, write.address, &write.before)
                             {
                                 failures.push(e.to_string());
-                                if runtime.in_flight {
+                                if runtime.in_flight() {
                                     break;
                                 }
                             }
@@ -641,8 +886,16 @@ impl Session {
     ) -> Result<(), ProberError> {
         let misa = self.read_registers_batch(&[0x301])?[0];
         let caps = flash_capabilities(misa);
-        if rv32_breakpoint_step::emulate(address, original, &[0; 32], caps).is_ok() {
+        if self
+            .plan_register_step(address, original, &[0; 32], caps)
+            .is_some()
+        {
             return Ok(());
+        }
+        if is_andes_perf_opcode(original) && !self.flash_runtime.andes_perf {
+            return Err(error(format!(
+                "XAndesPerf instruction at {address:#x} requires opting in via set_flash_andes_perf"
+            )));
         }
         let plan = rv32_breakpoint_step::plan_progbuf(original, 2, caps, false).map_err(|e| {
             error(format!(

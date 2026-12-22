@@ -572,7 +572,7 @@ impl Session {
         self.write_flashloader_ram(address, access_size, data)
     }
 
-    fn with_flash_loader<T>(
+    pub(super) fn with_flash_loader<T>(
         &mut self,
         body: impl FnOnce(&mut Self, &flashloader::Loader, u32) -> Result<T, ProberError>,
     ) -> Result<T, ProberError> {
@@ -1292,7 +1292,7 @@ impl Session {
 
     /// GetInfo must run in the same loader invocation as the operation.
     /// A preflight result cannot authorize writes after reinitialization.
-    fn checked_flash_geometry(
+    pub(super) fn checked_flash_geometry(
         &mut self,
         loader: &flashloader::Loader,
         hart: u32,
