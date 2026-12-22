@@ -755,7 +755,7 @@ impl PatchBackend for UnifiedFlash {
         while data.len() < length {
             let count = (length - data.len()).min(chunk_cap);
             self.in_flight = true;
-            let status = self.loader.call(
+            let status = self.loader.call_owned(
                 session,
                 self.hart,
                 super::flashloader::Entry::Read,
@@ -795,7 +795,7 @@ impl PatchBackend for UnifiedFlash {
             return Err(error("sector write outside Flash geometry"));
         }
         self.in_flight = true;
-        let status = self.loader.call(
+        let status = self.loader.call_owned(
             session,
             self.hart,
             super::flashloader::Entry::Erase,
@@ -824,7 +824,7 @@ impl PatchBackend for UnifiedFlash {
             }
             session.write_flashloader_ram(u64::from(self.workspace), 4, part)?;
             self.in_flight = true;
-            let status = self.loader.call(
+            let status = self.loader.call_owned(
                 session,
                 self.hart,
                 super::flashloader::Entry::Program,

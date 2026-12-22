@@ -398,6 +398,16 @@ impl Loader {
         self.call_with_service(session, hart, entry, extra, |_| Ok(()))
     }
 
+    pub(super) fn call_owned(
+        &self,
+        session: &mut Session,
+        hart: u32,
+        entry: Entry,
+        extra: &[u32],
+    ) -> Result<u32, ProberError> {
+        self.call_with_service_inner(session, hart, entry, extra, |_| Ok(()), false)
+    }
+
     pub(super) fn call_with_service(
         &self,
         session: &mut Session,
@@ -406,7 +416,21 @@ impl Loader {
         extra: &[u32],
         service: impl FnOnce(&mut Session) -> Result<(), ProberError>,
     ) -> Result<u32, ProberError> {
-        session.check_flash_execution()?;
+        self.call_with_service_inner(session, hart, entry, extra, service, true)
+    }
+
+    fn call_with_service_inner(
+        &self,
+        session: &mut Session,
+        hart: u32,
+        entry: Entry,
+        extra: &[u32],
+        service: impl FnOnce(&mut Session) -> Result<(), ProberError>,
+        check_gate: bool,
+    ) -> Result<u32, ProberError> {
+        if check_gate {
+            session.check_flash_execution()?;
+        }
         let plan = self.plan(entry, extra)?;
 
         // Register writes only land while the hart is halted.
@@ -522,7 +546,7 @@ impl Loader {
     }
 
     pub(super) fn deinitialize(&self, session: &mut Session, hart: u32) -> Result<(), ProberError> {
-        let status = self.call(session, hart, Entry::Deinit, &[])?;
+        let status = self.call_owned(session, hart, Entry::Deinit, &[])?;
         if status != 0 {
             return Err(ProberError::Protocol(format!(
                 "flashloader deinit returned {status:#010x}"
