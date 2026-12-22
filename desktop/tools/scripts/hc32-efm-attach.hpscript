@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+int AfterHalt(void) {
+    // DBGC_MCUSTPCTL bits 0/1 stop SWDT and WDT while the Cortex-M4 is halted.
+    U32 control = PROBEX_MEM_ReadU32(0xe0042020);
+    if ((control & 3) != 3) {
+        PROBEX_MEM_WriteU32(0xe0042020, control | 3);
+    }
+    return 0;
+}
+
+int ResetTarget(void) {
+    const U32 demcr = 0xe000edfc;
+    const U32 dhcsr = 0xe000edf0;
+    U32 original = PROBEX_MEM_ReadU32(demcr);
+    PROBEX_MEM_WriteU32(dhcsr, 0xa05f0003);
+    PROBEX_MEM_WriteU32(demcr, original | 1);
+    PROBEX_DFP_Access(9, 0, 0, 1, 0xe000ed0c, 0x05fa0004);
+    PROBEX_SYS_Sleep(20);
+    U32 halt = 0;
+    for (U32 attempt = 0; attempt < 100; attempt++) {
+        if ((PROBEX_MEM_ReadU32(dhcsr) & 0x02020000) == 0x00020000) {
+            halt = 1;
+            break;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    PROBEX_MEM_WriteU32(demcr, original);
+    if (!halt) {
+        PROBEX_SYS_Report("The HC32 target did not halt after system reset");
+        return PROBEX_Abort(1);
+    }
+    return AfterHalt();
+}

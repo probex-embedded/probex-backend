@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+const U32 n32h76_dhcsr = 0xe000edf0;
+const U32 n32h76_ccr = 0xe000ed14;
+const U32 n32h76_cache_select = 0xe000ed84;
+const U32 n32h76_dcache = 1 << 16;
+U32 n32h76_saved_dcache = 0;
+
+int N32H76CheckTarget(void) {
+    U32 model = (PROBEX_MEM_ReadU32(0x58035400) >> 12) & 0xfff;
+    if (model == 0x760 || model == 0x762 || model == 0x765) {
+        return 0;
+    }
+    PROBEX_SYS_Report("The selected N32H76x did not match the connected target");
+    return PROBEX_Abort(1);
+}
+
+int HandleBeforeFlashProg(void) {
+    N32H76CheckTarget();
+    PROBEX_MEM_WriteU32(0xe000ef50, 0);
+    U32 ccr = PROBEX_MEM_ReadU32(n32h76_ccr);
+    n32h76_saved_dcache = ccr & n32h76_dcache;
+    if (n32h76_saved_dcache) {
+        // The Cortex-M7 is halted. Clean AXI SRAM before MEM-AP backs it up.
+        U32 selected = PROBEX_MEM_ReadU32(n32h76_cache_select);
+        PROBEX_MEM_WriteU32(n32h76_cache_select, 0);
+        U32 geometry = PROBEX_MEM_ReadU32(0xe000ed80);
+        // The specified 32 KiB D-cache has 256 sets, 4 ways and 32 B lines.
+        if ((geometry & 0x0fffffff) != 0x001fe019) {
+            PROBEX_MEM_WriteU32(n32h76_cache_select, selected);
+            PROBEX_SYS_Report("Unexpected N32H76x data cache geometry");
+            return PROBEX_Abort(1);
+        }
+        for (U32 set = 0; set < 256; set++) {
+            for (U32 way = 0; way < 4; way++) {
+                PROBEX_MEM_WriteU32(0xe000ef74, (set << 5) | (way << 30));
+            }
+        }
+        PROBEX_MEM_WriteU32(n32h76_cache_select, selected);
+        PROBEX_MEM_WriteU32(n32h76_ccr, ccr & ~n32h76_dcache);
+    }
+    return 0;
+}
+
+int HandleAfterFlashProg(void) {
+    PROBEX_MEM_WriteU32(0xe000ef50, 0);
+    if (n32h76_saved_dcache) {
+        PROBEX_MEM_WriteU32(n32h76_ccr, PROBEX_MEM_ReadU32(n32h76_ccr) | n32h76_dcache);
+    }
+    return 0;
+}
+
+int ResetTarget(void) {
+    N32H76CheckTarget();
+    U32 demcr = PROBEX_MEM_ReadU32(0xe000edfc);
+    U32 fpb = PROBEX_MEM_ReadU32(0xe0002000);
+    U32 vectors = PROBEX_MEM_ReadU32(0x5110511c);
+    U32 entry = 0;
+    if (vectors >= 0x15000000 && vectors <= 0x151dfff8 && (vectors & 3) == 0) {
+        entry = PROBEX_MEM_ReadU32(vectors + 4);
+    }
+    U32 use_bp = (entry & 1) && entry >= 0x15000001 && entry < 0x151e0000;
+    U32 old_bp = 0;
+    U32 revision = fpb >> 28;
+    if (((fpb >> 4) & 0xf) == 0 || revision > 1) {
+        use_bp = 0;
+    }
+    if (use_bp) {
+        U32 compare = entry;
+        if (revision == 0) {
+            U32 lane = 1 << 30;
+            if (entry & 2) {
+                lane = 1 << 31;
+            }
+            compare = (entry & 0x1ffffffc) | lane | 1;
+        }
+        old_bp = PROBEX_MEM_ReadU32(0xe0002008);
+        PROBEX_MEM_WriteU32(0xe0002008, compare);
+        PROBEX_MEM_WriteU32(0xe0002000, 3);
+    }
+    // Let ROM configure execute-in-place before stopping at the user entry.
+    PROBEX_MEM_WriteU32(0xe000edfc, demcr & ~1);
+    PROBEX_DFP_Access(9, 0, 0, 1, 0xe000ed0c, 0x05fa0004);
+    PROBEX_SYS_Sleep(500);
+    PROBEX_MEM_WriteU32(n32h76_dhcsr, 0xa05f0003);
+    U32 halted = 0;
+    for (U32 attempt = 0; attempt < 100; attempt++) {
+        if ((PROBEX_MEM_ReadU32(n32h76_dhcsr) & 0x02020000) == 0x00020000) {
+            halted = 1;
+            break;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    PROBEX_MEM_WriteU32(0xe000edfc, demcr);
+    if (use_bp) {
+        PROBEX_MEM_WriteU32(0xe0002008, old_bp);
+        PROBEX_MEM_WriteU32(0xe0002000, (fpb & 1) | 2);
+    }
+    if (!halted) {
+        PROBEX_SYS_Report("The N32H76x did not halt after system reset");
+        return PROBEX_Abort(1);
+    }
+    return 0;
+}

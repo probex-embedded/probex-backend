@@ -1,0 +1,1802 @@
+[
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F0",
+    "model": "STM32F051T8",
+    "core": "Cortex-M0",
+    "source": "target_STM32F051T8.py",
+    "start": 134217728,
+    "size": 65536,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 0,
+    "length": 384,
+    "static_offset": 412,
+    "init": 42,
+    "erase_sector": 150,
+    "program_page": 242,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536875008,
+    "stack_size": 2048,
+    "buffer": 536871936,
+    "ram_start": 536870912,
+    "ram_size": 8192
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F1",
+    "model": "STM32F103RC",
+    "core": "Cortex-M3",
+    "source": "target_STM32F103RC.py",
+    "start": 134217728,
+    "size": 524288,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 384,
+    "length": 276,
+    "static_offset": 508,
+    "init": 42,
+    "erase_sector": 110,
+    "program_page": 168,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536881152,
+    "stack_size": 4096,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F4",
+    "model": "STM32F412xx",
+    "core": "Cortex-M4",
+    "source": "target_STM32F412xx.py",
+    "start": 134217728,
+    "size": 65536,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        16384
+      ]
+    ],
+    "offset": 660,
+    "length": 368,
+    "static_offset": 360,
+    "init": 66,
+    "erase_sector": 170,
+    "program_page": 246,
+    "uninit": 112,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 1680,
+    "buffer": 536883200,
+    "ram_start": 536870912,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F4",
+    "model": "STM32F429xx",
+    "core": "Cortex-M4",
+    "source": "target_STM32F429xx.py",
+    "start": 134217728,
+    "size": 65536,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        16384
+      ]
+    ],
+    "offset": 1028,
+    "length": 384,
+    "static_offset": 365,
+    "init": 66,
+    "erase_sector": 184,
+    "program_page": 260,
+    "uninit": 112,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 1664,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F4",
+    "model": "STM32F439xx",
+    "core": "Cortex-M4",
+    "source": "target_STM32F439xx.py",
+    "start": 134217728,
+    "size": 65536,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        16384
+      ]
+    ],
+    "offset": 1412,
+    "length": 384,
+    "static_offset": 365,
+    "init": 66,
+    "erase_sector": 184,
+    "program_page": 260,
+    "uninit": 112,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 1664,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32F7",
+    "model": "STM32F767xx",
+    "core": "Cortex-M7",
+    "source": "target_STM32F767xx.py",
+    "start": 134217728,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        32768
+      ]
+    ],
+    "offset": 1796,
+    "length": 392,
+    "static_offset": 384,
+    "init": 62,
+    "erase_sector": 166,
+    "program_page": 246,
+    "uninit": 108,
+    "base": 536870912,
+    "stack": 536871936,
+    "stack_size": 632,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "STMicroelectronics",
+    "family": "STM32L4",
+    "model": "STM32L432xx",
+    "core": "Cortex-M4",
+    "source": "target_STM32L432xx.py",
+    "start": 134217728,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 2188,
+    "length": 444,
+    "static_offset": 436,
+    "init": 130,
+    "erase_sector": 230,
+    "program_page": 306,
+    "uninit": 172,
+    "base": 536870912,
+    "stack": 536871936,
+    "stack_size": 576,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 49152
+  },
+  {
+    "vendor": "NXP",
+    "family": "LPC11xx",
+    "model": "LPC1114FN28_102",
+    "core": "Cortex-M0",
+    "source": "target_LPC1114FN28_102.py",
+    "start": 0,
+    "size": 32768,
+    "page": 256,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 2632,
+    "length": 364,
+    "static_offset": 356,
+    "init": 192,
+    "erase_sector": 108,
+    "program_page": 232,
+    "uninit": null,
+    "base": 268435456,
+    "stack": 268437504,
+    "stack_size": 1680,
+    "buffer": 268438016,
+    "ram_start": 268435456,
+    "ram_size": 4096
+  },
+  {
+    "vendor": "NXP",
+    "family": "LPC11xx",
+    "model": "LPC11U24FBD64_401",
+    "core": "Cortex-M0",
+    "source": "target_LPC11U24FBD64_401.py",
+    "start": 0,
+    "size": 32768,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 2996,
+    "length": 420,
+    "static_offset": 408,
+    "init": 56,
+    "erase_sector": 166,
+    "program_page": 232,
+    "uninit": null,
+    "base": 268435456,
+    "stack": 268439552,
+    "stack_size": 2616,
+    "buffer": 268435908,
+    "ram_start": 268435456,
+    "ram_size": 4096
+  },
+  {
+    "vendor": "NXP",
+    "family": "LPC8xx",
+    "model": "LPC824M201JHI33",
+    "core": "Cortex-M0+",
+    "source": "target_LPC824M201JHI33.py",
+    "start": 0,
+    "size": 32768,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 3416,
+    "length": 332,
+    "static_offset": 324,
+    "init": 32,
+    "erase_sector": 132,
+    "program_page": 194,
+    "uninit": null,
+    "base": 268435456,
+    "stack": 268437504,
+    "stack_size": 1712,
+    "buffer": 268437504,
+    "ram_start": 268435456,
+    "ram_size": 8192
+  },
+  {
+    "vendor": "NXP",
+    "family": "LPC54xxx",
+    "model": "LPC54608J512ET180",
+    "core": "Cortex-M4",
+    "source": "target_LPC54608J512ET180.py",
+    "start": 0,
+    "size": 524288,
+    "page": 256,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        32768
+      ]
+    ],
+    "offset": 3748,
+    "length": 484,
+    "static_offset": 472,
+    "init": 28,
+    "erase_sector": 112,
+    "program_page": 144,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536875008,
+    "stack_size": 3608,
+    "buffer": 536883200,
+    "ram_start": 536870912,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK20DX128xxx5",
+    "core": "Cortex-M4",
+    "source": "target_MK20DX128xxx5.py",
+    "start": 0,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 4232,
+    "length": 1164,
+    "static_offset": 1156,
+    "init": 28,
+    "erase_sector": 120,
+    "program_page": 166,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536873984,
+    "stack_size": 1904,
+    "buffer": 536877056,
+    "ram_start": 536862720,
+    "ram_size": 16384
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK22FN512xxx12",
+    "core": "Cortex-M4",
+    "source": "target_MK22FN512xxx12.py",
+    "start": 0,
+    "size": 524288,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 5396,
+    "length": 1200,
+    "static_offset": 1192,
+    "init": 28,
+    "erase_sector": 120,
+    "program_page": 166,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 848,
+    "buffer": 536875008,
+    "ram_start": 536805376,
+    "ram_size": 131072
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK22FN1M0Axxx12",
+    "core": "Cortex-M4",
+    "source": "target_MK22FN1M0Axxx12.py",
+    "start": 0,
+    "size": 1048576,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 6596,
+    "length": 1324,
+    "static_offset": 1312,
+    "init": 28,
+    "erase_sector": 176,
+    "program_page": 220,
+    "uninit": 108,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 720,
+    "buffer": 536883200,
+    "ram_start": 536805376,
+    "ram_size": 131072
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK28FN2M0xxx15",
+    "core": "Cortex-M4",
+    "source": "target_MK28FN2M0xxx15.py",
+    "start": 0,
+    "size": 2097152,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 7920,
+    "length": 1168,
+    "static_offset": 1160,
+    "init": 28,
+    "erase_sector": 108,
+    "program_page": 154,
+    "uninit": 68,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 880,
+    "buffer": 536883200,
+    "ram_start": 536608768,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK64FN1M0xxx12",
+    "core": "Cortex-M4",
+    "source": "target_MK64FN1M0xxx12.py",
+    "start": 0,
+    "size": 1048576,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 9088,
+    "length": 1176,
+    "static_offset": 1168,
+    "init": 28,
+    "erase_sector": 120,
+    "program_page": 166,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536875008,
+    "stack_size": 2920,
+    "buffer": 536883200,
+    "ram_start": 536805376,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK66FN2M0xxx18",
+    "core": "Cortex-M4",
+    "source": "target_MK66FN2M0xxx18.py",
+    "start": 0,
+    "size": 2097152,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 10264,
+    "length": 1168,
+    "static_offset": 1160,
+    "init": 28,
+    "erase_sector": 108,
+    "program_page": 154,
+    "uninit": 68,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 880,
+    "buffer": 536883200,
+    "ram_start": 536805376,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis K",
+    "model": "MK82FN256xxx15",
+    "core": "Cortex-M4",
+    "source": "target_MK82FN256xxx15.py",
+    "start": 0,
+    "size": 262144,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 11432,
+    "length": 1332,
+    "static_offset": 1320,
+    "init": 28,
+    "erase_sector": 176,
+    "program_page": 220,
+    "uninit": 108,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 712,
+    "buffer": 536883200,
+    "ram_start": 536805376,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL02Z32xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL02Z32xxx4.py",
+    "start": 0,
+    "size": 32768,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 12764,
+    "length": 1548,
+    "static_offset": 1540,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 154,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 496,
+    "buffer": 536872960,
+    "ram_start": 536869888,
+    "ram_size": 4096
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL05Z32xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL05Z32xxx4.py",
+    "start": 0,
+    "size": 32768,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 14312,
+    "length": 1548,
+    "static_offset": 1540,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 154,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 496,
+    "buffer": 536872960,
+    "ram_start": 536869888,
+    "ram_size": 4096
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL25Z128xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL25Z128xxx4.py",
+    "start": 0,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 15860,
+    "length": 1548,
+    "static_offset": 1540,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 154,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 496,
+    "buffer": 536872960,
+    "ram_start": 536866816,
+    "ram_size": 16384
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL26Z256xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL26Z256xxx4.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 17408,
+    "length": 1548,
+    "static_offset": 1540,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 154,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 496,
+    "buffer": 536872960,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL27Z256xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL27Z256xxx4.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 18956,
+    "length": 1584,
+    "static_offset": 1576,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 464,
+    "buffer": 536873472,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL43Z256xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL43Z256xxx4.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 20540,
+    "length": 1584,
+    "static_offset": 1576,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 464,
+    "buffer": 536873472,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL46Z256xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL46Z256xxx4.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 22124,
+    "length": 1548,
+    "static_offset": 1540,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 154,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 496,
+    "buffer": 536872960,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL82Z128xxx7",
+    "core": "Cortex-M0+",
+    "source": "target_MKL82Z128xxx7.py",
+    "start": 0,
+    "size": 131072,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 23672,
+    "length": 1308,
+    "static_offset": 1296,
+    "init": 28,
+    "erase_sector": 172,
+    "program_page": 210,
+    "uninit": 108,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 736,
+    "buffer": 536873472,
+    "ram_start": 536846336,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KE",
+    "model": "MKE15Z256xxx7",
+    "core": "Cortex-M0+",
+    "source": "target_MKE15Z256xxx7.py",
+    "start": 0,
+    "size": 262144,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 24980,
+    "length": 1232,
+    "static_offset": 1224,
+    "init": 28,
+    "erase_sector": 100,
+    "program_page": 138,
+    "uninit": 68,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 816,
+    "buffer": 536883200,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KE",
+    "model": "MKE17Z256xxx7",
+    "core": "Cortex-M0+",
+    "source": "target_MKE17Z256xxx7.py",
+    "start": 0,
+    "size": 262144,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 26212,
+    "length": 1416,
+    "static_offset": 1364,
+    "init": 0,
+    "erase_sector": 214,
+    "program_page": 244,
+    "uninit": 124,
+    "base": 536854528,
+    "stack": 536856576,
+    "stack_size": 632,
+    "buffer": 536858624,
+    "ram_start": 536854528,
+    "ram_size": 49152
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KE",
+    "model": "MKE18F256xxx16",
+    "core": "Cortex-M4",
+    "source": "target_MKE18F256xxx16.py",
+    "start": 0,
+    "size": 524288,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 27628,
+    "length": 1272,
+    "static_offset": 1264,
+    "init": 28,
+    "erase_sector": 106,
+    "program_page": 150,
+    "uninit": 70,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 776,
+    "buffer": 536883200,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KV",
+    "model": "MKV10Z128xxx7",
+    "core": "Cortex-M0+",
+    "source": "target_MKV10Z128xxx7.py",
+    "start": 0,
+    "size": 32768,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 28900,
+    "length": 1604,
+    "static_offset": 1596,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 684,
+    "uninit": 756,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 440,
+    "buffer": 536873472,
+    "ram_start": 536868864,
+    "ram_size": 8192
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KV",
+    "model": "MKV11Z128xxx7",
+    "core": "Cortex-M0+",
+    "source": "target_MKV11Z128xxx7.py",
+    "start": 0,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 30504,
+    "length": 1632,
+    "static_offset": 1624,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 684,
+    "uninit": 756,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 416,
+    "buffer": 536873472,
+    "ram_start": 536866816,
+    "ram_size": 16384
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KW",
+    "model": "MKW01Z128xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKW01Z128xxx4.py",
+    "start": 0,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 32136,
+    "length": 1584,
+    "static_offset": 1576,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 464,
+    "buffer": 536873472,
+    "ram_start": 536866816,
+    "ram_size": 16384
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KW",
+    "model": "MKW24D512xxx5",
+    "core": "Cortex-M0+",
+    "source": "target_MKW24D512xxx5.py",
+    "start": 0,
+    "size": 524288,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 33720,
+    "length": 1328,
+    "static_offset": 1316,
+    "init": 28,
+    "erase_sector": 176,
+    "program_page": 220,
+    "uninit": 108,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 720,
+    "buffer": 536873472,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KW",
+    "model": "MKW36Z512xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKW36Z512xxx4.py",
+    "start": 0,
+    "size": 262144,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 35048,
+    "length": 3548,
+    "static_offset": 3516,
+    "init": 28,
+    "erase_sector": 160,
+    "program_page": 198,
+    "uninit": 96,
+    "base": 536870912,
+    "stack": 536875008,
+    "stack_size": 544,
+    "buffer": 536875008,
+    "ram_start": 536854528,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KW",
+    "model": "MKW40Z160xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKW40Z160xxx4.py",
+    "start": 0,
+    "size": 163840,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 38596,
+    "length": 1612,
+    "static_offset": 1604,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 432,
+    "buffer": 536873472,
+    "ram_start": 536866816,
+    "ram_size": 20480
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KW",
+    "model": "MKW41Z512xxx4",
+    "core": "Cortex-M0+",
+    "source": "target_MKW41Z512xxx4.py",
+    "start": 0,
+    "size": 524288,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 40208,
+    "length": 1288,
+    "static_offset": 1276,
+    "init": 28,
+    "erase_sector": 160,
+    "program_page": 198,
+    "uninit": 96,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 760,
+    "buffer": 536873472,
+    "ram_start": 536838144,
+    "ram_size": 131072
+  },
+  {
+    "vendor": "NXP",
+    "family": "K32 L",
+    "model": "K32L2B",
+    "core": "Cortex-M0+",
+    "source": "target_K32L2B.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 41496,
+    "length": 1584,
+    "static_offset": 1576,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 464,
+    "buffer": 536873472,
+    "ram_start": 536862720,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "NXP",
+    "family": "S32K3",
+    "model": "S32K344",
+    "core": "Cortex-M7",
+    "source": "target_S32K344.py",
+    "start": 4194304,
+    "size": 4194304,
+    "page": 8192,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 43080,
+    "length": 6532,
+    "static_offset": 4488,
+    "init": 3892,
+    "erase_sector": 828,
+    "program_page": 4004,
+    "uninit": 4472,
+    "base": 536870912,
+    "stack": 536897936,
+    "stack_size": 12288,
+    "buffer": 536877456,
+    "ram_start": 536870912,
+    "ram_size": 131072
+  },
+  {
+    "vendor": "AirM2M",
+    "family": "Air32F103",
+    "model": "Air32F103xB",
+    "core": "Cortex-M3",
+    "source": "target_Air32F103xx.py",
+    "start": 134217728,
+    "size": 131072,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 49612,
+    "length": 328,
+    "static_offset": 316,
+    "init": 0,
+    "erase_sector": 138,
+    "program_page": 202,
+    "uninit": 60,
+    "base": 536870912,
+    "stack": 536877392,
+    "stack_size": 5120,
+    "buffer": 536871248,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "AirM2M",
+    "family": "Air32F103",
+    "model": "Air32F103xC",
+    "core": "Cortex-M3",
+    "source": "target_Air32F103xx.py",
+    "start": 134217728,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 49940,
+    "length": 328,
+    "static_offset": 316,
+    "init": 0,
+    "erase_sector": 138,
+    "program_page": 202,
+    "uninit": 60,
+    "base": 536870912,
+    "stack": 536877392,
+    "stack_size": 5120,
+    "buffer": 536871248,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "AirM2M",
+    "family": "Air32F103",
+    "model": "Air32F103xP",
+    "core": "Cortex-M3",
+    "source": "target_Air32F103xx.py",
+    "start": 134217728,
+    "size": 524288,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 50268,
+    "length": 328,
+    "static_offset": 316,
+    "init": 0,
+    "erase_sector": 138,
+    "program_page": 202,
+    "uninit": 60,
+    "base": 536870912,
+    "stack": 536877392,
+    "stack_size": 5120,
+    "buffer": 536871248,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "AirM2M",
+    "family": "Air32F103",
+    "model": "Air32F103xE",
+    "core": "Cortex-M3",
+    "source": "target_Air32F103xx.py",
+    "start": 134217728,
+    "size": 524288,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 50596,
+    "length": 328,
+    "static_offset": 316,
+    "init": 0,
+    "erase_sector": 138,
+    "program_page": 202,
+    "uninit": 60,
+    "base": 536870912,
+    "stack": 536877392,
+    "stack_size": 5120,
+    "buffer": 536871248,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "AirM2M",
+    "family": "Air32F103",
+    "model": "Air32F103xG",
+    "core": "Cortex-M3",
+    "source": "target_Air32F103xx.py",
+    "start": 134217728,
+    "size": 1048576,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 50924,
+    "length": 568,
+    "static_offset": 556,
+    "init": 0,
+    "erase_sector": 210,
+    "program_page": 348,
+    "uninit": 68,
+    "base": 536870912,
+    "stack": 536877632,
+    "stack_size": 5120,
+    "buffer": 536871488,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F448",
+    "model": "HC32F448xA",
+    "core": "Cortex-M4",
+    "source": "target_HC32F448.py",
+    "start": 0,
+    "size": 131072,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 51492,
+    "length": 1432,
+    "static_offset": 1424,
+    "init": 912,
+    "erase_sector": 172,
+    "program_page": 928,
+    "uninit": 972,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 616,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F448",
+    "model": "HC32F448xC",
+    "core": "Cortex-M4",
+    "source": "target_HC32F448.py",
+    "start": 0,
+    "size": 262144,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 52924,
+    "length": 1432,
+    "static_offset": 1424,
+    "init": 912,
+    "erase_sector": 172,
+    "program_page": 928,
+    "uninit": 972,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 616,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F334",
+    "model": "HC32F334xA",
+    "core": "Cortex-M4",
+    "source": "target_HC32F334.py",
+    "start": 0,
+    "size": 131072,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 54356,
+    "length": 1316,
+    "static_offset": 1308,
+    "init": 984,
+    "erase_sector": 184,
+    "program_page": 1000,
+    "uninit": 1044,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 728,
+    "buffer": 536875008,
+    "ram_start": 536854528,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F334",
+    "model": "HC32F334x8",
+    "core": "Cortex-M4",
+    "source": "target_HC32F334.py",
+    "start": 0,
+    "size": 65536,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 55672,
+    "length": 1316,
+    "static_offset": 1308,
+    "init": 984,
+    "erase_sector": 184,
+    "program_page": 1000,
+    "uninit": 1044,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 728,
+    "buffer": 536875008,
+    "ram_start": 536854528,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F460",
+    "model": "HC32F460xC",
+    "core": "Cortex-M4",
+    "source": "target_HC32F460.py",
+    "start": 0,
+    "size": 262144,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 56988,
+    "length": 1596,
+    "static_offset": 1588,
+    "init": 1088,
+    "erase_sector": 262,
+    "program_page": 1104,
+    "uninit": 1148,
+    "base": 536870912,
+    "stack": 536873216,
+    "stack_size": 704,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 192512
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F460",
+    "model": "HC32F460xE",
+    "core": "Cortex-M4",
+    "source": "target_HC32F460.py",
+    "start": 0,
+    "size": 524288,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 58584,
+    "length": 1596,
+    "static_offset": 1588,
+    "init": 1088,
+    "erase_sector": 262,
+    "program_page": 1104,
+    "uninit": 1148,
+    "base": 536870912,
+    "stack": 536873216,
+    "stack_size": 704,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 192512
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F472",
+    "model": "HC32F472xC",
+    "core": "Cortex-M4",
+    "source": "target_HC32F472.py",
+    "start": 0,
+    "size": 262144,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 60180,
+    "length": 1504,
+    "static_offset": 1496,
+    "init": 984,
+    "erase_sector": 172,
+    "program_page": 1000,
+    "uninit": 1044,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 544,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F472",
+    "model": "HC32F472xE",
+    "core": "Cortex-M4",
+    "source": "target_HC32F472.py",
+    "start": 0,
+    "size": 524288,
+    "page": 512,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 61684,
+    "length": 1504,
+    "static_offset": 1496,
+    "init": 984,
+    "erase_sector": 172,
+    "program_page": 1000,
+    "uninit": 1044,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 544,
+    "buffer": 536875008,
+    "ram_start": 536838144,
+    "ram_size": 65536
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F4A0",
+    "model": "HC32F4A0xG",
+    "core": "Cortex-M4",
+    "source": "target_HC32F4A0.py",
+    "start": 0,
+    "size": 1048576,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 63188,
+    "length": 1524,
+    "static_offset": 1516,
+    "init": 988,
+    "erase_sector": 156,
+    "program_page": 1004,
+    "uninit": 1048,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 520,
+    "buffer": 536875008,
+    "ram_start": 536862720,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "HDSC",
+    "family": "HC32F4A0",
+    "model": "HC32F4A0xI",
+    "core": "Cortex-M4",
+    "source": "target_HC32F4A0.py",
+    "start": 0,
+    "size": 2097152,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 64712,
+    "length": 1524,
+    "static_offset": 1516,
+    "init": 988,
+    "erase_sector": 156,
+    "program_page": 1004,
+    "uninit": 1048,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 520,
+    "buffer": 536875008,
+    "ram_start": 536862720,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "Analog Devices (Maxim)",
+    "family": "MAX326xx",
+    "model": "MAX32600",
+    "core": "Cortex-M4",
+    "source": "target_MAX32600.py",
+    "start": 0,
+    "size": 262144,
+    "page": 2048,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        2048
+      ]
+    ],
+    "offset": 66236,
+    "length": 528,
+    "static_offset": 556,
+    "init": 28,
+    "erase_sector": 172,
+    "program_page": 244,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536875008,
+    "stack_size": 3528,
+    "buffer": 536883200,
+    "ram_start": 536870912,
+    "ram_size": 32768
+  },
+  {
+    "vendor": "Analog Devices (Maxim)",
+    "family": "MAX326xx",
+    "model": "MAX32620",
+    "core": "Cortex-M4",
+    "source": "target_MAX32620.py",
+    "start": 0,
+    "size": 2097152,
+    "page": 8192,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 66764,
+    "length": 664,
+    "static_offset": 628,
+    "init": 28,
+    "erase_sector": 216,
+    "program_page": 294,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536879104,
+    "stack_size": 7528,
+    "buffer": 536895488,
+    "ram_start": 536870912,
+    "ram_size": 262144
+  },
+  {
+    "vendor": "Analog Devices (Maxim)",
+    "family": "MAX326xx",
+    "model": "MAX32625",
+    "core": "Cortex-M4",
+    "source": "target_MAX32625.py",
+    "start": 0,
+    "size": 524288,
+    "page": 8192,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 67428,
+    "length": 664,
+    "static_offset": 628,
+    "init": 28,
+    "erase_sector": 216,
+    "program_page": 294,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536879104,
+    "stack_size": 7528,
+    "buffer": 536895488,
+    "ram_start": 536870912,
+    "ram_size": 163840
+  },
+  {
+    "vendor": "Analog Devices (Maxim)",
+    "family": "MAX326xx",
+    "model": "MAX32630",
+    "core": "Cortex-M4",
+    "source": "target_MAX32630.py",
+    "start": 0,
+    "size": 2097152,
+    "page": 8192,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 68092,
+    "length": 664,
+    "static_offset": 628,
+    "init": 28,
+    "erase_sector": 216,
+    "program_page": 294,
+    "uninit": null,
+    "base": 536870912,
+    "stack": 536879104,
+    "stack_size": 7528,
+    "buffer": 536895488,
+    "ram_start": 536870912,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "Analog Devices (Maxim)",
+    "family": "MAX326xx",
+    "model": "MAX32660",
+    "core": "Cortex-M4",
+    "source": "target_MAX32660.py",
+    "start": 0,
+    "size": 262144,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        8192
+      ]
+    ],
+    "offset": 68756,
+    "length": 584,
+    "static_offset": 564,
+    "init": 72,
+    "erase_sector": 154,
+    "program_page": 240,
+    "uninit": 76,
+    "base": 536870912,
+    "stack": 536872008,
+    "stack_size": 512,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 98304
+  },
+  {
+    "vendor": "Nuvoton",
+    "family": "NuMicro M460",
+    "model": "M467HJHAE",
+    "core": "Cortex-M4",
+    "source": "target_M460.py",
+    "start": 0,
+    "size": 1048576,
+    "page": 4096,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        4096
+      ]
+    ],
+    "offset": 69340,
+    "length": 1648,
+    "static_offset": 1640,
+    "init": 36,
+    "erase_sector": 572,
+    "program_page": 928,
+    "uninit": 444,
+    "base": 536870912,
+    "stack": 536873216,
+    "stack_size": 656,
+    "buffer": 536875008,
+    "ram_start": 536870912,
+    "ram_size": 524288
+  },
+  {
+    "vendor": "NXP",
+    "family": "Kinetis KL",
+    "model": "MKL27Z64VLH4",
+    "core": "Cortex-M0+",
+    "source": "target_MKL27Z256xxx4.py",
+    "start": 0,
+    "size": 65536,
+    "page": 1024,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        1024
+      ]
+    ],
+    "offset": 18956,
+    "length": 1584,
+    "static_offset": 1576,
+    "init": 632,
+    "erase_sector": 568,
+    "program_page": 664,
+    "uninit": 736,
+    "base": 536870912,
+    "stack": 536872960,
+    "stack_size": 464,
+    "buffer": 536873472,
+    "ram_start": 536866816,
+    "ram_size": 16384
+  }
+]

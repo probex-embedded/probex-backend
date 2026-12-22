@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Translates the ST DFP CheckID sequence to an attach-time vendor check.
+int SetupTarget(void) {
+    U32 base = PROBEX_ARM_APRead(0, 0xF8) & 0xFFFFFFFC;
+    U32 pidr1 = PROBEX_MEM_ReadU32(base + 0xFE4);
+    U32 pidr2 = PROBEX_MEM_ReadU32(base + 0xFE8);
+    U32 vendor = ((pidr2 & 7) << 4) | ((pidr1 >> 4) & 15);
+    if (vendor != 0x20) {
+        PROBEX_SYS_Report("STM32: unexpected CoreSight ROM-table vendor");
+        return -1;
+    }
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Copyright (c) HPMicro
+// SPDX-License-Identifier: BSD-3-Clause
+// Converted from boards/openocd/boards/hpm5301evklite.cfg
+// SHA256 22b2ca0775468db154d93562fd5bb0eadf4d5a67b3a5b9da8b40ec5d0f82b15a
+// Flash declarations are retained in manifest.json, not executed here.
+int ResetTarget(void) {
+  PROBEX_ResetHalt();
+  PROBEX_SYS_Sleep(1);
+  PROBEX_TARGET_Halt();
+  return 0;
+}
+int init_clock(void) {
+  PROBEX_MEM_WriteU32(0xf4000800, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000810, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000820, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000830, 0xffffffff);
+  // OpenOCD echo "clocks has been enabled!"
+  return 0;
+}
+int PROBEX_ResetInit(void) {
+  ResetTarget();
+  init_clock();
+  return 0;
+}
+int SetupTarget(void) {
+  ResetTarget();
+  return 0;
+}

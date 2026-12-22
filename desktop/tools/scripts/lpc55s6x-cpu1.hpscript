@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// LPC55S66 / LPC55S69 CPU1. NXP AN13037, sec. 2.2.
+// https://www.nxp.com/docs/en/application-note/AN13037.pdf
+
+int SetupTarget(void) {
+    // CPU0 firmware must already have released CPU1 from reset.
+    U32 csw = (U32)PROBEX_DFP_Access(2, 0, 1, 1, 0x00, 0);
+    if (csw == 0xFFFFFFFF || (csw & 0x40) == 0) {
+        PROBEX_SYS_Report("LPC55S6x CPU1: MEM-AP 1 is closed. Start CPU1 from CPU0 firmware and check debug authorization.");
+        return -1;
+    }
+    return 0;
+}

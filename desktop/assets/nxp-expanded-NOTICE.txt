@@ -1,0 +1,111 @@
+mcux-devices-imx
+https://github.com/nxp-mcuxpresso/mcux-devices-imx/tree/55088d0cc88e2dd0c71bb7208aaf8439915560f5
+
+mcux-devices-kinetis
+https://github.com/nxp-mcuxpresso/mcux-devices-kinetis/tree/711c6a17812d63f4f112236d5e4b4aaca0340e87
+
+NXP.LPC51U68_DFP 25.06.00 assigns LPC51U68_256.FLM to the 256 KiB
+Program Flash on MEM-AP 1. The bundled BSD-3-Clause MCUXpresso SDK FLM
+is byte-identical (SHA-256 2b17cbcd26f2c3edd01688ff6c60344f6eef9c4c6d097fd6237934eec6d4d3c3).
+The independent ProbeX HPScript uses the LPC51U68 part ID register and
+the Flash reset-vector catch behavior documented by the vendor.
+
+NXP.MKV31F51212_DFP 16.0.0 assigns MK_P512.FLM to Program Flash.
+Its SHA-256 dd4393e0f100152a532090b272f3e73e55d5c126986d7139d6c32516d3ac6d7f
+matches the bundled K/MK22F51212/arm/MK_P512.FLM from the SDK revision above.
+
+ProbeX KV58 Flashloaders are BSD-3-Clause implementations of the FTFE
+commands in NXP KV5XP144M220RM. Source is in tools/kv58/.
+NXP.MKV58F24_DFP 12.2.0 provides the part names and work RAM.
+SIM_FCFG1 and the FlashDevice geometry distinguish 512 KiB from 1 MiB.
+https://www.nxp.com/docs/en/reference-manual/KV5XP144M220RM.pdf
+
+ProbeX KW45-K32W148 and KW47-MCXW72 application Flashloaders share the
+BSD-3-Clause FMU implementation in tools/mcxw71/. Device geometry and
+identification are based on the pinned NXP SDK headers and flash_k4 driver.
+https://github.com/nxp-mcuxpresso/mcuxsdk-core/tree/19b4cd9c4151edd6165306c82e750b06a9a4c54b/drivers/flash_k4
+
+ProbeX KW43-MCXW70 uses the same source and translates SDK application image
+addresses through the live TRDC Flash Logical Window to preserve NBU Flash.
+
+mcux-devices-wireless
+https://github.com/nxp-mcuxpresso/mcux-devices-wireless/tree/2ed137880edb5c89e0612e2e99f7669c1c363cc1
+
+mcux-devices-lpc
+https://github.com/nxp-mcuxpresso/mcux-devices-lpc/tree/d84baf6dc00aedeb3c575757d036038f494db9e7
+
+mcux-devices-mcx
+https://github.com/nxp-mcuxpresso/mcux-devices-mcx/tree/82f9b7f2602cbba71eeca8b9ac45dc868a990ca2
+
+mcux-devices-rt
+https://github.com/nxp-mcuxpresso/mcux-devices-rt/tree/85cc37edc7b9d00a69f41b1072e8cb19ae6e5311
+
+Inventory from 324 public CMSIS-Pack descriptors supplied in index.tsv.
+
+Only normalized part names, memory geometry, and connection metadata are copied from the DFPs.
+
+NXP Flashloader binaries are shipped under the source SDK repositories' license.
+
+FRDM-MCXE31B and FRDM-MCXE32B use the Code and Data Flash algorithms from
+the BSD-3-Clause mcux-devices-mcx revision above. All four bundled files match
+the SDK files byte for byte. The ProbeX HPScript uses the public NXP CMSIS
+descriptions for SDA debug enable, MDM functional reset, and the eDMA ECC sequence.
+https://github.com/nxp-mcuxpresso/mcux-devices-mcx/tree/82f9b7f2602cbba71eeca8b9ac45dc868a990ca2/MCXE/MCXE31B/arm
+https://github.com/nxp-mcuxpresso/mcux-devices-mcx/tree/82f9b7f2602cbba71eeca8b9ac45dc868a990ca2/MCXE/MCXE32B/arm
+https://mcuxpresso.nxp.com/cmsis_pack/repo/NXP.MCXE31B_DFP.pdsc
+https://mcuxpresso.nxp.com/cmsis_pack/repo/NXP.MCXE32B_DFP.pdsc
+
+MIMXRT685-AUD-EVK uses the MCUXpresso SDK Port B SFDP Quad SPI loaders
+MIMXRT6XX_FLEXSPI_B_SFDP_QSPI.FLM and MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM
+from mcux-devices-rt revision 85cc37edc7b9d00a69f41b1072e8cb19ae6e5311.
+The secure loader is identical to SDK blob 74c11b2f140284057fc37a7ec62d2407bb1c3754.
+https://github.com/nxp-mcuxpresso/mcux-devices-rt/tree/85cc37edc7b9d00a69f41b1072e8cb19ae6e5311/RT600/MIMXRT685S/arm
+
+FRDM-IMXRT1186 and MIMXRT1180-EVK use four address windows each for their
+FlexSPI2 and FlexSPI1 NOR respectively. The eight bundled CM33 FLMs match
+the BSD-3-Clause SDK files byte for byte at the revision above.
+https://github.com/nxp-mcuxpresso/mcux-devices-rt/tree/85cc37edc7b9d00a69f41b1072e8cb19ae6e5311/RT1180/MIMXRT1186/arm
+https://github.com/nxp-mcuxpresso/mcux-devices-rt/tree/85cc37edc7b9d00a69f41b1072e8cb19ae6e5311/RT1180/MIMXRT1189/arm
+
+NXP.LPC812_DFP 13.0.0 assigns LPC8xx_16.FLM to the 16 KiB Program Flash.
+The SDK's LPC800/LPC822/arm/LPC8xx_16.FLM is byte-identical
+(SHA-256 f78be5182bdad08ec8f7eb48645718efd7caff4f8260fe7a75859096ee137e59).
+The ProbeX HPScript follows NXP UM10601 rev. 1.6 for part identification and Flash remapping.
+
+ProbeX LPC541xx Flashloaders use the on-chip ROM IAP documented in NXP UM10850 and UM10914, chapter 4. BSD-3-Clause source in tools/lpc541xx/.
+
+ProbeX FRDM-KE04Z and FRDM-KE06Z Flashloaders use the FTMRE controller described in NXP MKE04P24M48SF0RM and MKE06P80M48SF0RM. BSD-3-Clause source in tools/ke0x/.
+
+MCXC352/353 Program Flash uses the BSD-3-Clause SDK FLASH_64.FLM and FLASH_128.FLM. The exact ordering suffixes come from the SDK device headers. SYSCON DEVICE_ID0 definitions are in MCXC/periph4/PERI_SYSCON.h.
+
+ProbeX MCX W71 uses only the application FMU. BSD-3-Clause source in tools/mcxw71/.
+https://github.com/nxp-mcuxpresso/mcuxsdk-core/tree/19b4cd9c4151edd6165306c82e750b06a9a4c54b/drivers/flash_k4
+
+Copyright 1997-2016 Freescale Semiconductor, Inc
+Copyright 2016-2024 NXP
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+

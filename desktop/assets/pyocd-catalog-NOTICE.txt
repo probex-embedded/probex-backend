@@ -1,0 +1,187 @@
+pyOCD 0.46.1 · Apache-2.0
+Adapted target metadata and unchanged Flash instruction words.
+
+target_STM32F051T8.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_STM32F103RC.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_STM32F412xx.py
+Copyright (c) 2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_STM32F429xx.py
+Copyright (c) 2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_STM32F439xx.py
+Copyright (c) 2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_STM32F767xx.py
+Copyright (c) 2020 Bartek Wolowiec
+Copyright (c) 2021 Chris Reed
+Copyright (c) 2026 Arm Limited
+
+target_STM32L432xx.py
+Copyright (c) 2020 Wagner Sartori Junior
+Copyright (c) 2021 Chris Reed
+Copyright (c) 2026 Arm Limited
+
+target_LPC1114FN28_102.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_LPC11U24FBD64_401.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_LPC824M201JHI33.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+Copyright (c) 2022 NXP
+
+target_LPC54608J512ET180.py
+Copyright (c) 2006-2013,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MK20DX128xxx5.py
+Copyright (c) 2006-2018,2026 Arm Limited
+
+target_MK22FN512xxx12.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MK22FN1M0Axxx12.py
+Copyright (c) 2006-2018,2026 Arm Limited
+
+target_MK28FN2M0xxx15.py
+Copyright (c) 2016,2018,2026 Arm Limited
+
+target_MK64FN1M0xxx12.py
+Copyright (c) 2006-2013,2026 Arm Limited
+
+target_MK66FN2M0xxx18.py
+Copyright (c) 2016,2018,2026 Arm Limited
+
+target_MK82FN256xxx15.py
+Copyright (c) 2009-2015,2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MKL02Z32xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL05Z32xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL25Z128xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL26Z256xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL27Z256xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL43Z256xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL46Z256xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKL82Z128xxx7.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKE15Z256xxx7.py
+Copyright (c) 2018-2019,2026 Arm Limited
+Copyright (c) 2017 NXP
+Copyright (c) 2016 Freescale Semiconductor, Inc.
+
+target_MKE17Z256xxx7.py
+Copyright (c) 2021 NXP
+Copyright (c) 2026 Arm Limited
+
+target_MKE18F256xxx16.py
+Copyright (c) 2018-2019,2026 Arm Limited
+Copyright (c) 2017 NXP
+Copyright (c) 2016 Freescale Semiconductor, Inc.
+
+target_MKV10Z128xxx7.py
+Copyright (c) 2006-2013,2026 Arm Limited
+
+target_MKV11Z128xxx7.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKW01Z128xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKW24D512xxx5.py
+Copyright (c) 2018,2026 Arm Limited
+
+target_MKW36Z512xxx4.py
+Copyright (c) 2017-2018,2026 Arm Limited
+
+target_MKW40Z160xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_MKW41Z512xxx4.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_K32L2B.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+
+target_S32K344.py
+Copyright (c) 2023 NXP
+Copyright (c) 2025-2026 Arm Limited
+
+target_Air32F103xx.py
+Copyright (c) 2023 AirM2M
+Copyright (c) 2023 HalfSweet
+Copyright (c) 2026 Arm Limited
+
+target_HC32F448.py
+Copyright (c) 2022 Huada Semiconductor Corporation
+Copyright (c) 2026 Arm Limited
+
+target_HC32F334.py
+Copyright (c) 2023 Huada Semiconductor Corporation
+Copyright (c) 2026 Arm Limited
+
+target_HC32F460.py
+Copyright (c) 2021 Huada Semiconductor Corporation
+Copyright (c) 2021 Chris Reed
+Copyright (c) 2026 Arm Limited
+
+target_HC32F472.py
+Copyright (c) 2022 Huada Semiconductor Corporation
+Copyright (c) 2026 Arm Limited
+
+target_HC32F4A0.py
+Copyright (c) 2021 Huada Semiconductor Corporation
+Copyright (c) 2026 Arm Limited
+
+target_MAX32600.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MAX32620.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MAX32625.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MAX32630.py
+Copyright (c) 2006-2013,2018,2026 Arm Limited
+Copyright (c) 2021 Chris Reed
+
+target_MAX32660.py
+Copyright (c) 2021 Maxim Integrated (now owned by Analog Devices, Inc.)
+Copyright (c) 2026 Arm Limited
+
+target_M460.py
+Copyright (c) 2022 Nuvoton
+Copyright (c) 2026 Arm Limited

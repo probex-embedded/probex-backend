@@ -1,0 +1,1298 @@
+STM32F0xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32F0xx_DFP/tree/d00904f8500e60ff1b60df09d013fa62cdbd0ce5
+
+STM32F0xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2019 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        21. August 2019
+ * $Revision:    V2.0.0
+ *  
+ * Project:      Flash Device Description for ST Microelectronics STM32F0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F0xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2019 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2014
+ * $Revision:    V1.0.0
+ *  
+ * Project:      Flash Programming Functions for ST Microelectronics STM32F0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F4xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32F4xx_DFP/tree/1fe3d3a914c37ea66b535d92537c10542a19c713
+
+STM32F4xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2018 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        11. December 2019
+ * $Revision:    V1.2.1
+ *
+ * Project:      Flash Device Description for STMicroelectronics STM32F4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F4xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2018 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        11. December 2019
+ * $Revision:    V1.2.1
+ *
+ * Project:      Flash Programming Functions for STMicroelectronics STM32F4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F7xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32F7xx_DFP/tree/c5bcd5c8a5007c3ef0a3f69dcea0dc6f5a22c9a2
+
+STM32F7xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2015 - 2017 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        21. March 2017
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Device Description for STMicroelectronics STM32F7xx
+ * --------------------------------------------------------------------------- */
+
+STM32F7xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2015 - 2017 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        21. March 2017
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Programming Functions for STMicroelectronics STM32F7xx
+ * --------------------------------------------------------------------------- */
+
+STM32G0xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32G0xx_DFP/tree/3334b4fa92aa4eb09dbdc9902f2c9dada23c8944
+
+STM32G0xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. December 2021
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Device Description for ST STM32G0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32G0xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. December 2021
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Programming Functions for ST STM32G0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32G4xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32G4xx_DFP/tree/697d2262d1986b449fbe9329882bf206171d88f9
+
+STM32G4xx_Flash/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        13. July 2021
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Device Description for ST STM32G4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32G4xx_Flash/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        13. July 2021
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Programming Functions for ST STM32G4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32L4xx_DFP/tree/c95bed1673824afa695036dce2db3e7eed1c9823
+
+STM32L4xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2017 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        29. March 2017
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Device Description for ST STM32L4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014  - 2017 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        29. March 2017
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Programming Functions for ST STM32L4xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4Rx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        28. March 2023
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Device Description for ST STM32L4Rx/Sx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4Rx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        28. March 2023
+ * $Revision:    V1.1.0
+ *
+ * Project:      Flash Programming Functions for ST STM32L4Rx/Sx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4Px/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        28. March 2023
+ * $Revision:    V1.3.0
+ *
+ * Project:      Flash Device Description for ST STM32L4Px/Qx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L4Px/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        28. March 2023
+ * $Revision:    V1.3.0
+ *
+ * Project:      Flash Programming Functions for ST STM32L4Px/Qx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32C0xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32C0xx_DFP/tree/a2434d9d624a6591cadf8e1c0c2f926d8a4d1beb
+
+STM32C0x/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. September 2021
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Device Description for ST STM32C0x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32C0x/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2021 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. September 2021
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Programming Functions for ST STM32C0x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F2xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32F2xx_DFP/tree/02311aec4d8e251d959bf6e5dd95b400ada4e1f7
+
+STM32F2xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2014
+ * $Revision:    V1.00
+ *  
+ * Project:      Flash Device Description for ST STM32F2xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32F2xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2014
+ * $Revision:    V1.00
+ *  
+ * Project:      Flash Programming Functions for ST Microelectronics STM32F2xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32H5xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32H5xx_DFP/tree/f954be2f9afd93c90a2c47d6c339a67a7569ed77
+
+STM32H5xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. February 2023
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Device Description for ST STM32H5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32H5xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. February 2023
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Programming Functions for ST STM32H5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32H7xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32H7xx_DFP/tree/058af2e871a1ee2f203459f8780c02741079ba5a
+
+STM32H7xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2019 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        20. May 2019
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Device Description for ST STM32H7xx
+ * --------------------------------------------------------------------------- */
+
+STM32H7xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2019 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        20. May 2019
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Programming Functions for ST STM32H7xx
+ * --------------------------------------------------------------------------- */
+
+STM32L0xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32L0xx_DFP/tree/d9f2db0b2ddb712a434b301ac1e8ce39a2d6df5e
+
+STM32L0xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015, 2025 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2025
+ * $Revision:    V1.02
+ *  
+ * Project:      Flash Device Description for ST STM32L0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L0xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        14. September 2015
+ * $Revision:    V1.01
+ *  
+ * Project:      Flash Programming Functions for ST STM32L0xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L1xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32L1xx_DFP/tree/638a8df9b217efa4883438c403b9c3ebc41b5170
+
+STM32L1xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2014
+ * $Revision:    V1.00
+ *  
+ * Project:      Flash Device Description for ST Microelectronics STM32L1xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L1xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty. 
+ * In no event will the authors be held liable for any damages arising from 
+ * the use of this software. Permission is granted to anyone to use this 
+ * software for any purpose, including commercial applications, and to alter 
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not 
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be 
+ *    appreciated but is not required. 
+ * 
+ * 2. Altered source versions must be plainly marked as such, and must not be 
+ *    misrepresented as being the original software. 
+ * 
+ * 3. This notice may not be removed or altered from any source distribution.
+ *   
+ *
+ * $Date:        15. April 2014
+ * $Revision:    V1.00
+ *  
+ * Project:      Flash Programming Functions for ST Microelectronics STM32L1xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L5xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32L5xx_DFP/tree/5aee9c972a046a604f40b138f67e396fa14fd8eb
+
+STM32L5xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2019 - 2020 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        27. February 2020
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Device Description for ST STM32L5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32L5xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2019 - 2020 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        27. February 2020
+ * $Revision:    V1.2.0
+ *
+ * Project:      Flash Programming Functions for ST STM32L5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U0xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32U0xx_DFP/tree/452a2da433b586dee8c616cc904e59252c15760c
+
+STM32U0xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. September 2021
+ * $Revision:    V1.00
+ *
+ * Project:      Flash Device Description for ST STM32C0x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U0xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2018 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. September 2021
+ * $Revision:    V1.0.0
+ *
+ * Project:      Flash Programming Functions for ST STM32C0x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U3xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32U3xx_DFP/tree/b67fb5d299c581cd6daa7c1dc3e890403ef6c79e
+
+STM32U3xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2022 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        16. December 2022
+ * $Revision:    V0.0.1
+ *
+ * Project:      Flash Device Description for ST STM32U59x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U3xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2022 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        24. JANUARY 2020
+ * $Revision:    V0.0.1
+ *
+ * Project:      Flash Programming Functions for ST STM32WBAx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U5xx_DFP
+https://github.com/Open-CMSIS-Pack/STM32U5xx_DFP/tree/dced5faff40a332628e82c173a9730090b888008
+
+STM32U5xx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2021 - 2023 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        31. October 2023
+ * $Revision:    V1.3.0
+ *
+ * Project:      Flash Device Description for ST STM32U5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32U5xx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2021 - 2025 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        8. August 2025
+ * $Revision:    V1.4.0
+ *
+ * Project:      Flash Device Description for ST STM32U5xx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WBAxx_DFP
+https://github.com/Open-CMSIS-Pack/STM32WBAxx_DFP/tree/949afc59632dc6f1362ef93b2dd19cdb00cc0982
+
+STM32WBAxx/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2022 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        16. December 2022
+ * $Revision:    V0.0.1
+ *
+ * Project:      Flash Device Description for ST STM32U59x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WBAxx/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2022 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        24. JANUARY 2020
+ * $Revision:    V0.0.1
+ *
+ * Project:      Flash Programming Functions for ST STM32WBAx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WBxx_DFP
+https://github.com/Open-CMSIS-Pack/STM32WBxx_DFP/tree/692e842ec6c206da05f96825fc8cf671780d671e
+
+STM32WB1x/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.1.2
+ *
+ * Project:      Flash Device Description for ST STM32WB1x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WB1x/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.1.2
+ *
+ * Project:      Flash Programming Functions for ST STM32WB1x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WB3x/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.1.2
+ *
+ * Project:      Flash Device Description for ST STM32WB3x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WB3x/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.1.2
+ *
+ * Project:      Flash Programming Functions for ST STM32WB3x Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WB5x/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 - 2015 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.00
+ *
+ * Project:      Flash Device Description for ST STM32WBxx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WB5x/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        02. April 2021
+ * $Revision:    V1.1.2
+ *
+ * Project:      Flash Programming Functions for ST STM32WBxx Flash
+ * --------------------------------------------------------------------------- */
+
+STM32WLxx_DFP
+https://github.com/Open-CMSIS-Pack/STM32WLxx_DFP/tree/a3ee63f26ee67d5929a0a1a415851d879797f442
+
+Die 497_ Bee/FlashDev.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2019 - 2020 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        28. MAY 2020
+ * $Revision:    V1.01
+ *
+ * Project:      Flash Device Description for ST STM32WLxx Flash
+ * --------------------------------------------------------------------------- */
+
+Die 497_ Bee/FlashPrg.c
+/* -----------------------------------------------------------------------------
+ * Copyright (c) 2014 ARM Ltd.
+ *
+ * This software is provided 'as-is', without any express or implied warranty.
+ * In no event will the authors be held liable for any damages arising from
+ * the use of this software. Permission is granted to anyone to use this
+ * software for any purpose, including commercial applications, and to alter
+ * it and redistribute it freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software in
+ *    a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ *
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ *
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ *
+ * $Date:        10. April 2019
+ * $Revision:    V1.00
+ *
+ * Project:      Flash Programming Functions for ST STM32WLxx Flash
+ * --------------------------------------------------------------------------- */

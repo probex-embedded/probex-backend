@@ -1,0 +1,670 @@
+[
+  {
+    "script": "hpm5100-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5100evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5300-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5300evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5301evklite.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm536fevk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5e00-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm5e00evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6200evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6300evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6360-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evk2.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evkmini.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evkmini.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750evkmini.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750rd.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750rd.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6750rd.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6754evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651976,
+        536962572
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6754evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651976,
+        536961668
+      ],
+      [
+        4093651980,
+        3250516393
+      ],
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6754evk2.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094427164,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6800-validation-ddr2.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6800-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6800evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6e00evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00-validation.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00-validation.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906368,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk2.hpscript",
+    "function": "release_core1",
+    "chip_rev": 1442906112,
+    "writes": [
+      [
+        4093651968,
+        4096
+      ]
+    ]
+  },
+  {
+    "script": "hpm6p00evk2.hpscript",
+    "function": "PROBEX_ResetSoc",
+    "chip_rev": 0,
+    "writes": [
+      [
+        4094689308,
+        24000000
+      ]
+    ]
+  }
+]

@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://www.nxp.com/docs/en/reference-manual/MCXW72SRM.pdf#page=238
+int SetupTarget(void) {
+    if (PROBEX_ARM_APRead(2, 0xFC) != 0x002A0000 ||
+        (PROBEX_MEM_ReadU32(0xE000ED00) & 0xFF0FFFF0) != 0x410FD210) {
+        PROBEX_SYS_Report("The radio Cortex-M33 on MEM-AP 1 is unavailable. Check debug authorization.");
+        return -1;
+    }
+    return 0;
+}

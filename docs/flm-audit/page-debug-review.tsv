@@ -1,0 +1,632 @@
+device	algorithm	part_or_reason
+AT32A403ACCT7	-	no compatible layout
+AT32A403ACCU7	-	no compatible layout
+AT32A403ACET7	-	no compatible layout
+AT32A403ACEU7	-	no compatible layout
+AT32A403ACGT7	-	no compatible layout
+AT32A403ACGU7	-	no compatible layout
+AT32A403ARCT7	-	no compatible layout
+AT32A403ARET7	-	no compatible layout
+AT32A403ARGT7	-	no compatible layout
+AT32A403AVCT7	-	no compatible layout
+AT32A403AVET7	-	no compatible layout
+AT32A403AVGT7	-	no compatible layout
+AT32A423C8T7	-	no compatible layout
+AT32A423C8U7	-	no compatible layout
+AT32A423CBT7	-	no compatible layout
+AT32A423CBU7	-	no compatible layout
+AT32A423CBU7-7	-	no compatible layout
+AT32A423CCT7	-	no compatible layout
+AT32A423CCU7	-	no compatible layout
+AT32A423K8U7-4	-	no compatible layout
+AT32A423KBU7-4	-	no compatible layout
+AT32A423KCU7-4	-	no compatible layout
+AT32A423R8T7	-	no compatible layout
+AT32A423R8T7-7	-	no compatible layout
+AT32A423RBT7	-	no compatible layout
+AT32A423RBT7-7	-	no compatible layout
+AT32A423RCT7	-	no compatible layout
+AT32A423RCT7-7	-	no compatible layout
+AT32A423T8U7	-	no compatible layout
+AT32A423TBU7	-	no compatible layout
+AT32A423TCU7	-	no compatible layout
+AT32A423V8T7	-	no compatible layout
+AT32A423VBT7	-	no compatible layout
+AT32A423VCT7	-	no compatible layout
+AT32F011C8T7	-	no compatible layout
+AT32F011F8P7	-	no compatible layout
+AT32F011F8U7	-	no compatible layout
+AT32F011K8U7-4	-	no compatible layout
+AT32F402CBT7	-	no compatible layout
+AT32F402CBU7	-	no compatible layout
+AT32F402CCT7	-	no compatible layout
+AT32F402CCU7	-	no compatible layout
+AT32F402HCY7	-	no compatible layout
+AT32F402KBU7-4	-	no compatible layout
+AT32F402KCU7-4	-	no compatible layout
+AT32F402RBT7	-	no compatible layout
+AT32F402RBT7-7	-	no compatible layout
+AT32F402RCT7	-	no compatible layout
+AT32F402RCT7-7	-	no compatible layout
+AT32F403ACCT7	-	no compatible layout
+AT32F403ACCU7	-	no compatible layout
+AT32F403ACET7	-	no compatible layout
+AT32F403ACEU7	-	no compatible layout
+AT32F403ACGT7	-	no compatible layout
+AT32F403ACGU7	-	no compatible layout
+AT32F403ARCT7	-	no compatible layout
+AT32F403ARET7	-	no compatible layout
+AT32F403ARGT7	-	no compatible layout
+AT32F403AVCT7	-	no compatible layout
+AT32F403AVET7	-	no compatible layout
+AT32F403AVGT7	-	no compatible layout
+AT32F403CCT6	-	no compatible layout
+AT32F403CCU6	-	no compatible layout
+AT32F403CET6	-	no compatible layout
+AT32F403CEU6	-	no compatible layout
+AT32F403CGT6	-	no compatible layout
+AT32F403CGU6	-	no compatible layout
+AT32F403ECDT7	-	no compatible layout
+AT32F403ECDU7	-	no compatible layout
+AT32F403ECPT7	-	no compatible layout
+AT32F403ECPU7	-	no compatible layout
+AT32F403ERDT7	-	no compatible layout
+AT32F403ERPT7	-	no compatible layout
+AT32F403EVDT7	-	no compatible layout
+AT32F403EVPT7	-	no compatible layout
+AT32F403RCT6	-	no compatible layout
+AT32F403RET6	-	no compatible layout
+AT32F403RGT6	-	no compatible layout
+AT32F403VCT6	-	no compatible layout
+AT32F403VET6	-	no compatible layout
+AT32F403VGT6	-	no compatible layout
+AT32F403ZCT6	-	no compatible layout
+AT32F403ZET6	-	no compatible layout
+AT32F403ZGT6	-	no compatible layout
+AT32F405CBT7	-	no compatible layout
+AT32F405CBU7	-	no compatible layout
+AT32F405CCT7	-	no compatible layout
+AT32F405CCU7	-	no compatible layout
+AT32F405KBU7-4	-	no compatible layout
+AT32F405KCU7-4	-	no compatible layout
+AT32F405RBT7	-	no compatible layout
+AT32F405RBT7-7	-	no compatible layout
+AT32F405RCT7	-	no compatible layout
+AT32F405RCT7-7	-	no compatible layout
+AT32F406CCU7	-	no compatible layout
+AT32F406CEU7	-	no compatible layout
+AT32F406RCT7-7	-	no compatible layout
+AT32F406RCT7-7R	-	no compatible layout
+AT32F406RET7-7	-	no compatible layout
+AT32F406RET7-7R	-	no compatible layout
+AT32F407AVCT7	-	no compatible layout
+AT32F407AVGT7	-	no compatible layout
+AT32F407ERDT7	-	no compatible layout
+AT32F407ERPT7	-	no compatible layout
+AT32F407EVDT7	-	no compatible layout
+AT32F407EVPT7	-	no compatible layout
+AT32F407RCT7	-	no compatible layout
+AT32F407RET7	-	no compatible layout
+AT32F407RGT7	-	no compatible layout
+AT32F407VCT7	-	no compatible layout
+AT32F407VET7	-	no compatible layout
+AT32F407VGT7	-	no compatible layout
+AT32F408CCU7	-	no compatible layout
+AT32F408CEU7	-	no compatible layout
+AT32F408RCT7-7	-	no compatible layout
+AT32F408RCT7-7R	-	no compatible layout
+AT32F408RET7-7	-	no compatible layout
+AT32F408RET7-7R	-	no compatible layout
+AT32F413C8T7	-	no compatible layout
+AT32F413CBT7	-	no compatible layout
+AT32F413CBU7	-	no compatible layout
+AT32F413CCT7	-	no compatible layout
+AT32F413CCU7	-	no compatible layout
+AT32F413KBU7-4	-	no compatible layout
+AT32F413KCU7-4	-	no compatible layout
+AT32F413RBT7	-	no compatible layout
+AT32F413RCT7	-	no compatible layout
+AT32F413TBU7	-	no compatible layout
+AT32F415C8T7	at415-1	0x7e07
+AT32F415CBT7	at415-1	0x7e07
+AT32F415CBU7	at415-1	0x7e07
+AT32F415CCT7	at415-2	0x7e09
+AT32F415CCU7	at415-2	0x7e09
+AT32F415K8U7-4	at415-1	0x7e07
+AT32F415KBU7-4	at415-1	0x7e07
+AT32F415KCU7-4	at415-2	0x7e09
+AT32F415R8T7	at415-1	0x7e07
+AT32F415R8T7-7	at415-1	0x7e07
+AT32F415RBT7	at415-1	0x7e07
+AT32F415RBT7-7	at415-1	0x7e07
+AT32F415RCT7	at415-2	0x7e09
+AT32F415RCT7-7	at415-2	0x7e09
+AT32F4212C8T7	at421-1	0x8e06
+AT32F421C4T7	at421-1	0x8e05
+AT32F421C6T7	at421-1	0x8e06
+AT32F421C8T7	at421-1	0x8e06
+AT32F421F4P7	at421-1	0x8e05
+AT32F421F4U7	at421-1	0x8e05
+AT32F421F6P7	at421-1	0x8e06
+AT32F421F6U7	at421-1	0x8e06
+AT32F421F8P7	at421-1	0x8e06
+AT32F421F8U7	at421-1	0x8e06
+AT32F421G4U7	at421-1	0x8e05
+AT32F421G6U7	at421-1	0x8e06
+AT32F421G8U7	at421-1	0x8e06
+AT32F421K4T7	at421-1	0x8e05
+AT32F421K4U7	at421-1	0x8e05
+AT32F421K4U7-4	at421-1	0x8e05
+AT32F421K6T7	at421-1	0x8e06
+AT32F421K6U7	at421-1	0x8e06
+AT32F421K6U7-4	at421-1	0x8e06
+AT32F421K8T7	at421-1	0x8e06
+AT32F421K8U7	at421-1	0x8e06
+AT32F421K8U7-4	at421-1	0x8e06
+AT32F421PF4P7	at421-1	0x8e05
+AT32F421PF8P7	at421-1	0x8e06
+AT32F422C8T7	-	no compatible layout
+AT32F422C8U7	-	no compatible layout
+AT32F422CBT7	-	no compatible layout
+AT32F422CBU7	-	no compatible layout
+AT32F422F8P7	-	no compatible layout
+AT32F422FBP7	-	no compatible layout
+AT32F422G8U7-4	-	no compatible layout
+AT32F422GBU7-4	-	no compatible layout
+AT32F422K8T7	-	no compatible layout
+AT32F422K8U7	-	no compatible layout
+AT32F422K8U7-4	-	no compatible layout
+AT32F422KBT7	-	no compatible layout
+AT32F422KBU7	-	no compatible layout
+AT32F422KBU7-4	-	no compatible layout
+AT32F423C8T7	at423-1	0xae07
+AT32F423C8U7	at423-1	0xae07
+AT32F423CBT7	at423-1	0xae08
+AT32F423CBU7	at423-1	0xae08
+AT32F423CBU7-7	at423-1	0xae08
+AT32F423CCT7	at423-2	0xae09
+AT32F423CCU7	at423-2	0xae09
+AT32F423K8U7-4	at423-1	0xae07
+AT32F423KBU7-4	at423-1	0xae08
+AT32F423KCU7-4	at423-2	0xae09
+AT32F423R8T7	at423-1	0xae07
+AT32F423R8T7-7	at423-1	0xae07
+AT32F423RBT7	at423-1	0xae08
+AT32F423RBT7-7	at423-1	0xae08
+AT32F423RCT7	at423-2	0xae09
+AT32F423RCT7-7	at423-2	0xae09
+AT32F423T8U7	at423-1	0xae07
+AT32F423TBU7	at423-1	0xae08
+AT32F423TCU7	at423-2	0xae09
+AT32F423V8T7	at423-1	0xae07
+AT32F423VBT7	at423-1	0xae08
+AT32F423VCT7	at423-2	0xae09
+AT32F425C6T7	at425-1	0x9e06
+AT32F425C6U7	at425-1	0x9e06
+AT32F425C8T7	at425-1	0x9e06
+AT32F425C8U7	at425-1	0x9e06
+AT32F425F6P7	at425-1	0x9e06
+AT32F425F8P7	at425-1	0x9e06
+AT32F425G6U7	at425-1	0x9e06
+AT32F425G8U7	at425-1	0x9e06
+AT32F425K6T7	at425-1	0x9e06
+AT32F425K6U7-4	at425-1	0x9e06
+AT32F425K8T7	at425-1	0x9e06
+AT32F425K8U7-4	at425-1	0x9e06
+AT32F425R6T7	at425-1	0x9e06
+AT32F425R6T7-7	at425-1	0x9e06
+AT32F425R8T7	at425-1	0x9e06
+AT32F425R8T7-7	at425-1	0x9e06
+AT32F426C8T7	-	no compatible layout
+AT32F426C8U7	-	no compatible layout
+AT32F426CBT7	-	no compatible layout
+AT32F426CBU7	-	no compatible layout
+AT32F426F8P7	-	no compatible layout
+AT32F426FBP7	-	no compatible layout
+AT32F426G8U7-4	-	no compatible layout
+AT32F426GBU7-4	-	no compatible layout
+AT32F426K8T7	-	no compatible layout
+AT32F426K8U7	-	no compatible layout
+AT32F426K8U7-4	-	no compatible layout
+AT32F426KBT7	-	no compatible layout
+AT32F426KBU7	-	no compatible layout
+AT32F426KBU7-4	-	no compatible layout
+AT32F435CCT7	-	no compatible layout
+AT32F435CCU7	-	no compatible layout
+AT32F435CDT7	-	no compatible layout
+AT32F435CDU7	-	no compatible layout
+AT32F435CGT7	-	no compatible layout
+AT32F435CGU7	-	no compatible layout
+AT32F435CIT7	-	no compatible layout
+AT32F435CIU7	-	no compatible layout
+AT32F435CMT7	-	no compatible layout
+AT32F435CMU7	-	no compatible layout
+AT32F435CPT7	-	no compatible layout
+AT32F435CPU7	-	no compatible layout
+AT32F435RCT7	-	no compatible layout
+AT32F435RDT7	-	no compatible layout
+AT32F435RGT7	-	no compatible layout
+AT32F435RGT7-7	-	no compatible layout
+AT32F435RIT7	-	no compatible layout
+AT32F435RMT7	-	no compatible layout
+AT32F435RMT7-7	-	no compatible layout
+AT32F435RPT7	-	no compatible layout
+AT32F435VCH7	-	no compatible layout
+AT32F435VCT7	-	no compatible layout
+AT32F435VDH7	-	no compatible layout
+AT32F435VDT7	-	no compatible layout
+AT32F435VGH7	-	no compatible layout
+AT32F435VGT7	-	no compatible layout
+AT32F435VIH7	-	no compatible layout
+AT32F435VIT7	-	no compatible layout
+AT32F435VMH7	-	no compatible layout
+AT32F435VMT7	-	no compatible layout
+AT32F435VPH7	-	no compatible layout
+AT32F435VPT7	-	no compatible layout
+AT32F435ZCT7	-	no compatible layout
+AT32F435ZDT7	-	no compatible layout
+AT32F435ZGT7	-	no compatible layout
+AT32F435ZIT7	-	no compatible layout
+AT32F435ZMT7	-	no compatible layout
+AT32F435ZPT7	-	no compatible layout
+AT32F437RCT7	-	no compatible layout
+AT32F437RDT7	-	no compatible layout
+AT32F437RGT7	-	no compatible layout
+AT32F437RIT7	-	no compatible layout
+AT32F437RMT7	-	no compatible layout
+AT32F437RPT7	-	no compatible layout
+AT32F437VCH7	-	no compatible layout
+AT32F437VCT7	-	no compatible layout
+AT32F437VDH7	-	no compatible layout
+AT32F437VDT7	-	no compatible layout
+AT32F437VGH7	-	no compatible layout
+AT32F437VGT7	-	no compatible layout
+AT32F437VIH7	-	no compatible layout
+AT32F437VIT7	-	no compatible layout
+AT32F437VMH7	-	no compatible layout
+AT32F437VMT7	-	no compatible layout
+AT32F437VPH7	-	no compatible layout
+AT32F437VPT7	-	no compatible layout
+AT32F437ZCT7	-	no compatible layout
+AT32F437ZDT7	-	no compatible layout
+AT32F437ZGT7	-	no compatible layout
+AT32F437ZIT7	-	no compatible layout
+AT32F437ZMT7	-	no compatible layout
+AT32F437ZPT7	-	no compatible layout
+AT32F455CCT7	-	no compatible layout
+AT32F455CCU7	-	no compatible layout
+AT32F455CET7	-	no compatible layout
+AT32F455CEU7	-	no compatible layout
+AT32F455RCT7	-	no compatible layout
+AT32F455RET7	-	no compatible layout
+AT32F455VCT7	-	no compatible layout
+AT32F455VET7	-	no compatible layout
+AT32F455ZCT7	-	no compatible layout
+AT32F455ZET7	-	no compatible layout
+AT32F456CCT7	-	no compatible layout
+AT32F456CCU7	-	no compatible layout
+AT32F456CET7	-	no compatible layout
+AT32F456CEU7	-	no compatible layout
+AT32F456RCT7	-	no compatible layout
+AT32F456RET7	-	no compatible layout
+AT32F456VCT7	-	no compatible layout
+AT32F456VET7	-	no compatible layout
+AT32F456ZCT7	-	no compatible layout
+AT32F456ZET7	-	no compatible layout
+AT32F457RCT7	-	no compatible layout
+AT32F457RET7	-	no compatible layout
+AT32F457VCT7	-	no compatible layout
+AT32F457VET7	-	no compatible layout
+AT32F457ZCT7	-	no compatible layout
+AT32F457ZET7	-	no compatible layout
+AT32F490RCT7	-	no compatible layout
+AT32F6221C8T7	-	no compatible layout
+AT32F6221C8U7	-	no compatible layout
+AT32F6221CBT7	-	no compatible layout
+AT32F6221CBU7	-	no compatible layout
+AT32F6221F8P7	-	no compatible layout
+AT32F6221FBP7	-	no compatible layout
+AT32F6221G8U7-4	-	no compatible layout
+AT32F6221GBU7-4	-	no compatible layout
+AT32F6221K8T7	-	no compatible layout
+AT32F6221K8U7	-	no compatible layout
+AT32F6221K8U7-4	-	no compatible layout
+AT32F6221KBT7	-	no compatible layout
+AT32F6221KBU7	-	no compatible layout
+AT32F6221KBU7-4	-	no compatible layout
+AT32FEBKC8T7	-	no compatible layout
+AT32L021C4T7	-	no compatible layout
+AT32L021C6T7	-	no compatible layout
+AT32L021C8T7	-	no compatible layout
+AT32L021F4P7	-	no compatible layout
+AT32L021F4U7	-	no compatible layout
+AT32L021F6P7	-	no compatible layout
+AT32L021F6U7	-	no compatible layout
+AT32L021F8P7	-	no compatible layout
+AT32L021F8U7	-	no compatible layout
+AT32L021G4U7	-	no compatible layout
+AT32L021G6U7	-	no compatible layout
+AT32L021G8U7	-	no compatible layout
+AT32L021K4T7	-	no compatible layout
+AT32L021K4U7	-	no compatible layout
+AT32L021K4U7-4	-	no compatible layout
+AT32L021K6T7	-	no compatible layout
+AT32L021K6U7	-	no compatible layout
+AT32L021K6U7-4	-	no compatible layout
+AT32L021K8T7	-	no compatible layout
+AT32L021K8U7	-	no compatible layout
+AT32L021K8U7-4	-	no compatible layout
+AT32M412C8T7	-	no compatible layout
+AT32M412C8U7	-	no compatible layout
+AT32M412CBT7	-	no compatible layout
+AT32M412CBU7	-	no compatible layout
+AT32M412E8P7	-	no compatible layout
+AT32M412EBP7	-	no compatible layout
+AT32M412K8T7	-	no compatible layout
+AT32M412K8U7-4	-	no compatible layout
+AT32M412KBT7	-	no compatible layout
+AT32M412KBU7-4	-	no compatible layout
+AT32M416C8T7	-	no compatible layout
+AT32M416C8U7	-	no compatible layout
+AT32M416CBT7	-	no compatible layout
+AT32M416CBU7	-	no compatible layout
+AT32M416E8P7	-	no compatible layout
+AT32M416EBP7	-	no compatible layout
+AT32M416K8T7	-	no compatible layout
+AT32M416K8U7-4	-	no compatible layout
+AT32M416KBT7	-	no compatible layout
+AT32M416KBU7-4	-	no compatible layout
+AT32WB415CCU7-7	-	no compatible layout
+K32L2A31VLH1A	-	no compatible layout
+K32L2A31VLL1A	-	no compatible layout
+K32L2A31xxxxA	-	no compatible layout
+K32L2A41VLH1A	-	no compatible layout
+K32L2A41VLL1A	-	no compatible layout
+K32L2A41xxxxA	-	no compatible layout
+K32L2B	-	no compatible layout
+K32L2B11VFM0A	k32l2b11	0x4116
+K32L2B11VFT0A	k32l2b11	0x4116
+K32L2B11VLH0A	k32l2b11	0x4116
+K32L2B11VMP0A	k32l2b11	0x4116
+K32L2B11xxxxA	k32l2b11	0x4116
+K32L2B21VFM0A	k32l2b21	0x4117
+K32L2B21VFT0A	k32l2b21	0x4117
+K32L2B21VLH0A	k32l2b21	0x4117
+K32L2B21VMP0A	k32l2b21	0x4117
+K32L2B21xxxxA	k32l2b21	0x4117
+K32L2B31VFM0A	k32l2b31	0x4118
+K32L2B31VFT0A	k32l2b31	0x4118
+K32L2B31VLH0A	k32l2b31	0x4118
+K32L2B31VMP0A	k32l2b31	0x4118
+K32L2B31xxxxA	k32l2b31	0x4118
+K32L3A60VPJ1A	-	no compatible layout
+K32L3A60xxx	-	no compatible layout
+K32W1480VFTA	-	no compatible layout
+MK02FN128VFM10	-	no compatible layout
+MK02FN128VLF10	-	no compatible layout
+MK02FN128VLH10	-	no compatible layout
+MK02FN128xxx10	-	no compatible layout
+MK02FN64VFM10	-	no compatible layout
+MK02FN64VLF10	-	no compatible layout
+MK02FN64VLH10	-	no compatible layout
+MK02FN64xxx10	-	no compatible layout
+MK10DN512xxx10	-	no compatible layout
+MK10DX128xxx10	-	no compatible layout
+MK10DX128xxx7	-	no compatible layout
+MK10DX256xxx10	-	no compatible layout
+MK10DX256xxx7	-	no compatible layout
+MK10DX64xxx7	-	no compatible layout
+MK20DN512xxx10	-	no compatible layout
+MK20DX128xxx10	-	no compatible layout
+MK20DX128xxx5	-	no compatible layout
+MK20DX128xxx7	-	no compatible layout
+MK20DX256xxx10	-	no compatible layout
+MK20DX256xxx7	-	no compatible layout
+MK20DX64xxx7	-	no compatible layout
+MK22FN128CAH12	-	no compatible layout
+MK22FN128VDC10	-	no compatible layout
+MK22FN128VLH10	-	no compatible layout
+MK22FN128VLL10	-	no compatible layout
+MK22FN128VMP10	-	no compatible layout
+MK22FN128xxx10	-	no compatible layout
+MK22FN128xxx12	-	no compatible layout
+MK22FN1M0Axxx12	-	no compatible layout
+MK22FN256CAH12	-	no compatible layout
+MK22FN256VDC12	-	no compatible layout
+MK22FN256VLH12	-	no compatible layout
+MK22FN256VLL12	-	no compatible layout
+MK22FN256VMP12	-	no compatible layout
+MK22FN256xxx12	-	no compatible layout
+MK22FN512CAP12	-	no compatible layout
+MK22FN512VDC12	-	no compatible layout
+MK22FN512VFX12	-	no compatible layout
+MK22FN512VLH12	-	no compatible layout
+MK22FN512VLL12	-	no compatible layout
+MK22FN512VMP12	-	no compatible layout
+MK22FN512xxx12	-	no compatible layout
+MK28FN2M0AVMI15	-	no compatible layout
+MK28FN2M0xxx15	-	no compatible layout
+MK30DN512xxx10	-	no compatible layout
+MK30DX128xxx10	-	no compatible layout
+MK30DX128xxx7	-	no compatible layout
+MK30DX256xxx10	-	no compatible layout
+MK30DX256xxx7	-	no compatible layout
+MK30DX64xxx7	-	no compatible layout
+MK40DN512xxx10	-	no compatible layout
+MK40DX128xxx10	-	no compatible layout
+MK40DX128xxx7	-	no compatible layout
+MK40DX256xxx10	-	no compatible layout
+MK40DX256xxx7	-	no compatible layout
+MK40DX64xxx7	-	no compatible layout
+MK50DN512xxx10	-	no compatible layout
+MK50DX128xxx7	-	no compatible layout
+MK50DX256xxx10	-	no compatible layout
+MK50DX256xxx7	-	no compatible layout
+MK51DN256xxx10	-	no compatible layout
+MK51DN512xxx10	-	no compatible layout
+MK51DX128xxx7	-	no compatible layout
+MK51DX256xxx10	-	no compatible layout
+MK51DX256xxx7	-	no compatible layout
+MK52DN512xxx10	-	no compatible layout
+MK53DN512xxx10	-	no compatible layout
+MK53DX256xxx10	-	no compatible layout
+MK60DN256xxx10	-	no compatible layout
+MK60DN512xxx10	-	no compatible layout
+MK60DX256xxx10	-	no compatible layout
+MK64FN1M0VLL12	-	no compatible layout
+MK64FN1M0xxx12	-	no compatible layout
+MK66FN2M0VMD18	-	no compatible layout
+MK66FN2M0xxx18	-	no compatible layout
+MK82FN256xxx15	-	no compatible layout
+MKE02Z16VFM4	-	no compatible layout
+MKE02Z16VLC4	-	no compatible layout
+MKE02Z16VLD4	-	no compatible layout
+MKE02Z16xxx2	-	no compatible layout
+MKE02Z16xxx4	-	no compatible layout
+MKE02Z32VFM4	-	no compatible layout
+MKE02Z32VLC4	-	no compatible layout
+MKE02Z32VLD4	-	no compatible layout
+MKE02Z32VLH4	-	no compatible layout
+MKE02Z32VQH4	-	no compatible layout
+MKE02Z32xxx2	-	no compatible layout
+MKE02Z32xxx4	-	no compatible layout
+MKE02Z64VFM4	-	no compatible layout
+MKE02Z64VLC4	-	no compatible layout
+MKE02Z64VLD4	-	no compatible layout
+MKE02Z64VLH4	-	no compatible layout
+MKE02Z64VQH4	-	no compatible layout
+MKE02Z64xxx2	-	no compatible layout
+MKE02Z64xxx4	-	no compatible layout
+MKE04Z8VFK4	-	no compatible layout
+MKE06Z128VLK4	-	no compatible layout
+MKE12Z128VLF7	-	no compatible layout
+MKE12Z128VLH7	-	no compatible layout
+MKE12Z128VLL7	-	no compatible layout
+MKE12Z128xxx7	-	no compatible layout
+MKE12Z256VLF7	-	no compatible layout
+MKE12Z256VLH7	-	no compatible layout
+MKE12Z256VLL7	-	no compatible layout
+MKE12Z256xxx7	-	no compatible layout
+MKE12Z512VLH9	-	no compatible layout
+MKE12Z512VLL9	-	no compatible layout
+MKE12Z512xxx9	-	no compatible layout
+MKE13Z128VLF7	-	no compatible layout
+MKE13Z128VLH7	-	no compatible layout
+MKE13Z128VLL7	-	no compatible layout
+MKE13Z128xxx7	-	no compatible layout
+MKE13Z256VLF7	-	no compatible layout
+MKE13Z256VLH7	-	no compatible layout
+MKE13Z256VLL7	-	no compatible layout
+MKE13Z256xxx7	-	no compatible layout
+MKE13Z512VLH9	-	no compatible layout
+MKE13Z512VLL9	-	no compatible layout
+MKE13Z512xxx9	-	no compatible layout
+MKE14Z128VLH7	-	no compatible layout
+MKE14Z128VLL7	-	no compatible layout
+MKE14Z128xxx7	-	no compatible layout
+MKE14Z256VLH7	-	no compatible layout
+MKE14Z256VLL7	-	no compatible layout
+MKE14Z256xxx7	-	no compatible layout
+MKE14Z32VFP4	-	no compatible layout
+MKE14Z32VLD4	-	no compatible layout
+MKE14Z32VLF4	-	no compatible layout
+MKE14Z32xxx4	-	no compatible layout
+MKE14Z64VFP4	-	no compatible layout
+MKE14Z64VLD4	-	no compatible layout
+MKE14Z64VLF4	-	no compatible layout
+MKE14Z64xxx4	-	no compatible layout
+MKE15Z128VLH7	-	no compatible layout
+MKE15Z128VLL7	-	no compatible layout
+MKE15Z128xxx7	-	no compatible layout
+MKE15Z256VLH7	-	no compatible layout
+MKE15Z256VLL7	-	no compatible layout
+MKE15Z256xxx7	-	no compatible layout
+MKE15Z32VFP4	-	no compatible layout
+MKE15Z32VLD4	-	no compatible layout
+MKE15Z32VLF4	-	no compatible layout
+MKE15Z32xxx4	-	no compatible layout
+MKE15Z64VFP4	-	no compatible layout
+MKE15Z64VLD4	-	no compatible layout
+MKE15Z64VLF4	-	no compatible layout
+MKE15Z64xxx4	-	no compatible layout
+MKE16Z32VLD4	-	no compatible layout
+MKE16Z32VLF4	-	no compatible layout
+MKE16Z32xxx4	-	no compatible layout
+MKE16Z64VLD4	-	no compatible layout
+MKE16Z64VLF4	-	no compatible layout
+MKE16Z64xxx4	-	no compatible layout
+MKE17Z128VLF7	-	no compatible layout
+MKE17Z128VLH7	-	no compatible layout
+MKE17Z128VLL7	-	no compatible layout
+MKE17Z128xxx7	-	no compatible layout
+MKE17Z256VLF7	-	no compatible layout
+MKE17Z256VLH7	-	no compatible layout
+MKE17Z256VLL7	-	no compatible layout
+MKE17Z256xxx7	-	no compatible layout
+MKE17Z512VLH9	-	no compatible layout
+MKE17Z512VLL9	-	no compatible layout
+MKE17Z512xxx9	-	no compatible layout
+MKE18F256xxx16	-	no compatible layout
+MKE18F512VLL16	-	no compatible layout
+MKL02Z32xxx4	-	no compatible layout
+MKL05Z32xxx4	-	no compatible layout
+MKL25Z128xxx4	kl25	0x2515
+MKL26Z256xxx4	kl26	0x2616
+MKL27Z256xxx4	-	no compatible layout
+MKL27Z64VLH4	-	no compatible layout
+MKL43Z256xxx4	-	no compatible layout
+MKL46Z256xxx4	kl46	0x4616
+MKL82Z128xxx7	-	no compatible layout
+MKM13Z64xxx5	-	no compatible layout
+MKM14Z128ACHH5	-	no compatible layout
+MKM14Z128Axxx5	-	no compatible layout
+MKM14Z128xxx5	-	no compatible layout
+MKM14Z64ACHH5	-	no compatible layout
+MKM14Z64Axxx5	-	no compatible layout
+MKM14Z64xxx5	-	no compatible layout
+MKM32Z64xxx5	-	no compatible layout
+MKM33Z128ACLH5	-	no compatible layout
+MKM33Z128ACLL5	-	no compatible layout
+MKM33Z128Axxx5	-	no compatible layout
+MKM33Z128xxx5	-	no compatible layout
+MKM33Z64ACLH5	-	no compatible layout
+MKM33Z64ACLL5	-	no compatible layout
+MKM33Z64Axxx5	-	no compatible layout
+MKM33Z64xxx5	-	no compatible layout
+MKM34Z128ACLL5	-	no compatible layout
+MKM34Z128Axxx5	-	no compatible layout
+MKM34Z128xxx5	-	no compatible layout
+MKM34Z256VLL7	-	no compatible layout
+MKM34Z256VLQ7	-	no compatible layout
+MKM34Z256xxx7	-	no compatible layout
+MKM35Z256VLL7	-	no compatible layout
+MKM35Z256VLL7R	-	no compatible layout
+MKM35Z256VLQ7	-	no compatible layout
+MKM35Z256VLQ7R	-	no compatible layout
+MKM35Z256xxx7	-	no compatible layout
+MKM35Z512VLL7	-	no compatible layout
+MKM35Z512VLL7R	-	no compatible layout
+MKM35Z512VLQ7	-	no compatible layout
+MKM35Z512VLQ7R	-	no compatible layout
+MKM35Z512xxx7	-	no compatible layout
+MKM38Z128xxx5	-	no compatible layout
+MKV10Z128xxx7	-	no compatible layout
+MKV11Z128VLF7	-	no compatible layout
+MKV11Z128VLH7	-	no compatible layout
+MKV11Z128xxx7	-	no compatible layout
+MKV31F512VLH12	-	no compatible layout
+MKV31F512VLL12	-	no compatible layout
+MKV31F512xxx12	-	no compatible layout
+MKV58F1M0VLL24	-	no compatible layout
+MKV58F1M0VLQ24	-	no compatible layout
+MKV58F1M0VMD24	-	no compatible layout
+MKV58F1M0xxx24	-	no compatible layout
+MKV58F512VLL24	-	no compatible layout
+MKV58F512VLQ24	-	no compatible layout
+MKV58F512VMD24	-	no compatible layout
+MKV58F512xxx24	-	no compatible layout
+MKW01Z128xxx4	-	no compatible layout
+MKW24D512xxx5	-	no compatible layout
+MKW36Z512xxx4	-	no compatible layout
+MKW40Z160xxx4	-	no compatible layout
+MKW41Z512xxx4	-	no compatible layout

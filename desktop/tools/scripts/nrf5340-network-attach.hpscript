@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+int SetupTarget(void) {
+    // AP1 reaches the network core once the application releases it.
+    if (PROBEX_ARM_SelectAP(1) != 0 || (PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0) != 0xD210) {
+        PROBEX_SYS_Report("nRF5340 network core is unavailable on MEM-AP 1. Start it from the application core and ensure SWD access is enabled.");
+        return -1;
+    }
+    return 0;
+}

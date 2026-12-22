@@ -1,0 +1,114 @@
+/* Offline reference; QEMU virt devices only. */
+.option norvc
+.section .text
+.globl _start
+_start:
+    li t0,0x6000
+    csrs mstatus,t0
+    li t0,0x3f800000
+    fmv.w.x f1,t0
+    li t0,0x33800000
+    fmv.w.x f2,t0
+    csrw fflags,zero
+    fadd.s f3,f1,f2,rne
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    csrw fflags,zero
+    fadd.s f3,f1,f2,rup
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    li t0,0
+    fmv.w.x f2,t0
+    csrw fflags,zero
+    fdiv.s f3,f1,f2,rne
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    li t0,0x7f800001
+    fmv.w.x f1,t0
+    li t0,0x3f800000
+    fmv.w.x f2,t0
+    csrw fflags,zero
+    fadd.s f3,f1,f2,rne
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    la t0,nums
+    fld f1,0(t0)
+    fld f2,8(t0)
+    fadd.d f3,f1,f2,rne
+    fsd f3,16(t0)
+    lw a0,16(t0)
+    call emit
+    la t0,nums
+    lw a0,20(t0)
+    call emit
+    li t0,0x40800000
+    fmv.w.x f1,t0
+    csrw fflags,zero
+    fsqrt.s f3,f1,rne
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    li t0,0x3f800000
+    fmv.w.x f1,t0
+    fclass.s a0,f1
+    call emit
+    li t0,0x40000000
+    fmv.w.x f2,t0
+    li t0,0x40400000
+    fmv.w.x f4,t0
+    fmadd.s f3,f1,f2,f4,rne
+    fmv.x.w a0,f3
+    call emit
+    feq.s a0,f1,f2
+    call emit
+    li t0,0x3fc00000
+    fmv.w.x f1,t0
+    csrw fflags,zero
+    fcvt.w.s a0,f1,rne
+    call emit
+    frflags a0
+    call emit
+    la t0,nums
+    fld f1,24(t0) /* FLEN=64, deliberately not NaN-boxed */
+    li t0,0x3f800000
+    fmv.w.x f2,t0
+    csrw fflags,zero
+    fadd.s f3,f1,f2,rne
+    fmv.x.w a0,f3
+    call emit
+    frflags a0
+    call emit
+    li t0,0x100000
+    li t1,0x5555
+    sw t1,0(t0)
+1:  j 1b
+emit:
+    li t0,0x10000000
+    li t1,28
+2:  srl t2,a0,t1
+    andi t2,t2,15
+    li t3,10
+    bltu t2,t3,3f
+    addi t2,t2,39
+3:  addi t2,t2,48
+    sb t2,0(t0)
+    addi t1,t1,-4
+    bgez t1,2b
+    li t2,10
+    sb t2,0(t0)
+    ret
+.balign 8
+nums:
+    .dword 0x3ff0000000000000
+    .dword 0x4000000000000000
+    .dword 0
+    .dword 0x000000003f800000

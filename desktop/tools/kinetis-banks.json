@@ -1,0 +1,30 @@
+{
+  "K32L2B11": {
+    "loader": "MK_P64_48MHZ_K32L2B.FLM",
+    "kib": 64,
+    "sdid": "0x41160d80",
+    "tag": "0x4116",
+    "ramOffset": 8192,
+    "mask": "0xffff0ff0"
+  },
+  "K32L2B21": {
+    "loader": "MK_P128_48MHZ_K32L2B.FLM",
+    "kib": 128,
+    "sdid": "0x41160d80",
+    "tag": "0x4117",
+    "ramOffset": 8192,
+    "mask": "0xffff0ff0"
+  },
+  "K32L2B31": {
+    "loader": "MK_P256_48MHZ_K32L2B.FLM",
+    "kib": 256,
+    "sdid": "0x41160d80",
+    "tag": "0x4118",
+    "ramOffset": 8192,
+    "mask": "0xffff0ff0"
+  },
+  "K32L2A31": {
+    "loader": "MK_P256_K32L2A.FLM",
+    "kib": 256
+  }
+}

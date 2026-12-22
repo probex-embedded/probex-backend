@@ -1,0 +1,105 @@
+{
+  "KL25": {
+    "sdid": "0x2515",
+    "kib": 128,
+    "ramOffset": 4096,
+    "manual": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/kinetis/8734/1/KL25P80M48SF0RM.pdf",
+    "sha256": "7911a7d9f8192fa317960feabc9377d0fd81a9b90d31f8070cae9612cb237241"
+  },
+  "KL46": {
+    "sdid": "0x4616",
+    "kib": 256,
+    "ramOffset": 8192,
+    "manual": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/kinetis/30012/2/KL46P121M48SF4RM.pdf",
+    "sha256": "d8929c82850713d24ac82a2d63c688c784f2b833261f4497f0e21bf5a8885bf5"
+  },
+  "AT32F415": {
+    "tag": "0x7000",
+    "sectors": {
+      "1024": [
+        64,
+        128
+      ],
+      "2048": [
+        256
+      ]
+    },
+    "lpm": false,
+    "manual": "https://www.arterychip.com/download/RM/RM_AT32F415_V2.05_EN.pdf",
+    "sha256": "e148a95cb14f6f716eba3faacfce4f1a1066b80923bca19610ce600040c4c4ea",
+    "pidSha256": "934a97751602bbdaeb58a988c6400f760d31b117258fd7f97c2a5284c3f9234c",
+    "uidSeries": 5,
+    "classes": {
+      "64": "0x70030000",
+      "128": "0x70030000",
+      "256": "0x70030000"
+    }
+  },
+  "AT32F421": {
+    "tag": "0x8000",
+    "sectors": {
+      "1024": [
+        16,
+        32,
+        64
+      ]
+    },
+    "lpm": true,
+    "manual": "https://www.arterychip.com/download/RM/RM_AT32F421_V2.05_EN.pdf",
+    "sha256": "c0fd4fea8fa23d2835a26da0fdc1422eadd024df8b019d61916f2db625f8537a",
+    "pidSha256": "50621cd937a1cf70548889eb971e396dc8cbbf7bbd9f42ee722d6d7d58891ed0",
+    "uidSeries": 9,
+    "classes": {
+      "16": "0x50010000",
+      "32": "0x50020000",
+      "64": "0x50020000"
+    }
+  },
+  "AT32F425": {
+    "tag": "0x9000",
+    "sectors": {
+      "1024": [
+        32,
+        64
+      ]
+    },
+    "lpm": true,
+    "manual": "https://www.arterychip.com/download/RM/RM_AT32F425_V2.06_EN.pdf",
+    "sha256": "160762ab49869e24d6efd0fa2802c67d147edb4e3ffc90d346cfe2ecdd513da9",
+    "pidSha256": "cb32b34f78758f96d7b6d66186ac1d741883e72385419820d678de2f68bbadbc",
+    "uidSeries": 15,
+    "classes": {
+      "32": "0x50092000",
+      "64": "0x50092000"
+    }
+  },
+  "KL26": {
+    "sdid": "0x2616",
+    "kib": 256,
+    "ramOffset": 8192,
+    "manual": "https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/kinetis%40tkb/910/1/KL26P121M48SF4RM.pdf",
+    "sha256": "3fe1fbd86cbb1fe38f6b9313f4801ff9b048a8858bf3163545a4c60036e83a01"
+  },
+  "AT32F423": {
+    "tag": "0xa000",
+    "sectors": {
+      "1024": [
+        64,
+        128
+      ],
+      "2048": [
+        256
+      ]
+    },
+    "lpm": false,
+    "manual": "https://www.arterychip.com/download/RM/RM_AT32F423_V2.04_EN.pdf",
+    "sha256": "b92076d9135788a513700d8fa45cc79927928ed75e9cc7e44ab88ecb05411cbc",
+    "uidSeries": 18,
+    "pidSha256": "c42c42d90f92884c08551cfe9d954472ad695c3c8c19dc652f26c66e4b316a94",
+    "classes": {
+      "64": "0x70032000",
+      "128": "0x700a2000",
+      "256": "0x700a3000"
+    }
+  }
+}

@@ -1,0 +1,5993 @@
+{
+  "hpm-d25-ip-validation": {
+    "board": "hpm-d25-ip-validation",
+    "soc_selection": "boards/hpm-d25-ip-validation/hpm-d25-ip-validation.yaml",
+    "soc": "boards/openocd/soc/hpm_val_d25.cfg",
+    "sha256": "2f4c6f66f9b2b6efae582a22933815ebc98a710e6f47b9d617bb1928443abfcc",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm-d25-ip-validation.hpscript"
+  },
+  "hpm5100-validation": {
+    "board": "hpm5100-validation",
+    "soc_selection": "boards/hpm5100-validation/hpm5100-validation.yaml",
+    "soc": "boards/openocd/soc/hpm5100.cfg",
+    "sha256": "a1bbcd3d16fec215c532beb5c97a4195198d63de0beafd81b122eae80004cbbe",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF00E0000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4027449344,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5100-validation.hpscript"
+  },
+  "hpm5100evk": {
+    "board": "hpm5100evk",
+    "soc_selection": "boards/hpm5100evk/hpm5100evk.yaml",
+    "soc": "boards/openocd/soc/hpm5100.cfg",
+    "sha256": "a1bbcd3d16fec215c532beb5c97a4195198d63de0beafd81b122eae80004cbbe",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF00E0000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4027449344,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5100evk.hpscript"
+  },
+  "hpm5300-validation": {
+    "board": "hpm5300-validation",
+    "soc_selection": "boards/hpm5300-validation/hpm5300-validation.yaml",
+    "soc": "boards/openocd/soc/hpm5300.cfg",
+    "sha256": "13212f488caa6e361179e21f295ea06fc319ac720d2d17647d23da0e00f5005f",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5300-validation.hpscript"
+  },
+  "hpm5300evk": {
+    "board": "hpm5300evk",
+    "soc_selection": "boards/hpm5300evk/hpm5300evk.yaml",
+    "soc": "boards/openocd/soc/hpm5300.cfg",
+    "sha256": "13212f488caa6e361179e21f295ea06fc319ac720d2d17647d23da0e00f5005f",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5300evk.hpscript"
+  },
+  "hpm5301evklite": {
+    "board": "hpm5301evklite",
+    "soc_selection": "boards/hpm5301evklite/hpm5301evklite.yaml",
+    "soc": "boards/openocd/soc/hpm5300.cfg",
+    "sha256": "13212f488caa6e361179e21f295ea06fc319ac720d2d17647d23da0e00f5005f",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5301evklite.hpscript"
+  },
+  "hpm536fevk": {
+    "board": "hpm536fevk",
+    "soc_selection": "boards/hpm536fevk/hpm536fevk.yaml",
+    "soc": "boards/openocd/soc/hpm5300.cfg",
+    "sha256": "13212f488caa6e361179e21f295ea06fc319ac720d2d17647d23da0e00f5005f",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm536fevk.hpscript"
+  },
+  "hpm5e00-validation": {
+    "board": "hpm5e00-validation",
+    "soc_selection": "boards/hpm5e00-validation/hpm5e00-validation.yaml",
+    "soc": "boards/openocd/soc/hpm5e00.cfg",
+    "sha256": "88ed77884f7c7586df7746eebe86cfa53411c2e5f866be561c2515c864c565f9",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ],
+      [
+        "flash",
+        "bank",
+        "xpi0_hybrid",
+        "hpm_xpi",
+        "0xB0000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ],
+      [
+        2952790016,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5e00-validation.hpscript"
+  },
+  "hpm5e00evk": {
+    "board": "hpm5e00evk",
+    "soc_selection": "boards/hpm5e00evk/hpm5e00evk.yaml",
+    "soc": "boards/openocd/soc/hpm5e00.cfg",
+    "sha256": "88ed77884f7c7586df7746eebe86cfa53411c2e5f866be561c2515c864c565f9",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ],
+      [
+        "flash",
+        "bank",
+        "xpi0_hybrid",
+        "hpm_xpi",
+        "0xB0000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ],
+      [
+        2952790016,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm5e00evk.hpscript"
+  },
+  "hpm6200-validation": {
+    "board": "hpm6200-validation",
+    "soc_selection": "boards/hpm6200-validation/hpm6200-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6280-dual-core.cfg",
+    "sha256": "b355befffb849f70324b64577430adfa802980dbb02dad36df9fa99384e4d663",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6200-validation.hpscript"
+  },
+  "hpm6200evk": {
+    "board": "hpm6200evk",
+    "soc_selection": "boards/hpm6200evk/hpm6200evk.yaml",
+    "soc": "boards/openocd/soc/hpm6280-dual-core.cfg",
+    "sha256": "b355befffb849f70324b64577430adfa802980dbb02dad36df9fa99384e4d663",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6200evk.hpscript"
+  },
+  "hpm6300evk": {
+    "board": "hpm6300evk",
+    "soc_selection": "boards/hpm6300evk/hpm6300evk.yaml",
+    "soc": "boards/openocd/soc/hpm6360.cfg",
+    "sha256": "da91ae97ccd69913ec21901aa6b662438862a7fc200395f43ba00867b3528742",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6300evk.hpscript"
+  },
+  "hpm6360-validation": {
+    "board": "hpm6360-validation",
+    "soc_selection": "boards/hpm6360-validation/hpm6360-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6360.cfg",
+    "sha256": "da91ae97ccd69913ec21901aa6b662438862a7fc200395f43ba00867b3528742",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6360-validation.hpscript"
+  },
+  "hpm6750-validation": {
+    "board": "hpm6750-validation",
+    "soc_selection": "boards/hpm6750-validation/hpm6750-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6750-validation.hpscript"
+  },
+  "hpm6750evk": {
+    "board": "hpm6750evk",
+    "soc_selection": "boards/hpm6750evk/hpm6750evk.yaml",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6750evk.hpscript"
+  },
+  "hpm6750evk2": {
+    "board": "hpm6750evk2",
+    "soc_selection": "boards/hpm6750evk2/hpm6750evk2.yaml",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6750evk2.hpscript"
+  },
+  "hpm6750evkmini": {
+    "board": "hpm6750evkmini",
+    "soc_selection": "boards/hpm6750evkmini/hpm6750evkmini.yaml",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6750evkmini.hpscript"
+  },
+  "hpm6750rd": {
+    "board": "hpm6750rd",
+    "soc_selection": "explicit legacy-board family mapping",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000",
+        "0x7",
+        "0x100"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176898,
+        7,
+        256
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6750rd.hpscript"
+  },
+  "hpm6754evk2": {
+    "board": "hpm6754evk2",
+    "soc_selection": "boards/hpm6754evk2/hpm6754evk2.yaml",
+    "soc": "boards/openocd/soc/hpm6750-dual-core.cfg",
+    "sha256": "2b15c7388ccaf1d16dfb4bd28ab371fe91dcc7aa5b34f19054f9949c38d27dae",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3040000",
+        "0x7",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4077125632,
+        4244176898,
+        7,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6754evk2.hpscript"
+  },
+  "hpm6800-validation-ddr2": {
+    "board": "hpm6800-validation-ddr2",
+    "soc_selection": "explicit legacy-board family mapping",
+    "soc": "boards/openocd/soc/hpm6880.cfg",
+    "sha256": "675dc3c27f5d4ca4595b6084a1311e9141bd31921218b61dc5035a284a3085d2",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6800-validation-ddr2.hpscript"
+  },
+  "hpm6800-validation": {
+    "board": "hpm6800-validation",
+    "soc_selection": "boards/hpm6800-validation/hpm6800-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6880.cfg",
+    "sha256": "675dc3c27f5d4ca4595b6084a1311e9141bd31921218b61dc5035a284a3085d2",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6800-validation.hpscript"
+  },
+  "hpm6800evk": {
+    "board": "hpm6800evk",
+    "soc_selection": "boards/hpm6800evk/hpm6800evk.yaml",
+    "soc": "boards/openocd/soc/hpm6880.cfg",
+    "sha256": "675dc3c27f5d4ca4595b6084a1311e9141bd31921218b61dc5035a284a3085d2",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6800evk.hpscript"
+  },
+  "hpm6e00-validation": {
+    "board": "hpm6e00-validation",
+    "soc_selection": "boards/hpm6e00-validation/hpm6e00-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6e80-dual-core.cfg",
+    "sha256": "acf127140ea21949ca05007b0714298bcc430950760a9138634f8af6dd7553bc",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6e00-validation.hpscript"
+  },
+  "hpm6e00evk": {
+    "board": "hpm6e00evk",
+    "soc_selection": "boards/hpm6e00evk/hpm6e00evk.yaml",
+    "soc": "boards/openocd/soc/hpm6e80-dual-core.cfg",
+    "sha256": "acf127140ea21949ca05007b0714298bcc430950760a9138634f8af6dd7553bc",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x1000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6e00evk.hpscript"
+  },
+  "hpm6et2-validation": {
+    "board": "hpm6et2-validation",
+    "error": "no openocd-soc declaration",
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x7"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        7,
+        0
+      ]
+    ]
+  },
+  "hpm6p00-validation": {
+    "board": "hpm6p00-validation",
+    "soc_selection": "boards/hpm6p00-validation/hpm6p00-validation.yaml",
+    "soc": "boards/openocd/soc/hpm6p80-dual-core.cfg",
+    "sha256": "dab0e4c301d852a93019a8a6722fa23ccb70ec4f89b955a77ab522d3e49c8f53",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176897,
+        5,
+        0
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6p00-validation.hpscript"
+  },
+  "hpm6p00evk": {
+    "board": "hpm6p00evk",
+    "soc_selection": "boards/hpm6p00evk/hpm6p00evk.yaml",
+    "soc": "boards/openocd/soc/hpm6p80-dual-core.cfg",
+    "sha256": "dab0e4c301d852a93019a8a6722fa23ccb70ec4f89b955a77ab522d3e49c8f53",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6p00evk.hpscript"
+  },
+  "hpm6p00evk2": {
+    "board": "hpm6p00evk2",
+    "soc_selection": "boards/hpm6p00evk2/hpm6p00evk2.yaml",
+    "soc": "boards/openocd/soc/hpm6p80-dual-core.cfg",
+    "sha256": "dab0e4c301d852a93019a8a6722fa23ccb70ec4f89b955a77ab522d3e49c8f53",
+    "idcode": "0x1000563D",
+    "ir_bits": 5,
+    "work_areas": [
+      [
+        "0x00000000",
+        "0x20000"
+      ],
+      [
+        "0x00000000",
+        "0x20000"
+      ]
+    ],
+    "flash_banks": [
+      [
+        "flash",
+        "bank",
+        "xpi0",
+        "hpm_xpi",
+        "0x80000000",
+        "0x2000000",
+        "1",
+        "1",
+        "$_TARGET0",
+        "0xF3000000",
+        "0x5",
+        "0x1000"
+      ]
+    ],
+    "flash_configurations": [
+      [
+        2147483648,
+        4076863488,
+        4244176898,
+        5,
+        4096
+      ]
+    ],
+    "csr_catalog": [
+      {
+        "name": "milmb",
+        "address": 1984
+      },
+      {
+        "name": "mdlmb",
+        "address": 1985
+      },
+      {
+        "name": "mecc_code",
+        "address": 1986
+      },
+      {
+        "name": "mnvec",
+        "address": 1987
+      },
+      {
+        "name": "mxstatus",
+        "address": 1988
+      },
+      {
+        "name": "mpft_ctl",
+        "address": 1989
+      },
+      {
+        "name": "mhsp_ctl",
+        "address": 1990
+      },
+      {
+        "name": "msp_bound",
+        "address": 1991
+      },
+      {
+        "name": "msp_base",
+        "address": 1992
+      },
+      {
+        "name": "mdcause",
+        "address": 1993
+      },
+      {
+        "name": "mcache_ctl",
+        "address": 1994
+      },
+      {
+        "name": "mcctlbeginaddr",
+        "address": 1995
+      },
+      {
+        "name": "mcctlcommand",
+        "address": 1996
+      },
+      {
+        "name": "mcctldata",
+        "address": 1997
+      },
+      {
+        "name": "mcounterwen",
+        "address": 1998
+      },
+      {
+        "name": "mcounterinten",
+        "address": 1999
+      },
+      {
+        "name": "mmisc_ctl",
+        "address": 2000
+      },
+      {
+        "name": "mcountermask_m",
+        "address": 2001
+      },
+      {
+        "name": "mcountermask_s",
+        "address": 2002
+      },
+      {
+        "name": "mcountermask_u",
+        "address": 2003
+      },
+      {
+        "name": "mcounterovf",
+        "address": 2004
+      },
+      {
+        "name": "mslideleg",
+        "address": 2005
+      },
+      {
+        "name": "mclk_ctl",
+        "address": 2015
+      },
+      {
+        "name": "dexc2dbg",
+        "address": 2016
+      },
+      {
+        "name": "ddcause",
+        "address": 2017
+      },
+      {
+        "name": "uitb",
+        "address": 2048
+      },
+      {
+        "name": "ucode",
+        "address": 2049
+      },
+      {
+        "name": "udcause",
+        "address": 2057
+      },
+      {
+        "name": "ucctlbeginaddr",
+        "address": 2059
+      },
+      {
+        "name": "ucctlcommand",
+        "address": 2060
+      },
+      {
+        "name": "slie",
+        "address": 2500
+      },
+      {
+        "name": "slip",
+        "address": 2501
+      },
+      {
+        "name": "sdcause",
+        "address": 2505
+      },
+      {
+        "name": "scctldata",
+        "address": 2509
+      },
+      {
+        "name": "scounterinten",
+        "address": 2511
+      },
+      {
+        "name": "scountermask_m",
+        "address": 2513
+      },
+      {
+        "name": "scountermask_s",
+        "address": 2514
+      },
+      {
+        "name": "scountermask_u",
+        "address": 2515
+      },
+      {
+        "name": "scounterovf",
+        "address": 2516
+      },
+      {
+        "name": "scountinhibit",
+        "address": 2528
+      },
+      {
+        "name": "shpmevent3",
+        "address": 2531
+      },
+      {
+        "name": "shpmevent4",
+        "address": 2532
+      },
+      {
+        "name": "shpmevent5",
+        "address": 2533
+      },
+      {
+        "name": "shpmevent6",
+        "address": 2534
+      },
+      {
+        "name": "micm_cfg",
+        "address": 4032
+      },
+      {
+        "name": "mdcm_cfg",
+        "address": 4033
+      },
+      {
+        "name": "mmsc_cfg",
+        "address": 4034
+      },
+      {
+        "name": "mmsc_cfg2",
+        "address": 4035
+      }
+    ],
+    "output": "hpm6p00evk2.hpscript"
+  }
+}

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adapted from pyOCD's KE18F16 post-connect hook.
+// https://github.com/pyocd/pyOCD/blob/v0.46.1/pyocd/target/builtin/target_MKE18F256xxx16.py
+
+int SetupTarget(void) {
+    U32 ap = PROBEX_ARM_APRead(0, 0xFC);
+    if (ap == 0 || ap == 0xFFFFFFFF) {
+        PROBEX_SYS_Report("KE18F: MEM-AP 0 is unavailable. Check target debug authorization.");
+        return -1;
+    }
+    // Disable the ROM vector-table remap so address zero selects Program Flash.
+    PROBEX_MEM_WriteU32(0x4007F010, 0x6);
+    return 0;
+}

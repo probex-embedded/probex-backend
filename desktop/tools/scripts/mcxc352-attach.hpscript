@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://github.com/nxp-mcuxpresso/mcux-devices-mcx/blob/82f9b7f2602cbba71eeca8b9ac45dc868a990ca2/MCXC/periph4/PERI_SYSCON.h
+
+int SetupTarget(void) {
+    // SYSCON DEVICE_ID0 encodes 64 KiB of Program Flash and 16 KiB of SRAM.
+    if ((PROBEX_MEM_ReadU32(0x400117F8) & 0xFF) != 0x11) {
+        PROBEX_SYS_Report("MCXC352: expected 64 KiB of Program Flash and 16 KiB of SRAM.");
+        return -1;
+    }
+    return 0;
+}

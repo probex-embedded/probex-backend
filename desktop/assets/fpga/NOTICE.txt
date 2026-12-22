@@ -1,0 +1,21 @@
+openFPGALoader and spiOverJtag are provided under Apache-2.0.
+Copyright notices are in the corresponding upstream source files.
+
+Source revision ea44bb1beab9057da40815ef34df3e5b05938e76
+https://github.com/trabucayre/openFPGALoader/tree/ea44bb1beab9057da40815ef34df3e5b05938e76
+
+The ProbeX Desktop build applies the patches in
+./patches/openfpgaloader (skipping the superseded 0003).
+It enables the XVC client, disables USB cable drivers, and leaves
+USB transport and JTAG ownership in the desktop application.
+
+The Arty A7-35T/-100T, Nexys A7-50T/-100T, Nexys Video XC7A200T SBG484, VCU118 XCVU9P FLGA2104, Spartan-3E XC3S500E VQ100, Spartan-6 XC6SLX45 CSG324,
+Efinix Ti60F225, Ti180J484, T8F81 and T120F324, and Altera EP4CE22
+bridges are copied verbatim from the upstream
+spiOverJtag directory. The build script records each SHA-256.
+The upstream Basys 3 CPG236 bridge is byte-identical to the packaged
+XC7A35T CSG324 bridge and uses that copy.
+
+The Windows build uses zlib 1.4, LLVM runtimes and MinGW-w64 runtimes.
+The corresponding notices ship beside the Windows executable in this
+directory. BUILD-INFO.json records the zlib source archive SHA-256.

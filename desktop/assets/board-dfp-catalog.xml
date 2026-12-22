@@ -1,0 +1,601 @@
+<package>
+  <!-- Device metadata from public pack descriptors and vendor documentation. -->
+  <devices>
+    <family Dvendor="STMicroelectronics:13" Dfamily="STM32U3 Series" probeSource="https://github.com/STMicroelectronics/STM32_open_pin_data/tree/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/mcu">
+      <processor Dcore="Cortex-M33" Dtz="TZ" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <memory id="IRAM1" start="0x20000000" size="0x18000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x180000" default="1" />
+      <subFamily DsubFamily="STM32U396">
+        <device Dname="STM32U396CHTx" />
+        <device Dname="STM32U396CHTxQ" />
+        <device Dname="STM32U396CHUx" />
+        <device Dname="STM32U396CHUxQ" />
+        <device Dname="STM32U396OHYxQ" />
+        <device Dname="STM32U396QHIx" />
+        <device Dname="STM32U396QHIxQ" />
+        <device Dname="STM32U396RHTx" />
+        <device Dname="STM32U396RHTxQ" />
+        <device Dname="STM32U396RHYxQ" />
+        <device Dname="STM32U396VHTx" />
+        <device Dname="STM32U396VHTxQ" />
+        <device Dname="STM32U396ZHTx" />
+        <device Dname="STM32U396ZHTxQ" />
+      </subFamily>
+      <subFamily DsubFamily="STM32U3A6">
+        <device Dname="STM32U3A6CHTx" />
+        <device Dname="STM32U3A6CHTxQ" />
+        <device Dname="STM32U3A6CHUx" />
+        <device Dname="STM32U3A6CHUxQ" />
+        <device Dname="STM32U3A6OHYxQ" />
+        <device Dname="STM32U3A6QHIx" />
+        <device Dname="STM32U3A6QHIxQ" />
+        <device Dname="STM32U3A6RHTx" />
+        <device Dname="STM32U3A6RHTxQ" />
+        <device Dname="STM32U3A6RHYxQ" />
+        <device Dname="STM32U3A6VHTx" />
+        <device Dname="STM32U3A6VHTxQ" />
+        <device Dname="STM32U3A6ZHTx" />
+        <device Dname="STM32U3A6ZHTxQ" />
+      </subFamily>
+    </family>
+    <family Dvendor="HDSC:145" Dfamily="HC32F334-Series" probeSource="https://www.xhsc.com.cn/product/1217.html" probePack="https://oss-nc-beijing-2.cecloudcs.com/doc-hc/HC32F334_IDE_Rev1.1.0.zip">
+      <processor Dcore="Cortex-M4" Dclock="120000000" />
+      <debugconfig default="swd" swj="1" clock="1000000" />
+      <memory id="IROM2" start="0x03000A00" size="0x600" default="0" />
+      <memory id="IRAM1" start="0x1FFFC000" size="0x8000" default="1" />
+      <memory id="IRAM2" start="0x200F0000" size="0x1000" default="0" />
+      <device Dname="HC32F334KATI">
+        <memory id="IROM1" start="0x00000000" size="0x20000" default="1" />
+      </device>
+      <device Dname="HC32F334K8TI">
+        <memory id="IROM1" start="0x00000000" size="0x10000" default="1" />
+      </device>
+    </family>
+    <family Dvendor="HDSC:145" Dfamily="HC32F467-Series" probeSource="https://www.xhsc.com.cn/product/1219.html" probePack="https://oss-nc-beijing-2.cecloudcs.com/doc-hc/HC32F467_IDE_Rev1.0.2.zip">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" clock="1000000" />
+      <memory id="IROM1" start="0x00000000" size="0x100000" default="1" />
+      <memory id="IROM2" start="0x03000000" size="0x1800" default="0" />
+      <memory id="IRAM1" start="0x1FFE0000" size="0x80000" default="1" />
+      <memory id="IRAM2" start="0x200F0000" size="0x1000" default="0" />
+      <device Dname="HC32F467RGTI" />
+      <device Dname="HC32F467PGTI" />
+      <device Dname="HC32F467KGTI" />
+    </family>
+    <family Dvendor="HDSC:145" Dfamily="HC32F4A8-Series" probeSource="https://www.xhsc.com.cn/product/1268.html" probePack="https://oss-nc-beijing-2.cecloudcs.com/doc-hc/HC32F4A8_IDE_Rev1.0.0.zip">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" clock="1000000" />
+      <memory id="IROM1" start="0x00000000" size="0x200000" default="1" />
+      <memory id="IROM2" start="0x03000000" size="0x1800" default="0" />
+      <memory id="IRAM1" start="0x1FFE0000" size="0x80000" default="1" />
+      <memory id="IRAM2" start="0x200F0000" size="0x1000" default="0" />
+      <device Dname="HC32F4A8SITB" />
+      <device Dname="HC32F4A8SIHB" />
+      <device Dname="HC32F4A8RITB" />
+      <device Dname="HC32F4A8PITB" />
+      <device Dname="HC32F4A8PIHB" />
+    </family>
+    <family Dvendor="HDSC:145" Dfamily="HC32F4A2-Series" probeSource="https://www.xhsc.com.cn/product/1222.html" probePack="https://oss-nc-beijing-2.cecloudcs.com/doc-hc/HC32F4A2_IDE_Rev1.0.9.zip">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" clock="1000000" />
+      <memory id="IROM1" start="0x00000000" size="0x200000" default="1" />
+      <memory id="IROM2" start="0x03000000" size="0x1800" default="0" />
+      <memory id="IRAM1" start="0x1FFE0000" size="0x80000" default="1" />
+      <memory id="IRAM2" start="0x200F0000" size="0x1000" default="0" />
+      <device Dname="HC32F4A2TIHB" />
+      <device Dname="HC32F4A2SITB" />
+      <device Dname="HC32F4A2SIHB" />
+      <device Dname="HC32F4A2RITB" />
+      <device Dname="HC32F4A2PITB" />
+      <device Dname="HC32F4A2PIHB" />
+    </family>
+    <!--NSING board profiles derived from the pinned official DFP descriptors.-->
+    <family Dvendor="NSING:184" Dfamily="N32A455 Series" probeSource="https://www.nationstech.com/product/general/n32a/n32a455/" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nations.N32A455_DFP.1.2.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <subFamily DsubFamily="N32A455">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32A455CEL7" />
+        <device Dname="N32A455MEL7" />
+        <device Dname="N32A455REL7" />
+        <device Dname="N32A455VEL7" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32G401 Series" probeSource="https://www.nationstech.com/product/general/n32g/n32g40x/n32g401" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nations.N32G401_DFP.1.2.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <subFamily DsubFamily="N32G401">
+        <processor Dclock="72000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x8000" default="1" />
+        <device Dname="N32G401C6L7" />
+        <device Dname="N32G401C6Q7" />
+        <device Dname="N32G401F6Q7" />
+        <device Dname="N32G401F6S7" />
+        <device Dname="N32G401F6S7-1" />
+        <device Dname="N32G401G6Q7" />
+        <device Dname="N32G401K6L7" />
+        <device Dname="N32G401K6Q7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G401">
+        <processor Dclock="72000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G401C8L7" />
+        <device Dname="N32G401C8Q7" />
+        <device Dname="N32G401F8Q7" />
+        <device Dname="N32G401F8S7" />
+        <device Dname="N32G401F8S7-1" />
+        <device Dname="N32G401F8S7R-1" />
+        <device Dname="N32G401G8Q7" />
+        <device Dname="N32G401K8L7" />
+        <device Dname="N32G401K8Q7" />
+        <device Dname="N32G401K8Q7-1" />
+      </subFamily>
+      <subFamily DsubFamily="N32G401">
+        <processor Dclock="72000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G401K8Q7-2" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32G430 Series" probeSource="https://www.nationstech.com/product/general/n32g/n32g43x/n32g430" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nations.N32G430_DFP.1.3.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <subFamily DsubFamily="N32G430">
+        <processor Dclock="128000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x8000" default="1" />
+        <device Dname="N32G430C6L7" />
+        <device Dname="N32G430C6Q7" />
+        <device Dname="N32G430F6Q7" />
+        <device Dname="N32G430F6S7" />
+        <device Dname="N32G430F6S7-1" />
+        <device Dname="N32G430G6Q7" />
+        <device Dname="N32G430K6L7" />
+        <device Dname="N32G430K6Q7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G430">
+        <processor Dclock="128000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G430C8L7" />
+        <device Dname="N32G430C8Q7" />
+        <device Dname="N32G430F8Q7" />
+        <device Dname="N32G430F8S7" />
+        <device Dname="N32G430F8S7-1" />
+        <device Dname="N32G430G8Q7" />
+        <device Dname="N32G430K8L7" />
+        <device Dname="N32G430K8L7R" />
+        <device Dname="N32G430K8Q7" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32G45x Series" probeSource="https://www.nationstech.com/product/general/n32g/n32g45x/" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nations.N32G45x_DFP.1.3.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <subFamily DsubFamily="N32G451">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0xc000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x20000" default="1" />
+        <device Dname="N32G451CBL7" />
+        <device Dname="N32G451RBL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G451">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x18000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32G451CCL7" />
+        <device Dname="N32G451RCL7" />
+        <device Dname="N32G451VCL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G451">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x18000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32G451CEL7" />
+        <device Dname="N32G451REL7" />
+        <device Dname="N32G451VEL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G452">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x14000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x20000" default="1" />
+        <device Dname="N32G452CBL7" />
+        <device Dname="N32G452MBL7" />
+        <device Dname="N32G452RBL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G452">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32G452CCL7" />
+        <device Dname="N32G452MCL7" />
+        <device Dname="N32G452QCL7" />
+        <device Dname="N32G452RCL7" />
+        <device Dname="N32G452VCL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G452">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32G452CEL7" />
+        <device Dname="N32G452MEL7" />
+        <device Dname="N32G452QEL7" />
+        <device Dname="N32G452REL7" />
+        <device Dname="N32G452VEL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G455">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x14000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x20000" default="1" />
+        <device Dname="N32G455CBL7" />
+        <device Dname="N32G455MBL7" />
+        <device Dname="N32G455RBL7" />
+        <device Dname="N32G455TBQ7" />
+        <device Dname="N32G455VBL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G455">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32G455CCL7" />
+        <device Dname="N32G455MCL7" />
+        <device Dname="N32G455RCL7" />
+        <device Dname="N32G455VCL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G455">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32G455CEQ7" />
+        <device Dname="N32G455MEL7" />
+        <device Dname="N32G455REL7" />
+        <device Dname="N32G455RGL7" />
+        <device Dname="N32G455VEL7" />
+        <device Dname="N32G455VGL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G457">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32G457MCL7" />
+        <device Dname="N32G457RCL7" />
+        <device Dname="N32G457VCL7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G457">
+        <processor Dclock="144000000" />
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32G457MEL7" />
+        <device Dname="N32G457QEL7" />
+        <device Dname="N32G457REL7" />
+        <device Dname="N32G457VEL7" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32G003" probeSource="https://www.nationstech.com/product/general/n32g/n32g003/" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nations.N32G003_DFP.1.0.1.pack">
+      <processor Dcore="Cortex-M0" Dclock="48000000" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G003">
+        <memory id="IRAM1" start="0x20000000" size="0xc00" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x4000" default="1" />
+        <device Dname="N32G003F4" />
+      </subFamily>
+      <subFamily DsubFamily="N32G003">
+        <memory id="IRAM1" start="0x20000000" size="0xc00" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x7600" default="1" />
+        <device Dname="N32G003F5" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32G030" probeSource="https://www.nationstech.com/product/general/n32g/n32g03x/n32g030" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nationstech.N32G030_DFP.1.0.4.pack">
+      <processor Dcore="Cortex-M0" Dclock="48000000" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G030">
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x8000" default="1" />
+        <device Dname="N32G030F6" />
+        <device Dname="N32G030K6" />
+      </subFamily>
+      <subFamily DsubFamily="N32G030">
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G030C8" />
+        <device Dname="N32G030K8" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32G031" probeSource="https://www.nationstech.com/product/general/n32g/n32g03x/n32g031" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nationstech.N32G031_DFP.1.0.6.pack">
+      <processor Dcore="Cortex-M0" Dclock="48000000" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G031">
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x8000" default="1" />
+        <device Dname="N32G031F6" />
+        <device Dname="N32G031K6" />
+      </subFamily>
+      <subFamily DsubFamily="N32G031">
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G031C8" />
+        <device Dname="N32G031F8" />
+        <device Dname="N32G031K8" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32G032" probeSource="https://www.nationstech.com/product/general/n32g/n32g03x/n32g032" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nationstech.N32G032_DFP.0.2.3.pack">
+      <processor Dcore="Cortex-M0" Dclock="48000000" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G032">
+        <memory id="IRAM1" start="0x20000000" size="0x2000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x8000" default="1" />
+        <device Dname="N32G032F6S7" />
+        <device Dname="N32G032F6U7" />
+        <device Dname="N32G032K6L7" />
+        <device Dname="N32G032K6Q7" />
+        <device Dname="N32G032P6W7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G032">
+        <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G032C8L7" />
+        <device Dname="N32G032F8S7" />
+        <device Dname="N32G032K8L7" />
+        <device Dname="N32G032P8W7" />
+        <device Dname="N32G032R8L7" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32G033" probeSource="https://www.nationstech.com/product/general/n32g/n32g03x/n32g033" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nsing.N32G033_DFP.1.1.0.pack">
+      <processor Dcore="Cortex-M0" Dclock="64000000" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G033">
+        <memory id="IRAM1" start="0x20000000" size="0x1800" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G033F8" />
+        <device Dname="N32G033K8" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32M012" probeSource="https://www.nationstech.com/product/general/n32m/n32m01x/n32m012">
+      <processor Dcore="Cortex-M0" Dclock="64000000" />
+      <debugconfig default="swd" swj="0" />
+      <memory id="IRAM1" start="0x20000000" size="0x1800" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+      <device Dname="N32M012E8P7" />
+      <device Dname="N32M012G8P7" />
+      <device Dname="N32M012K8Q7" />
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32M016" probeSource="https://www.nationstech.com/product/general/n32m/n32m01x/n32m016">
+      <processor Dcore="Cortex-M0" Dclock="64000000" />
+      <debugconfig default="swd" swj="0" />
+      <memory id="IRAM1" start="0x20000000" size="0x1800" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+      <device Dname="N32M016H8Q7" />
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32G41x" probeSource="https://markdown.nsingtech.com/en/docs/n32g41x/resources" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nsingtech.N32G41x_DFP.1.1.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="0" />
+      <subFamily DsubFamily="N32G41x">
+        <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        <device Dname="N32G412C8L7" />
+        <device Dname="N32G412C8Q7" />
+        <device Dname="N32G412G8Q7" />
+        <device Dname="N32G412K8L7" />
+        <device Dname="N32G412K8Q7" />
+        <device Dname="N32G412R8L7" />
+        <device Dname="N32G415C8L7" />
+        <device Dname="N32G415G8Q7" />
+        <device Dname="N32G415K8L7" />
+        <device Dname="N32G415K8Q7" />
+        <device Dname="N32G415R8L7" />
+      </subFamily>
+      <subFamily DsubFamily="N32G41x">
+        <memory id="IRAM1" start="0x20000000" size="0x6000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x20000" default="1" />
+        <device Dname="N32G412CBL7" />
+        <device Dname="N32G412CBQ7" />
+        <device Dname="N32G412GBQ7" />
+        <device Dname="N32G412KBL7" />
+        <device Dname="N32G412KBQ7" />
+        <device Dname="N32G412RBL7" />
+        <device Dname="N32G415CBL7" />
+        <device Dname="N32G415GBQ7" />
+        <device Dname="N32G415KBL7" />
+        <device Dname="N32G415KBQ7" />
+        <device Dname="N32G415RBL7" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32H47x Series" probeSource="https://www.nationstech.com/product/general/n32h/n32h47x/" probePack="https://www.nsing.com.sg/public/uploads/armpacks/NSING.N32H47x_DFP.1.0.1.pack">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <memory id="IRAM1" start="0x20000000" size="0x30000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+      <subFamily DsubFamily="N32H473">
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32H473KC" />
+        <device Dname="N32H473RC" />
+        <device Dname="N32H473MC" />
+        <device Dname="N32H473VC" />
+      </subFamily>
+      <subFamily DsubFamily="N32H473">
+        <device Dname="N32H473KE" />
+        <device Dname="N32H473CE" />
+        <device Dname="N32H473CG" />
+        <device Dname="N32H473RE" />
+        <device Dname="N32H473ME" />
+        <device Dname="N32H473VE" />
+      </subFamily>
+      <subFamily DsubFamily="N32H474">
+        <memory id="IRAM1" start="0x20000000" size="0x24000" default="1" />
+        <memory id="IROM1" start="0x08000000" size="0x40000" default="1" />
+        <device Dname="N32H474CC" />
+        <device Dname="N32H474RC" />
+        <device Dname="N32H474MC" />
+        <device Dname="N32H474VC" />
+        <device Dname="N32H474QC" />
+      </subFamily>
+      <subFamily DsubFamily="N32H474">
+        <device Dname="N32H474CE" />
+        <device Dname="N32H474RE" />
+        <device Dname="N32H474ME" />
+        <device Dname="N32H474VE" />
+        <device Dname="N32H474QE" />
+      </subFamily>
+      <subFamily DsubFamily="N32H475">
+        <device Dname="N32H475UE" />
+        <device Dname="N32H475RE" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32H48x Series" probeSource="https://www.nationstech.com/product/general/n32h/n32h48x/" probePack="https://www.nsing.com.sg/public/uploads/armpacks/NSING.N32H48x_DFP.1.0.1.pack">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <memory id="IRAM1" start="0x20000000" size="0x30000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+      <subFamily DsubFamily="N32H481">
+        <device Dname="N32H481RE" />
+      </subFamily>
+      <subFamily DsubFamily="N32H482">
+        <device Dname="N32H482RE" />
+        <device Dname="N32H482VE" />
+        <device Dname="N32H482ZE" />
+      </subFamily>
+      <subFamily DsubFamily="N32H487">
+        <device Dname="N32H484QE" />
+        <device Dname="N32H487VE" />
+        <device Dname="N32H487ZE" />
+      </subFamily>
+    </family>
+    <!-- Exact board parts documented in the datasheets and absent from the public DFPs. -->
+    <family Dvendor="NSING:185" Dfamily="N32H47x Series">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <memory id="IRAM1" start="0x20000000" size="0x28000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+      <subFamily DsubFamily="N32H473">
+        <device Dname="N32H473QEL7" probeSource="https://www.nationstech.com/uploads/Microcontrollers/N32H47xxx_V1.2.0/2-Datasheet/EN_DS_N32H473_Series_Datasheet_V1.2.0.pdf" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32H48x Series">
+      <processor Dcore="Cortex-M4" Dclock="240000000" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <memory id="IRAM1" start="0x20000000" size="0x28000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+      <subFamily DsubFamily="N32H488">
+        <device Dname="N32H488REL7K" probeSource="https://www.nationstech.com/uploads/Microcontrollers/N32H48xxx_V1.2.0/2-Datasheet/EN_DS_N32H488_Series_Datasheet_V1.2.0.pdf" />
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32H49x" probeSource="https://github.com/NSING-Community/N32H49x-SDK" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nsingtech.N32H49x_DFP.1.1.0.pack">
+      <processor Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="0" />
+      <memory id="IRAM1" start="0x20000000" size="0x50000" default="1" />
+      <subFamily DsubFamily="N32H49x">
+        <memory id="IROM1" start="0x08000000" size="0x80000" default="1" />
+        <device Dname="N32H492xE" />
+        <device Dname="N32H493xE" />
+        <device Dname="N32H497xE" />
+      </subFamily>
+      <subFamily DsubFamily="N32H49x">
+        <memory id="IROM1" start="0x08000000" size="0x100000" default="1" />
+        <device Dname="N32H492xG" />
+        <device Dname="N32H493xG" />
+        <device Dname="N32H497xG">
+          <memory id="IRAM1" start="0x20000000" size="0x90000" default="1" />
+        </device>
+      </subFamily>
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32H76x" probeSource="https://github.com/NSING-Community/NSING-Pack" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nationstech.N32H7xx_DFP.1.2.0.pack">
+      <processor Dcore="Cortex-M7" Dclock="600000000" />
+      <debugconfig default="swd" swj="1" />
+      <memory id="IRAM1" start="0x24000000" size="0x20000" default="1" />
+      <memory id="IROM1" start="0x15000000" size="0x1E0000" default="1" />
+      <device Dname="N32H760xIx7" />
+      <device Dname="N32H762xIx7" />
+      <device Dname="N32H765xIx7" />
+    </family>
+    <family Dvendor="NSING:184" Dfamily="N32L43x Series" probeSource="https://www.nsingtech.com/product/general/n32l/n32l43x/" probePack="https://raw.githubusercontent.com/NSING-Community/NSING-Pack/8becb03d5d75362b5e0295ff8e5da3e627e48b6b/Nationstech.N32L43x_DFP.1.2.0.pack">
+      <processor Dcore="Cortex-M4" Dclock="108000000" />
+      <debugconfig default="swd" swj="0" />
+      <memory id="IRAM1" start="0x20000000" size="0x6000" default="1" />
+      <memory id="IRAM2" start="0x20006000" size="0x2000" default="1" />
+      <memory id="IROM1" start="0x08000000" size="0x20000" default="1" />
+      <subFamily DsubFamily="N32L433">
+        <device Dname="N32L433K8">
+          <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+          <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        </device>
+        <device Dname="N32L433KB" />
+      </subFamily>
+      <subFamily DsubFamily="N32L436">
+        <device Dname="N32L436C8">
+          <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+          <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        </device>
+        <device Dname="N32L436CB" />
+        <device Dname="N32L436MB" />
+        <device Dname="N32L436R8">
+          <memory id="IRAM1" start="0x20000000" size="0x4000" default="1" />
+          <memory id="IROM1" start="0x08000000" size="0x10000" default="1" />
+        </device>
+        <device Dname="N32L436RB" />
+      </subFamily>
+    </family>
+    <family Dvendor="NXP:11" Dfamily="i.MX RT1160">
+      <processor Pname="cm7" Dcore="Cortex-M7" />
+      <processor Pname="cm4" Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <debug Pname="cm7" __dp="0" __ap="0" />
+      <debug Pname="cm4" __dp="0" __ap="1" />
+      <memory Pname="cm7" id="IRAM1" start="0x20000000" size="0x8000" default="1" />
+      <memory Pname="cm4" id="IRAM1" start="0x1FFE0000" size="0x8000" default="1" />
+      <device Dname="MIMXRT1166DVM6A" probeSource="https://github.com/nxp-mcuxpresso/mcuxsdk-examples/blob/3151bc057b8924db54c7395d39b213c05ab94dc3/_boards/evkmimxrt1160/xip/evkmimxrt1160_flexspi_nor_config.c">
+        <memory Pname="cm7" id="IROM1" start="0x30000000" size="0x01000000" default="1" />
+        <memory Pname="cm4" id="IROM1" start="0x08000000" size="0x01000000" default="1" />
+      </device>
+    </family>
+    <family Dvendor="NXP:11" Dfamily="i.MX RT1170">
+      <processor Pname="cm7" Dcore="Cortex-M7" />
+      <processor Pname="cm4" Dcore="Cortex-M4" />
+      <debugconfig default="swd" swj="1" />
+      <debugport __dp="0"><jtag /></debugport>
+      <debug Pname="cm7" __dp="0" __ap="0" />
+      <debug Pname="cm4" __dp="0" __ap="1" />
+      <memory Pname="cm7" id="IRAM1" start="0x20000000" size="0x8000" default="1" />
+      <memory Pname="cm4" id="IRAM1" start="0x1FFE0000" size="0x8000" default="1" />
+      <device Dname="MIMXRT1176AVM8A" probeSource="https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/blog/307/5/RT1170_BriefOverview_v210.pdf#page=13">
+        <memory Pname="cm7" id="IROM1" start="0x30000000" size="0x01000000" default="1" />
+        <memory Pname="cm4" id="IROM1" start="0x08000000" size="0x01000000" default="1" />
+      </device>
+      <device Dname="MIMXRT1176DVMAB" probeSource="https://github.com/nxp-mcuxpresso/mcuxsdk-examples/blob/3151bc057b8924db54c7395d39b213c05ab94dc3/_boards/evkbmimxrt1170/xip/evkbmimxrt1170_flexspi_nor_config.c">
+        <memory Pname="cm7" id="IROM1" start="0x30000000" size="0x04000000" default="1" />
+        <memory Pname="cm4" id="IROM1" start="0x08000000" size="0x04000000" default="1" />
+      </device>
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32WB033" probeSource="https://www.nationstech.com/product/general/n32wbble/n32wb033">
+      <processor Dcore="Cortex-M0+" Dclock="64000000" />
+      <debugconfig default="swd" swj="0" />
+      <debug __dp="0" __ap="0" />
+      <memory id="IROM1" start="0x01000000" size="0x80000" default="1" />
+      <memory id="IRAM1" start="0x20000000" size="0x10000" default="1" />
+      <device Dname="N32WB033CEQ7" />
+      <device Dname="N32WB033KEQ7" />
+    </family>
+    <family Dvendor="NSING:185" Dfamily="N32L033" probeSource="https://www.nationstech.com/product/general/n32l/n32l03x/n32l033">
+      <processor Dcore="Cortex-M0+" Dclock="64000000" />
+      <debugconfig default="swd" swj="0" />
+      <debug __dp="0" __ap="0" />
+      <memory id="IROM1" start="0x01000000" size="0x80000" default="1" />
+      <memory id="IRAM1" start="0x20000000" size="0x14000" default="1" />
+      <device Dname="N32L033CEL7" />
+    </family>
+  </devices>
+</package>

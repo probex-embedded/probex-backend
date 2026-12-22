@@ -1,0 +1,199 @@
+// Copyright (c) HPMicro
+// SPDX-License-Identifier: BSD-3-Clause
+// Converted from boards/openocd/boards/hpm6360-validation.cfg
+// SHA256 c502ca9fe000c641be6001fb47d85dc4fe023d88c3a84b72b2e07b5226ad7f8e
+// Flash declarations are retained in manifest.json, not executed here.
+int ResetTarget(void) {
+  PROBEX_ResetHalt();
+  PROBEX_SYS_Sleep(1);
+  PROBEX_TARGET_Halt();
+  return 0;
+}
+int init_clock(void) {
+  PROBEX_MEM_WriteU32(0xf4000800, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000810, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000820, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000830, 0xffffffff);
+  // OpenOCD echo "clocks has been enabled!"
+  return 0;
+}
+int init_sdram(void) {
+  PROBEX_MEM_WriteU32(0xf4001808, 0x201);
+  PROBEX_MEM_WriteU32(0xf40400c8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400d0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400d8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400e0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400e8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400f0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400f8, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040100, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040108, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040110, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040118, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040120, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040128, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040130, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040138, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040140, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040148, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040150, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040158, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040160, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040168, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040170, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040178, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040180, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040188, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040190, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040198, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401a0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401a8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401b0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401b8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401c0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401c8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401d0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401d8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401e0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401e8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401f0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401f8, 0xc);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x1);
+  PROBEX_SYS_Sleep(10);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x2);
+  PROBEX_MEM_WriteU32(0xf3050008, 0x30524);
+  PROBEX_MEM_WriteU32(0xf305000c, 0x6030524);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x10000000);
+  PROBEX_MEM_WriteU32(0xf3050010, 0x4000001b);
+  PROBEX_MEM_WriteU32(0xf3050014, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050040, 0xf31);
+  PROBEX_MEM_WriteU32(0xf3050044, 0x884e33);
+  PROBEX_MEM_WriteU32(0xf3050048, 0x1020d0d);
+  PROBEX_MEM_WriteU32(0xf3050048, 0x1020d0d);
+  PROBEX_MEM_WriteU32(0xf305004c, 0x2020300);
+  PROBEX_MEM_WriteU32(0xf3050150, 0x3b);
+  PROBEX_MEM_WriteU32(0xf3050150, 0x203b);
+  PROBEX_MEM_WriteU32(0xf3050094, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050098, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050090, 0x40000000);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000f);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000c);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000c);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf30500a0, 0x33);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000a);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305004c, 0x2020301);
+  // OpenOCD echo "SDRAM has been initialized"
+  return 0;
+}
+int PROBEX_ResetInit(void) {
+  if (ResetTarget() < 0) return -1;
+  return 0;
+}
+int SetupTarget(void) {
+  PROBEX_ConfigureFlash(0x80000000, 0xF3040000, 0xfcf90001, 0x7, 0x0);
+  if (ResetTarget() < 0) return -1;
+  return 0;
+}
+
+int sba_wait(void) {
+  int retries = 0;
+  while (PROBEX_DMI_Read(0x38) & 0x200000) {
+    if (retries++ > 1000) return -1;
+  }
+  if (PROBEX_DMI_Read(0x38) & 0x407000) return -1;
+  return 0;
+}
+int sba_write_mem(U32 addr, U32 value) {
+  if (sba_wait() < 0) return -1;
+  PROBEX_DMI_Write(0x38, 0x40000);
+  PROBEX_DMI_Write(0x39, addr);
+  PROBEX_DMI_Write(0x3c, value);
+  return sba_wait();
+}
+U32 sba_read_mem(U32 addr) {
+  if (sba_wait() < 0) PROBEX_Abort(-1);
+  PROBEX_DMI_Write(0x38, 0x140000);
+  PROBEX_DMI_Write(0x39, addr);
+  if (sba_wait() < 0) PROBEX_Abort(-1);
+  return PROBEX_DMI_Read(0x3c);
+}
+
+int PROBEX_ResetSoc(void) {
+  if (sba_write_mem(0xF40C001C, 24000000) < 0) return -1;
+  return 0;
+}
+
+int InitTarget(void) {
+  PROBEX_JTAG_Reset();
+  PROBEX_JTAG_Write(1, 0, 3);
+  U32 idcode = PROBEX_JTAG_Transfer(0x80000000, 0, 32);
+  PROBEX_JTAG_Write(1, 0, 2);
+  if (idcode != 0x1000563D) return -1;
+  return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+  PROBEX_ConfigureFlash(0x80000000, 0xF3040000, 0xfcf90001, 0x7, 0x0);
+  return 0;
+}
+
+int ConfigTargetSettings(void) {
+  PROBEX_DeclareFlashBank(0x80000000, 0x2000000, 0x1000);
+  PROBEX_ExposeCSR(1984);
+  PROBEX_ExposeCSR(1985);
+  PROBEX_ExposeCSR(1986);
+  PROBEX_ExposeCSR(1987);
+  PROBEX_ExposeCSR(1988);
+  PROBEX_ExposeCSR(1989);
+  PROBEX_ExposeCSR(1990);
+  PROBEX_ExposeCSR(1991);
+  PROBEX_ExposeCSR(1992);
+  PROBEX_ExposeCSR(1993);
+  PROBEX_ExposeCSR(1994);
+  PROBEX_ExposeCSR(1995);
+  PROBEX_ExposeCSR(1996);
+  PROBEX_ExposeCSR(1997);
+  PROBEX_ExposeCSR(1998);
+  PROBEX_ExposeCSR(1999);
+  PROBEX_ExposeCSR(2000);
+  PROBEX_ExposeCSR(2001);
+  PROBEX_ExposeCSR(2002);
+  PROBEX_ExposeCSR(2003);
+  PROBEX_ExposeCSR(2004);
+  PROBEX_ExposeCSR(2005);
+  PROBEX_ExposeCSR(2015);
+  PROBEX_ExposeCSR(2016);
+  PROBEX_ExposeCSR(2017);
+  PROBEX_ExposeCSR(2048);
+  PROBEX_ExposeCSR(2049);
+  PROBEX_ExposeCSR(2057);
+  PROBEX_ExposeCSR(2059);
+  PROBEX_ExposeCSR(2060);
+  PROBEX_ExposeCSR(2500);
+  PROBEX_ExposeCSR(2501);
+  PROBEX_ExposeCSR(2505);
+  PROBEX_ExposeCSR(2509);
+  PROBEX_ExposeCSR(2511);
+  PROBEX_ExposeCSR(2513);
+  PROBEX_ExposeCSR(2514);
+  PROBEX_ExposeCSR(2515);
+  PROBEX_ExposeCSR(2516);
+  PROBEX_ExposeCSR(2528);
+  PROBEX_ExposeCSR(2531);
+  PROBEX_ExposeCSR(2532);
+  PROBEX_ExposeCSR(2533);
+  PROBEX_ExposeCSR(2534);
+  PROBEX_ExposeCSR(4032);
+  PROBEX_ExposeCSR(4033);
+  PROBEX_ExposeCSR(4034);
+  PROBEX_ExposeCSR(4035);
+  return 0;
+}

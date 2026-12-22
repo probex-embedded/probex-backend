@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Optional declarations for the ProbeX script API. Built-ins are already known.
+// Copy declarations when wanted; there is no #include/preprocessor.
+// ConfigureFlash uses the five-argument form here. To use the legacy four-
+// argument overload, replace that declaration with the four-argument form.
+U8 PROBEX_MEM_ReadU8(U32 address);
+U16 PROBEX_MEM_ReadU16(U32 address);
+U32 PROBEX_MEM_ReadU32(U32 address);
+int PROBEX_MEM_WriteU8(U32 address,U8 value);
+int PROBEX_MEM_WriteU16(U32 address,U16 value);
+int PROBEX_MEM_WriteU32(U32 address,U32 value);
+int PROBEX_SYS_Sleep(int milliseconds);
+int PROBEX_TARGET_Halt(void);
+int PROBEX_TARGET_IsHalted(void);
+int PROBEX_GetTime(void);
+int PROBEX_SYS_Report(const char *text);
+int PROBEX_SYS_Report1(const char *text,int value);
+int PROBEX_TIF_SetSpeed(U32 khz);
+int PROBEX_MEM_Preserve(U32 address,U32 bytes);
+int PROBEX_MEM_Restore(int handle);
+int PROBEX_MEM_Fill(U32 address,U32 bytes,U8 value);
+int PROBEX_RISCV_DMI_AutodetectDMISettings(void);
+int PROBEX_RISCV_DMI_SetDMISettings(U32 address_bits,U32 idle_clocks,U32 timeout_ms);
+int PROBEX_RISCV_DMI_ClearState(int abort_pending);
+int PROBEX_RISCV_DMI_ReadRegMultiple(U32 address,U32 *output,U32 count);
+int PROBEX_RISCV_DMI_WriteRegMultiple(U32 address,const U32 *input,U32 count);
+int PROBEX_RISCV_DMI_ReadReg(U32 address,U32 *output);
+int PROBEX_RISCV_DMI_WriteReg(U32 address,U32 value);
+int PROBEX_DeclareFlashBank(U32 base,U32 bytes,U32 block_size);
+int PROBEX_JTAG_Reset(void);
+int PROBEX_JTAG_Write(U32 tms,U32 tdi,U32 bits);
+int PROBEX_JTAG_WriteClocks(U32 bits);
+U32 PROBEX_JTAG_Transfer(U32 tms,U32 tdi,U32 bits);
+U32 PROBEX_DMI_Read(U32 address);
+int PROBEX_DMI_Write(U32 address,U32 value);
+U32 PROBEX_ReadRegister(U32 number);
+int PROBEX_WriteRegister(U32 number,U32 value);
+int PROBEX_SelectHart(U32 hart);
+int PROBEX_Hart(void);
+int PROBEX_HartCount(void);
+int PROBEX_ExposeCSR(U32 address);
+int PROBEX_ResetHalt(void);
+int PROBEX_Abort(int code);
+int PROBEX_ConfigureFlash(U32 base,U32 controller,U32 header,U32 option0,U32 option1);

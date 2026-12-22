@@ -1,0 +1,1766 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+//! ARM CoreSight tunnel (`TUNNEL_ARM 0x03`) backend bindings:
+//! SWD/JTAG attach, DP/AP transfers, pipelined MEM-AP transfers, Cortex-M core
+//! register batches (`0x09`), nRESET, periodic memory dumps (`0x07`), and SEGGER RTT (`0x08`).
+
+use std::time::{Duration, Instant};
+
+use super::{ArmNativeOp, RttControlBlock, Session};
+use crate::errors::{FirmwareStatus, ProberError};
+use crate::protocol::TUNNEL_ARM;
+
+#[path = "arm_batch.rs"]
+mod batch;
+pub use batch::{
+    ArmDapBatchExecution, ArmDapBatchExecutionFailure, ArmDapBatchFailure, ArmDapBatchItem,
+    ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDfpCapabilities,
+    ArmSwjPinCapabilities,
+};
+
+const ARM_OP_PROBE_SWD: u8 = 0x01;
+const ARM_OP_TRANSFER_SWD: u8 = 0x02;
+const ARM_OP_MEM_READ: u8 = 0x03;
+const ARM_OP_MEM_WRITE: u8 = 0x04;
+const ARM_OP_NRESET: u8 = 0x05;
+const ARM_OP_JTAG: u8 = 0x06;
+const ARM_OP_PERIODIC_DUMP: u8 = 0x07;
+const ARM_OP_RTT: u8 = 0x08;
+const ARM_OP_CORE_REGISTER_BATCH: u8 = 0x09;
+const ARM_OP_STRICT_DUMP: u8 = 0x0f;
+
+const ARM_DAP_MEMORY_MAX_WORDS: usize = 2042;
+const ARM_CORE_BATCH_MAX: usize = 16;
+
+// Cortex-M CoreSight Debug registers
+const DCB_DHCSR: u32 = 0xE000_EDF0;
+const DCB_DFSR: u32 = 0xE000_ED30;
+const DHCSR_DBGKEY: u32 = 0xA05F << 16;
+const DHCSR_C_DEBUGEN: u32 = 1 << 0;
+const DHCSR_C_HALT: u32 = 1 << 1;
+const DHCSR_C_STEP: u32 = 1 << 2;
+const DHCSR_S_REGRDY: u32 = 1 << 16;
+const DHCSR_S_HALT: u32 = 1 << 17;
+const DHCSR_S_SLEEP: u32 = 1 << 18;
+const DHCSR_S_LOCKUP: u32 = 1 << 19;
+const DHCSR_S_RETIRE_ST: u32 = 1 << 24;
+const DHCSR_S_RESET_ST: u32 = 1 << 25;
+
+// SWD DP registers (byte offset 0, 4, 8, 12 -> reg bits 3:2)
+const DP_ABORT: u8 = 0x00;
+const DP_CTRL_STAT: u8 = 0x04;
+const DP_SELECT: u8 = 0x08;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArmNresetOp {
+    Query = 0,
+    Assert = 1,
+    Release = 2,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArmSwdProbeResult {
+    pub ack: u8,
+    pub dpidr: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmDapTransferResult {
+    pub ack: u8,
+    pub data: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmPowerUpResult {
+    pub ctrl_stat: u32,
+    pub debug_powered: bool,
+    pub system_powered: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmCoreStatus {
+    pub dhcsr: u32,
+    pub dfsr: u32,
+    pub halted: bool,
+    pub sleeping: bool,
+    pub lockup: bool,
+    pub debug_enabled: bool,
+    pub reset_sticky: bool,
+    pub retire_sticky: bool,
+}
+
+impl ArmCoreStatus {
+    pub(super) fn from_dhcsr(dhcsr: u32, dfsr: u32) -> Self {
+        Self {
+            dhcsr,
+            dfsr,
+            halted: dhcsr & DHCSR_S_HALT != 0,
+            sleeping: dhcsr & DHCSR_S_SLEEP != 0,
+            lockup: dhcsr & DHCSR_S_LOCKUP != 0,
+            debug_enabled: dhcsr & DHCSR_C_DEBUGEN != 0,
+            reset_sticky: dhcsr & DHCSR_S_RESET_ST != 0,
+            retire_sticky: dhcsr & DHCSR_S_RETIRE_ST != 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArmCoreRegOp {
+    Read(u8),
+    Write(u8, u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmCoreRegItemResult {
+    pub selector: u8,
+    pub write: bool,
+    pub status: Option<FirmwareStatus>,
+    pub value: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmCoreRegBatchResult {
+    pub cleanup_status: Option<FirmwareStatus>,
+    pub items: Vec<ArmCoreRegItemResult>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmPeriodicRegion {
+    pub address: u32,
+    pub bytes: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmPeriodicSample {
+    pub cycles: u64,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmPeriodicDumpResult {
+    pub timer_hz: u32,
+    pub sample_bytes: u16,
+    pub completed: u16,
+    pub samples: Vec<ArmPeriodicSample>,
+    pub deadline_origin_cycles: Option<u64>,
+    pub frame_count: usize,
+}
+
+/// RTT up-channel read alongside a strict four-byte Arm SWD capture.
+#[derive(Debug, Clone, Copy, serde::Deserialize, serde::Serialize)]
+pub struct ArmCaptureRtt {
+    pub control_addr: u32,
+    #[serde(default)]
+    pub channel: u8,
+}
+
+impl ArmCaptureRtt {
+    pub fn validate(self, clock_hz: u32, period_us: u32) -> Result<(), ProberError> {
+        if self.channel > 15 || self.control_addr & 3 != 0 {
+            return Err(ProberError::Protocol(
+                "RTT requires an aligned control address and channel 0–15".into(),
+            ));
+        }
+        if clock_hz != 30_000_000 || !(33..=100).contains(&period_us) {
+            return Err(ProberError::FirmwareError {
+                status: FirmwareStatus::Busy,
+                tunnel: TUNNEL_ARM,
+                opcode: ARM_OP_RTT,
+                message: "BUSY: concurrent RTT requires 30 MHz SWD and a period of 33–100 µs"
+                    .into(),
+            });
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmCaptureWithRtt {
+    pub capture: ArmPeriodicDumpResult,
+    pub rtt: Vec<u8>,
+    pub rtt_bytes_during_capture: usize,
+}
+
+/// Validated events delivered by a continuous probe capture.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArmCaptureEvent {
+    Samples {
+        timer_hz: u32,
+        samples: Vec<ArmPeriodicSample>,
+    },
+    Rtt {
+        data: Vec<u8>,
+        during_capture: bool,
+    },
+}
+
+fn paced_rtt_request(clock_hz: u32, ap: u8, rtt: ArmCaptureRtt) -> Vec<u8> {
+    let mut request = vec![ARM_OP_RTT];
+    request.extend_from_slice(&rtt.control_addr.to_le_bytes());
+    request.extend_from_slice(&clock_hz.to_le_bytes());
+    request.extend_from_slice(&64u16.to_le_bytes());
+    request.extend_from_slice(&[ap, rtt.channel]);
+    request
+}
+
+fn paced_rtt_reply(frame: &[u8]) -> Result<&[u8], ProberError> {
+    check_arm_basic(ARM_OP_RTT, frame, 14, "ARM RTT during capture")?;
+    let count = usize::from(u16::from_le_bytes([frame[2], frame[3]]));
+    if count > 64 || frame.len() != 14 + count {
+        return Err(ProberError::Protocol(
+            "invalid paced RTT reply length".into(),
+        ));
+    }
+    Ok(&frame[14..])
+}
+
+struct StrictArmDecoder {
+    sample_bytes: usize,
+    timer_hz: u32,
+    completed: u64,
+    origin: Option<u64>,
+}
+
+impl StrictArmDecoder {
+    fn new(regions: &[ArmPeriodicRegion]) -> Self {
+        Self {
+            sample_bytes: regions.iter().map(|region| usize::from(region.bytes)).sum(),
+            timer_hz: 0,
+            completed: 0,
+            origin: None,
+        }
+    }
+
+    fn decode(
+        &mut self,
+        frame: &[u8],
+        period_us: u32,
+    ) -> Result<Vec<ArmPeriodicSample>, ProberError> {
+        check_arm_basic(
+            ARM_OP_STRICT_DUMP,
+            frame,
+            22,
+            "ARM strict periodic dump failed",
+        )?;
+        let hz = u32::from_le_bytes(frame[2..6].try_into().unwrap());
+        let bytes = usize::from(u16::from_le_bytes(frame[6..8].try_into().unwrap()));
+        let first = u16::from_le_bytes(frame[8..10].try_into().unwrap());
+        let count = usize::from(u16::from_le_bytes(frame[10..12].try_into().unwrap()));
+        let origin = u64::from_le_bytes(frame[14..22].try_into().unwrap());
+        let width = 8 + bytes;
+        if hz == 0
+            || bytes != self.sample_bytes
+            || first != self.completed as u16
+            || count == 0
+            || frame[12..14] != [0, 0]
+            || frame.len() != 22 + count * width
+            || self
+                .origin
+                .is_some_and(|start| start != origin || self.timer_hz != hz)
+        {
+            return Err(ProberError::Protocol(
+                "invalid ARM strict capture frame".into(),
+            ));
+        }
+        self.timer_hz = hz;
+        self.origin = Some(origin);
+        let period_cycles = u64::from(hz) * u64::from(period_us) / 1_000_000;
+        let mut samples = Vec::with_capacity(count);
+        for row in frame[22..].chunks_exact(width) {
+            let actual = u64::from_le_bytes(row[..8].try_into().unwrap());
+            let deadline = self
+                .completed
+                .checked_mul(period_cycles)
+                .and_then(|offset| origin.checked_add(offset))
+                .ok_or_else(|| ProberError::Protocol("ARM strict deadline overflow".into()))?;
+            if period_cycles == 0
+                || !(deadline..=deadline.saturating_add(period_cycles / 20)).contains(&actual)
+            {
+                return Err(ProberError::Protocol(
+                    "ARM strict sample missed its deadline".into(),
+                ));
+            }
+            samples.push(ArmPeriodicSample {
+                cycles: actual,
+                data: row[8..].to_vec(),
+            });
+            self.completed += 1;
+        }
+        Ok(samples)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArmRttReply {
+    pub confirmed: u16,
+    pub peer_offset: u32,
+    pub next_host_offset: u32,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ArmRttTransfer<'a> {
+    ReadUp { limit: u16 },
+    WriteDown { data: &'a [u8] },
+}
+
+/// Resolve a named Cortex-M core register to its `DCRSR.REGSEL` selector.
+pub fn resolve_arm_core_reg_selector(name: &str) -> Result<u8, ProberError> {
+    let lower = name.trim().to_ascii_lowercase();
+    let sel = match lower.as_str() {
+        "r0" => 0x00,
+        "r1" => 0x01,
+        "r2" => 0x02,
+        "r3" => 0x03,
+        "r4" => 0x04,
+        "r5" => 0x05,
+        "r6" => 0x06,
+        "r7" => 0x07,
+        "r8" => 0x08,
+        "r9" => 0x09,
+        "r10" => 0x0A,
+        "r11" => 0x0B,
+        "r12" => 0x0C,
+        "sp" | "r13" => 0x0D,
+        "lr" | "r14" => 0x0E,
+        "pc" | "r15" | "debug_return_address" => 0x0F,
+        "xpsr" | "cpsr" => 0x10,
+        "msp" => 0x11,
+        "psp" => 0x12,
+        "msp_ns" => 0x18,
+        "psp_ns" => 0x19,
+        "msp_s" => 0x1A,
+        "psp_s" => 0x1B,
+        "msplim_s" => 0x1C,
+        "psplim_s" => 0x1D,
+        "msplim_ns" | "msplim" => 0x1E,
+        "psplim_ns" | "psplim" => 0x1F,
+        "special" | "control" | "primask_basepri_faultmask_control" => 0x14,
+        "fpscr" => 0x21,
+        _ if lower.starts_with('s') => {
+            let idx: u8 = lower[1..].parse().map_err(|_| {
+                ProberError::Protocol(format!("unknown ARM core register '{name}'"))
+            })?;
+            if idx < 32 {
+                0x40 + idx
+            } else {
+                return Err(ProberError::Protocol(format!(
+                    "ARM FPU register index out of range in '{name}'"
+                )));
+            }
+        }
+        _ => {
+            return Err(ProberError::Protocol(format!(
+                "unknown ARM core register '{name}'"
+            )));
+        }
+    };
+    Ok(sel)
+}
+
+/// Canonical name for a Cortex-M `DCRSR.REGSEL` selector.
+pub fn arm_core_reg_name(selector: u8) -> String {
+    match selector {
+        0..=12 => format!("r{selector}"),
+        0x0D => "sp".to_string(),
+        0x0E => "lr".to_string(),
+        0x0F => "pc".to_string(),
+        0x10 => "xpsr".to_string(),
+        0x11 => "msp".to_string(),
+        0x12 => "psp".to_string(),
+        0x14 => "special".to_string(),
+        0x18 => "msp_ns".to_string(),
+        0x19 => "psp_ns".to_string(),
+        0x1A => "msp_s".to_string(),
+        0x1B => "psp_s".to_string(),
+        0x1C => "msplim_s".to_string(),
+        0x1D => "psplim_s".to_string(),
+        0x1E => "msplim_ns".to_string(),
+        0x1F => "psplim_ns".to_string(),
+        0x21 => "fpscr".to_string(),
+        0x40..=0x5F => format!("s{}", selector - 0x40),
+        other => format!("reg_0x{other:02x}"),
+    }
+}
+
+pub(super) fn check_arm_basic(
+    opcode: u8,
+    response: &[u8],
+    min_len: usize,
+    context: &str,
+) -> Result<(), ProberError> {
+    if response.len() < 2 {
+        return Err(ProberError::ResponseLength {
+            expected: 2,
+            actual: response.len(),
+        });
+    }
+    if response[1] != 0 {
+        let message = if opcode == ARM_OP_STRICT_DUMP
+            && response[1] == FirmwareStatus::Timeout as u8
+            && response.len() == 10
+        {
+            let issued = u16::from_le_bytes([response[2], response[3]]);
+            let reason = u16::from_le_bytes([response[4], response[5]]);
+            let cycles = u32::from_le_bytes(response[6..10].try_into().unwrap());
+            format!("{context} (issued={issued}, reason={reason}, cycles={cycles})")
+        } else {
+            context.to_string()
+        };
+        return Err(ProberError::FirmwareError {
+            status: FirmwareStatus::from_u8(response[1]).unwrap_or(FirmwareStatus::InternalFault),
+            tunnel: TUNNEL_ARM,
+            opcode,
+            message,
+        });
+    }
+    if response.len() < min_len {
+        return Err(ProberError::ResponseLength {
+            expected: min_len,
+            actual: response.len(),
+        });
+    }
+    Ok(())
+}
+
+impl Session {
+    pub(super) fn require_initialized(&self) -> Result<(), ProberError> {
+        if !self.hello_complete && self.interface_info.is_none() {
+            return Err(ProberError::NotInitialized);
+        }
+        Ok(())
+    }
+
+    /// Probe SWD line selection (`ARM_OP_PROBE_SWD 0x01`) and read `DPIDR`.
+    ///
+    /// Pass `clock_hz = 0` to probe using the firmware's default SWD rate.
+    pub fn arm_swd_probe(&mut self, clock_hz: u32) -> Result<ArmSwdProbeResult, ProberError> {
+        self.require_initialized()?;
+        self.arm_native.link = None;
+        let mut payload = vec![ARM_OP_PROBE_SWD];
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        if response.len() < 2 {
+            return Err(ProberError::ResponseLength {
+                expected: 2,
+                actual: response.len(),
+            });
+        }
+        if response[1] != 0 {
+            let ack_suffix = response
+                .get(2)
+                .map(|ack| format!(" (SWD ACK 0x{ack:02x})"))
+                .unwrap_or_default();
+            return Err(ProberError::FirmwareError {
+                status: FirmwareStatus::from_u8(response[1])
+                    .unwrap_or(FirmwareStatus::InternalFault),
+                tunnel: TUNNEL_ARM,
+                opcode: ARM_OP_PROBE_SWD,
+                message: format!("ARM SWD probe failed{ack_suffix}"),
+            });
+        }
+        if response.len() < 10 {
+            return Err(ProberError::ResponseLength {
+                expected: 10,
+                actual: response.len(),
+            });
+        }
+        self.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmSwd);
+        Ok(ArmSwdProbeResult {
+            ack: response[2],
+            dpidr: u32::from_le_bytes(response[6..10].try_into().unwrap()),
+        })
+    }
+
+    /// Attach ARM JTAG (`ARM_OP_JTAG 0x06`) with optional downstream `bypass_ir_bits`.
+    pub fn arm_jtag_attach(
+        &mut self,
+        clock_hz: u32,
+        bypass_ir_bits: u8,
+    ) -> Result<u32, ProberError> {
+        self.arm_jtag_attach_flags(clock_hz, bypass_ir_bits, 0)
+    }
+
+    /// Attach from Run-Test/Idle following a DFP-controlled raw sequence.
+    pub fn arm_jtag_attach_from_idle(
+        &mut self,
+        clock_hz: u32,
+        bypass_ir_bits: u8,
+    ) -> Result<u32, ProberError> {
+        self.arm_jtag_attach_flags(clock_hz, bypass_ir_bits, 1)
+    }
+
+    /// Attach to one Cortex DAP in an explicitly described JTAG chain, ordered from TDO to TDI.
+    pub fn arm_jtag_attach_chain(
+        &mut self,
+        clock_hz: u32,
+        active_tap: u8,
+        ir_lengths: &[u8],
+        from_idle: bool,
+    ) -> Result<u32, ProberError> {
+        self.require_initialized()?;
+        if !(1..=16).contains(&ir_lengths.len())
+            || ir_lengths.get(usize::from(active_tap)) != Some(&4)
+            || ir_lengths.contains(&0)
+            || ir_lengths
+                .iter()
+                .map(|&width| u16::from(width))
+                .sum::<u16>()
+                > 64
+        {
+            return Err(ProberError::Protocol(
+                "invalid ARM JTAG chain geometry".into(),
+            ));
+        }
+        self.arm_native.link = None;
+        let mut payload = vec![0x0c];
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.extend_from_slice(&[active_tap, u8::from(from_idle), ir_lengths.len() as u8, 0]);
+        payload.extend_from_slice(ir_lengths);
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        check_arm_basic(0x0c, &response, 6, "ARM JTAG chain attach failed")?;
+        self.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        Ok(u32::from_le_bytes(response[2..6].try_into().unwrap()))
+    }
+
+    fn arm_jtag_attach_flags(
+        &mut self,
+        clock_hz: u32,
+        bypass_ir_bits: u8,
+        flags: u8,
+    ) -> Result<u32, ProberError> {
+        self.require_initialized()?;
+        self.arm_native.link = None;
+        let mut payload = vec![ARM_OP_JTAG];
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.extend_from_slice(&[bypass_ir_bits, flags, 0, 0]);
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        check_arm_basic(ARM_OP_JTAG, &response, 6, "ARM JTAG attach failed")?;
+        self.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        Ok(u32::from_le_bytes(response[2..6].try_into().unwrap()))
+    }
+
+    /// Execute one raw ARM DP or AP register read/write (`ARM_OP_TRANSFER_SWD 0x02`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn arm_dap_transfer(
+        &mut self,
+        clock_hz: u32,
+        ap_not_dp: bool,
+        read: bool,
+        reg_addr_bits: u8,
+        check_overrun: bool,
+        line_reset: bool,
+        write_data: u32,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        self.require_initialized()?;
+        if reg_addr_bits & !0x0c != 0 {
+            return Err(ProberError::Protocol(format!(
+                "invalid DAP register offset 0x{reg_addr_bits:02x}; expected 0, 4, 8, or 12"
+            )));
+        }
+        let flags = u8::from(ap_not_dp)
+            | (u8::from(read) << 1)
+            | (reg_addr_bits & 0x0c)
+            | (u8::from(check_overrun) << 4)
+            | (u8::from(line_reset) << 5);
+        let mut payload = Vec::with_capacity(if read { 9 } else { 13 });
+        payload.push(ARM_OP_TRANSFER_SWD);
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.extend_from_slice(&[flags, 0, 0, 0]);
+        if !read {
+            payload.extend_from_slice(&write_data.to_le_bytes());
+        }
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        if response.len() < 2 {
+            return Err(ProberError::ResponseLength {
+                expected: 2,
+                actual: response.len(),
+            });
+        }
+        if response[1] != 0 {
+            let ack_suffix = response
+                .get(2)
+                .map(|ack| format!(" (ACK 0x{ack:02x})"))
+                .unwrap_or_default();
+            return Err(ProberError::FirmwareError {
+                status: FirmwareStatus::from_u8(response[1])
+                    .unwrap_or(FirmwareStatus::InternalFault),
+                tunnel: TUNNEL_ARM,
+                opcode: ARM_OP_TRANSFER_SWD,
+                message: format!("ARM DAP transfer failed{ack_suffix}"),
+            });
+        }
+        if response.len() < 6 {
+            return Err(ProberError::ResponseLength {
+                expected: 6,
+                actual: response.len(),
+            });
+        }
+        let ack = response[2];
+        let data = if read {
+            if response.len() < 10 {
+                return Err(ProberError::ResponseLength {
+                    expected: 10,
+                    actual: response.len(),
+                });
+            }
+            Some(u32::from_le_bytes(response[6..10].try_into().unwrap()))
+        } else {
+            None
+        };
+        Ok(ArmDapTransferResult { ack, data })
+    }
+
+    /// Clear sticky DP errors (`ABORT`), select DP bank 0, and request+poll debug/system power.
+    pub fn arm_dap_power_up(&mut self, clock_hz: u32) -> Result<ArmPowerUpResult, ProberError> {
+        self.arm_dap_transfer(clock_hz, false, false, DP_ABORT, false, false, 0x1E)?;
+        self.arm_dap_transfer(clock_hz, false, false, DP_SELECT, false, false, 0x00)?;
+        self.arm_dap_transfer(
+            clock_hz,
+            false,
+            false,
+            DP_CTRL_STAT,
+            false,
+            false,
+            0x5000_0000,
+        )?;
+        let deadline = Instant::now() + Duration::from_millis(200);
+        loop {
+            let res =
+                self.arm_dap_transfer(clock_hz, false, true, DP_CTRL_STAT, false, false, 0)?;
+            let last = res.data.unwrap_or(0);
+            let debug_powered = last & (1 << 29) != 0;
+            let system_powered = last & (1 << 31) != 0;
+            if debug_powered && system_powered {
+                return Ok(ArmPowerUpResult {
+                    ctrl_stat: last,
+                    debug_powered,
+                    system_powered,
+                });
+            }
+            if Instant::now() >= deadline {
+                return Ok(ArmPowerUpResult {
+                    ctrl_stat: last,
+                    debug_powered,
+                    system_powered,
+                });
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Control or query the target `nRESET` pin via `ARM_OP_NRESET` (`0x05`).
+    pub fn arm_nreset(&mut self, op: ArmNresetOp) -> Result<bool, ProberError> {
+        self.require_initialized()?;
+        let response = self
+            .transport
+            .exchange(TUNNEL_ARM, &[ARM_OP_NRESET, op as u8])?;
+        check_arm_basic(ARM_OP_NRESET, &response, 3, "ARM nRESET operation failed")?;
+        Ok(response[2] != 0)
+    }
+
+    fn arm_mem_max_words_per_frame(&self) -> usize {
+        let max_body = self.transport.max_payload().min(8180);
+        ((max_body.saturating_sub(12)) / 4).clamp(1, ARM_DAP_MEMORY_MAX_WORDS)
+    }
+
+    /// High-speed MEM-AP word-aligned read (`ARM_OP_MEM_READ 0x03`), pipelined when multi-frame.
+    pub fn arm_mem_read(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+        words: u32,
+    ) -> Result<Vec<u8>, ProberError> {
+        self.require_initialized()?;
+        if address & 3 != 0 || words == 0 {
+            return Err(ProberError::Protocol(
+                "ARM MEM-AP read requires word-aligned address and words > 0".into(),
+            ));
+        }
+        let max_words = self.arm_mem_max_words_per_frame() as u32;
+        if words <= max_words {
+            let mut payload = Vec::with_capacity(13);
+            payload.push(ARM_OP_MEM_READ);
+            payload.extend_from_slice(&clock_hz.to_le_bytes());
+            payload.extend_from_slice(&address.to_le_bytes());
+            payload.extend_from_slice(&(words as u16).to_le_bytes());
+            payload.extend_from_slice(&[ap, 0]);
+            let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+            check_arm_basic(
+                ARM_OP_MEM_READ,
+                &response,
+                2 + (words as usize) * 4,
+                "ARM MEM-AP read failed",
+            )?;
+            return Ok(response[2..2 + (words as usize) * 4].to_vec());
+        }
+
+        let mut requests = Vec::new();
+        let mut cursor = 0u32;
+        while cursor < words {
+            let chunk = (words - cursor).min(max_words) as u16;
+            let addr = address.wrapping_add(cursor * 4);
+            let mut payload = Vec::with_capacity(13);
+            payload.push(ARM_OP_MEM_READ);
+            payload.extend_from_slice(&clock_hz.to_le_bytes());
+            payload.extend_from_slice(&addr.to_le_bytes());
+            payload.extend_from_slice(&chunk.to_le_bytes());
+            payload.extend_from_slice(&[ap, 0]);
+            requests.push((payload, 2 + usize::from(chunk) * 4));
+            cursor += u32::from(chunk);
+        }
+
+        let mut out = Vec::with_capacity((words as usize) * 4);
+        let mut iter = requests.into_iter();
+        self.transport
+            .exchange_queued(TUNNEL_ARM, &mut iter, &mut |reply| {
+                out.extend_from_slice(&reply[2..]);
+            })?;
+        Ok(out)
+    }
+
+    /// High-speed MEM-AP word-aligned write (`ARM_OP_MEM_WRITE 0x04`), pipelined when multi-frame.
+    pub fn arm_mem_write(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+        data: &[u8],
+    ) -> Result<(), ProberError> {
+        self.require_initialized()?;
+        if address & 3 != 0 || data.is_empty() || data.len() % 4 != 0 {
+            return Err(ProberError::Protocol(
+                "ARM MEM-AP write requires word-aligned address and non-empty 4-byte-multiple data"
+                    .into(),
+            ));
+        }
+        let words = (data.len() / 4) as u32;
+        let max_words = self.arm_mem_max_words_per_frame() as u32;
+        if words <= max_words {
+            let mut payload = Vec::with_capacity(13 + data.len());
+            payload.push(ARM_OP_MEM_WRITE);
+            payload.extend_from_slice(&clock_hz.to_le_bytes());
+            payload.extend_from_slice(&address.to_le_bytes());
+            payload.extend_from_slice(&(words as u16).to_le_bytes());
+            payload.extend_from_slice(&[ap, 0]);
+            payload.extend_from_slice(data);
+            let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+            check_arm_basic(ARM_OP_MEM_WRITE, &response, 2, "ARM MEM-AP write failed")?;
+            return Ok(());
+        }
+
+        let mut requests = Vec::new();
+        let mut cursor = 0u32;
+        while cursor < words {
+            let chunk = (words - cursor).min(max_words) as u16;
+            let byte_off = (cursor as usize) * 4;
+            let byte_len = usize::from(chunk) * 4;
+            let addr = address.wrapping_add(byte_off as u32);
+            let mut payload = Vec::with_capacity(13 + byte_len);
+            payload.push(ARM_OP_MEM_WRITE);
+            payload.extend_from_slice(&clock_hz.to_le_bytes());
+            payload.extend_from_slice(&addr.to_le_bytes());
+            payload.extend_from_slice(&chunk.to_le_bytes());
+            payload.extend_from_slice(&[ap, 0]);
+            payload.extend_from_slice(&data[byte_off..byte_off + byte_len]);
+            requests.push((payload, 2));
+            cursor += u32::from(chunk);
+        }
+
+        let mut iter = requests.into_iter();
+        self.transport
+            .exchange_queued(TUNNEL_ARM, &mut iter, &mut |_reply| {})?;
+        Ok(())
+    }
+
+    fn arm_mem_read_u32(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+    ) -> Result<u32, ProberError> {
+        let bytes = self.arm_mem_read(clock_hz, ap, address, 1)?;
+        Ok(u32::from_le_bytes(bytes[..4].try_into().unwrap()))
+    }
+
+    fn arm_mem_write_u32(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+        value: u32,
+    ) -> Result<(), ProberError> {
+        self.arm_mem_write(clock_hz, ap, address, &value.to_le_bytes())
+    }
+
+    /// Read Cortex-M `DHCSR` and `DFSR`.
+    pub fn arm_core_status(&mut self, clock_hz: u32, ap: u8) -> Result<ArmCoreStatus, ProberError> {
+        if let Some(status) = self.arm_try_native_control(clock_hz, ap, ArmNativeOp::Snapshot)? {
+            return Ok(status);
+        }
+        let dhcsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DHCSR)?;
+        let dfsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DFSR)?;
+        Ok(ArmCoreStatus::from_dhcsr(dhcsr, dfsr))
+    }
+
+    /// Halt Cortex-M core via `DHCSR.C_DEBUGEN | C_HALT`.
+    pub fn arm_core_halt(&mut self, clock_hz: u32, ap: u8) -> Result<ArmCoreStatus, ProberError> {
+        if let Some(status) =
+            self.arm_try_native_control(clock_hz, ap, ArmNativeOp::Halt { wait_ms: 0 })?
+        {
+            return Ok(status);
+        }
+        self.arm_mem_write_u32(
+            clock_hz,
+            ap,
+            DCB_DHCSR,
+            DHCSR_DBGKEY | DHCSR_C_DEBUGEN | DHCSR_C_HALT,
+        )?;
+        let deadline = Instant::now() + Duration::from_millis(200);
+        loop {
+            let dhcsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DHCSR)?;
+            if dhcsr & DHCSR_S_HALT != 0 {
+                let dfsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DFSR)?;
+                self.state = probex_proto::TargetState::Halted;
+                return Ok(ArmCoreStatus::from_dhcsr(dhcsr, dfsr));
+            }
+            if Instant::now() >= deadline {
+                return Err(ProberError::Protocol(
+                    "timed out waiting for ARM core S_HALT".into(),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Resume Cortex-M core via `DHCSR.C_DEBUGEN`.
+    pub fn arm_core_resume(&mut self, clock_hz: u32, ap: u8) -> Result<ArmCoreStatus, ProberError> {
+        if let Some(status) = self.arm_try_native_control(
+            clock_hz,
+            ap,
+            ArmNativeOp::Resume {
+                stop_id: 0,
+                wait_ms: 0,
+            },
+        )? {
+            return Ok(status);
+        }
+        self.arm_mem_write_u32(clock_hz, ap, DCB_DHCSR, DHCSR_DBGKEY | DHCSR_C_DEBUGEN)?;
+        let dhcsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DHCSR)?;
+        let dfsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DFSR)?;
+        self.state = if dhcsr & DHCSR_S_HALT != 0 {
+            probex_proto::TargetState::Halted
+        } else {
+            probex_proto::TargetState::Running
+        };
+        Ok(ArmCoreStatus::from_dhcsr(dhcsr, dfsr))
+    }
+
+    /// Single-step Cortex-M core `steps` instructions via `DHCSR.C_DEBUGEN | C_STEP`.
+    pub fn arm_core_step(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        steps: u32,
+    ) -> Result<ArmCoreStatus, ProberError> {
+        let count = steps.max(1);
+        if self.arm_native_capabilities()?.is_some() {
+            let mut status = None;
+            for _ in 0..count {
+                status = self.arm_try_native_control(
+                    clock_hz,
+                    ap,
+                    ArmNativeOp::Step {
+                        stop_id: 0,
+                        wait_ms: 0,
+                    },
+                )?;
+            }
+            return status
+                .ok_or_else(|| ProberError::Protocol("Cortex-M native step unavailable".into()));
+        }
+        for _ in 0..count {
+            let cur = self.arm_mem_read_u32(clock_hz, ap, DCB_DHCSR)?;
+            if cur & DHCSR_S_HALT == 0 {
+                return Err(ProberError::Protocol(
+                    "ARM core is running; halt before stepping".into(),
+                ));
+            }
+            self.arm_mem_write_u32(
+                clock_hz,
+                ap,
+                DCB_DHCSR,
+                DHCSR_DBGKEY | DHCSR_C_DEBUGEN | DHCSR_C_STEP,
+            )?;
+            let deadline = Instant::now() + Duration::from_millis(200);
+            loop {
+                let dhcsr = self.arm_mem_read_u32(clock_hz, ap, DCB_DHCSR)?;
+                if dhcsr & DHCSR_S_HALT != 0 && dhcsr & DHCSR_S_REGRDY != 0 {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    return Err(ProberError::Protocol(
+                        "timed out waiting for ARM single-step completion".into(),
+                    ));
+                }
+            }
+        }
+        self.state = probex_proto::TargetState::Halted;
+        self.arm_core_status(clock_hz, ap)
+    }
+
+    /// Execute ordered batch Cortex-M core/FPU register reads and writes (`ARM_OP_CORE_REGISTER_BATCH 0x09`).
+    ///
+    /// Use 32-item read packets only when advertised by the active link.
+    /// Mixed and legacy requests retain the 16-item limit.
+    pub fn arm_core_registers_batch(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        ops: &[ArmCoreRegOp],
+    ) -> Result<ArmCoreRegBatchResult, ProberError> {
+        self.require_initialized()?;
+        if ops.is_empty() {
+            return Ok(ArmCoreRegBatchResult {
+                cleanup_status: None,
+                items: Vec::new(),
+            });
+        }
+        let mut all_items = Vec::with_capacity(ops.len());
+        let mut final_cleanup = None;
+
+        let mut limit = ARM_CORE_BATCH_MAX;
+        if ops.len() > limit
+            && self.transport.max_payload() >= 7 + 32 * 6
+            && ops.iter().all(|op| matches!(op, ArmCoreRegOp::Read(_)))
+        {
+            use probex_proto::NativeDebugTransport;
+            let link = match self.arm_native.link {
+                Some(NativeDebugTransport::ArmSwd) => Some(ArmDapBatchTransport::Swd),
+                Some(NativeDebugTransport::ArmJtag) => Some(ArmDapBatchTransport::Jtag),
+                _ => None,
+            };
+            if let Some(link) = link {
+                if self
+                    .arm_dfp_capabilities()?
+                    .is_some_and(|caps| caps.supports_core_read32(link))
+                {
+                    limit = 32;
+                }
+            }
+        }
+        for chunk in ops.chunks(limit) {
+            let mut payload = Vec::with_capacity(7 + chunk.len() * 6);
+            payload.push(ARM_OP_CORE_REGISTER_BATCH);
+            payload.extend_from_slice(&clock_hz.to_le_bytes());
+            payload.push(ap);
+            payload.push(chunk.len() as u8);
+            for op in chunk {
+                match *op {
+                    ArmCoreRegOp::Read(sel) => {
+                        payload.extend_from_slice(&[0, sel, 0, 0, 0, 0]);
+                    }
+                    ArmCoreRegOp::Write(sel, val) => {
+                        payload.push(1);
+                        payload.push(sel);
+                        payload.extend_from_slice(&val.to_le_bytes());
+                    }
+                }
+            }
+
+            let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+            if response.len() < 2 {
+                return Err(ProberError::ResponseLength {
+                    expected: 2,
+                    actual: response.len(),
+                });
+            }
+            let outer_status = response[1];
+            if response.len() == 2 {
+                return Err(ProberError::FirmwareError {
+                    status: FirmwareStatus::from_u8(outer_status)
+                        .unwrap_or(FirmwareStatus::InternalFault),
+                    tunnel: TUNNEL_ARM,
+                    opcode: ARM_OP_CORE_REGISTER_BATCH,
+                    message: "ARM core register batch failed".into(),
+                });
+            }
+            if outer_status != 0 {
+                final_cleanup = Some(
+                    FirmwareStatus::from_u8(outer_status).unwrap_or(FirmwareStatus::InternalFault),
+                );
+            }
+            let out_count = usize::from(response[2]);
+            let expected = 3 + out_count * 5;
+            if response.len() < expected || out_count != chunk.len() {
+                return Err(ProberError::ResponseLength {
+                    expected,
+                    actual: response.len(),
+                });
+            }
+            for (idx, op) in chunk.iter().enumerate() {
+                let off = 3 + idx * 5;
+                let item_code = response[off];
+                let item_status = if item_code == 0 {
+                    None
+                } else {
+                    Some(
+                        FirmwareStatus::from_u8(item_code).unwrap_or(FirmwareStatus::InternalFault),
+                    )
+                };
+                let value = u32::from_le_bytes(response[off + 1..off + 5].try_into().unwrap());
+                let (selector, write) = match *op {
+                    ArmCoreRegOp::Read(sel) => (sel, false),
+                    ArmCoreRegOp::Write(sel, _) => (sel, true),
+                };
+                all_items.push(ArmCoreRegItemResult {
+                    selector,
+                    write,
+                    status: item_status,
+                    value,
+                });
+            }
+        }
+
+        Ok(ArmCoreRegBatchResult {
+            cleanup_status: final_cleanup,
+            items: all_items,
+        })
+    }
+
+    /// Execute ARM firmware-timed multi-region periodic dump (`ARM_OP_PERIODIC_DUMP 0x07`).
+    pub fn arm_periodic_dump(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        regions: &[ArmPeriodicRegion],
+        samples: u16,
+        period_us: u32,
+    ) -> Result<ArmPeriodicDumpResult, ProberError> {
+        self.require_initialized()?;
+        if regions.is_empty() || samples == 0 {
+            return Err(ProberError::Protocol(
+                "ARM periodic dump requires at least 1 region and samples > 0".into(),
+            ));
+        }
+        let first = regions[0];
+        let mut payload = Vec::with_capacity(18 + (regions.len() - 1) * 6);
+        payload.push(ARM_OP_PERIODIC_DUMP);
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.push(ap);
+        payload.extend_from_slice(&first.address.to_le_bytes());
+        payload.extend_from_slice(&first.bytes.to_le_bytes());
+        payload.extend_from_slice(&samples.to_le_bytes());
+        payload.extend_from_slice(&period_us.to_le_bytes());
+        for region in &regions[1..] {
+            payload.extend_from_slice(&region.address.to_le_bytes());
+            payload.extend_from_slice(&region.bytes.to_le_bytes());
+        }
+
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        check_arm_basic(
+            ARM_OP_PERIODIC_DUMP,
+            &response,
+            10,
+            "ARM periodic dump failed",
+        )?;
+        let timer_hz = u32::from_le_bytes(response[2..6].try_into().unwrap());
+        let sample_bytes = u16::from_le_bytes([response[6], response[7]]);
+        let completed = u16::from_le_bytes([response[8], response[9]]);
+        let record_len = 8 + usize::from(sample_bytes);
+        let expected = 10 + usize::from(completed) * record_len;
+        if response.len() < expected {
+            return Err(ProberError::ResponseLength {
+                expected,
+                actual: response.len(),
+            });
+        }
+        let mut parsed = Vec::with_capacity(usize::from(completed));
+        for i in 0..usize::from(completed) {
+            let off = 10 + i * record_len;
+            let cycles = u64::from_le_bytes(response[off..off + 8].try_into().unwrap());
+            let data = response[off + 8..off + record_len].to_vec();
+            parsed.push(ArmPeriodicSample { cycles, data });
+        }
+        Ok(ArmPeriodicDumpResult {
+            timer_hz,
+            sample_bytes,
+            completed,
+            samples: parsed,
+            deadline_origin_cycles: None,
+            frame_count: 1,
+        })
+    }
+
+    /// Stream a finite, absolute-deadline Arm capture. A missed deadline
+    /// terminates the stream with a firmware error.
+    pub fn arm_periodic_dump_strict(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        regions: &[ArmPeriodicRegion],
+        samples: u16,
+        period_us: u32,
+        samples_per_frame: u16,
+    ) -> Result<ArmPeriodicDumpResult, ProberError> {
+        self.require_initialized()?;
+        if samples == 0 {
+            return Err(ProberError::Protocol(
+                "strict ARM capture requires a positive sample count".into(),
+            ));
+        }
+        let request =
+            Self::strict_arm_request(clock_hz, ap, regions, samples, period_us, samples_per_frame)?;
+        let frames = self.transport.exchange_stream(TUNNEL_ARM, &request)?;
+        Self::parse_strict_arm_frames(regions, samples, period_us, frames)
+    }
+
+    pub fn arm_periodic_dump_with_rtt(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+        samples: u16,
+        period_us: u32,
+        rtt: ArmCaptureRtt,
+    ) -> Result<ArmCaptureWithRtt, ProberError> {
+        self.require_initialized()?;
+        rtt.validate(clock_hz, period_us)?;
+        if address & 3 != 0 || samples < 405 {
+            return Err(ProberError::Protocol(
+                "RTT capture needs an aligned word and at least 405 samples".into(),
+            ));
+        }
+        let regions = [ArmPeriodicRegion { address, bytes: 4 }];
+        let request = Self::strict_arm_request(clock_hz, ap, &regions, samples, period_us, 0)?;
+        let rtt_request = paced_rtt_request(clock_hz, ap, rtt);
+
+        let mut frames = Vec::new();
+        let mut bytes = Vec::new();
+        let mut bytes_during = 0;
+        let halted = std::cell::Cell::new(false);
+        let mut rtt_error = None;
+        self.transport.exchange_stream_interleaved(
+            TUNNEL_ARM,
+            &request,
+            &rtt_request,
+            None,
+            &mut |frame| {
+                // Leave enough samples for one firmware-capped RTT request.
+                let enough = frame.len() >= 22 && frame[1] == 0 && {
+                    let first = u16::from_le_bytes([frame[8], frame[9]]);
+                    let count = u16::from_le_bytes([frame[10], frame[11]]);
+                    samples.saturating_sub(first.saturating_add(count)) >= 64
+                };
+                frames.push(frame);
+                enough && !halted.get()
+            },
+            &mut |frame, during_capture| {
+                let chunk = paced_rtt_reply(&frame);
+                match chunk {
+                    Ok(data) => {
+                        bytes.extend_from_slice(data);
+                        if during_capture {
+                            bytes_during += data.len();
+                        }
+                        !data.is_empty()
+                    }
+                    Err(error) => {
+                        halted.set(true);
+                        rtt_error = Some(error);
+                        false
+                    }
+                }
+            },
+        )?;
+        let capture = Self::parse_strict_arm_frames(&regions, samples, period_us, frames)?;
+        if let Some(error) = rtt_error {
+            return Err(error);
+        }
+        Ok(ArmCaptureWithRtt {
+            capture,
+            rtt: bytes,
+            rtt_bytes_during_capture: bytes_during,
+        })
+    }
+
+    fn strict_arm_request(
+        clock_hz: u32,
+        ap: u8,
+        regions: &[ArmPeriodicRegion],
+        samples: u16,
+        period_us: u32,
+        samples_per_frame: u16,
+    ) -> Result<Vec<u8>, ProberError> {
+        if regions.is_empty() || regions.len() > 16 || !(1..=250_000).contains(&period_us) {
+            return Err(ProberError::Protocol(
+                "strict ARM capture requires 1–16 regions, a positive sample count and a period of 1–250000 µs".into(),
+            ));
+        }
+        let mut request = vec![ARM_OP_STRICT_DUMP];
+        request.extend_from_slice(&clock_hz.to_le_bytes());
+        request.push(ap);
+        request.extend_from_slice(&samples.to_le_bytes());
+        request.extend_from_slice(&period_us.to_le_bytes());
+        request.extend_from_slice(&samples_per_frame.to_le_bytes());
+        for region in regions {
+            request.extend_from_slice(&region.address.to_le_bytes());
+            request.extend_from_slice(&region.bytes.to_le_bytes());
+        }
+
+        Ok(request)
+    }
+
+    fn parse_strict_arm_frames(
+        regions: &[ArmPeriodicRegion],
+        samples: u16,
+        period_us: u32,
+        frames: Vec<Vec<u8>>,
+    ) -> Result<ArmPeriodicDumpResult, ProberError> {
+        let mut decoder = StrictArmDecoder::new(regions);
+        let mut result = ArmPeriodicDumpResult {
+            timer_hz: 0,
+            sample_bytes: 0,
+            completed: 0,
+            samples: Vec::with_capacity(usize::from(samples)),
+            deadline_origin_cycles: None,
+            frame_count: frames.len(),
+        };
+        for frame in frames {
+            result.samples.extend(decoder.decode(&frame, period_us)?);
+            if decoder.completed > u64::from(samples) {
+                return Err(ProberError::Protocol(
+                    "strict ARM capture exceeded its sample count".into(),
+                ));
+            }
+        }
+        if decoder.completed != u64::from(samples) {
+            return Err(ProberError::Protocol(
+                "incomplete ARM strict capture".into(),
+            ));
+        }
+        result.timer_hz = decoder.timer_hz;
+        result.sample_bytes = decoder.sample_bytes as u16;
+        result.completed = samples;
+        result.deadline_origin_cycles = decoder.origin;
+        Ok(result)
+    }
+
+    /// Deliver strict samples and RTT bytes as frames arrive, until stopped.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arm_continuous_capture_with_rtt(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u32,
+        period_us: u32,
+        rtt: ArmCaptureRtt,
+        stop: &std::sync::atomic::AtomicBool,
+        on_event: &mut dyn FnMut(ArmCaptureEvent) -> bool,
+    ) -> Result<(), ProberError> {
+        self.arm_continuous_capture(
+            clock_hz,
+            ap,
+            ArmPeriodicRegion { address, bytes: 4 },
+            period_us,
+            Some(rtt),
+            stop,
+            on_event,
+        )
+    }
+
+    /// Stream a contiguous region until stopped. Concurrent RTT is SWD-only.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arm_continuous_capture(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        region: ArmPeriodicRegion,
+        period_us: u32,
+        rtt: Option<ArmCaptureRtt>,
+        stop: &std::sync::atomic::AtomicBool,
+        on_event: &mut dyn FnMut(ArmCaptureEvent) -> bool,
+    ) -> Result<(), ProberError> {
+        use std::cell::{Cell, RefCell};
+        use std::sync::atomic::Ordering;
+
+        self.require_initialized()?;
+        if let Some(config) = rtt {
+            config.validate(clock_hz, period_us)?;
+        }
+        if region.address & 3 != 0
+            || !matches!(region.bytes, 4 | 8 | 12 | 16)
+            || (rtt.is_some() && region.bytes != 4)
+        {
+            return Err(ProberError::Protocol(
+                "invalid continuous Arm capture region".into(),
+            ));
+        }
+        let regions = [region];
+        let request = Self::strict_arm_request(clock_hz, ap, &regions, 0, period_us, 0)?;
+        let rtt_request = rtt
+            .map(|config| paced_rtt_request(clock_hz, ap, config))
+            .unwrap_or_default();
+        let mut decoder = StrictArmDecoder::new(&regions);
+        let failure = RefCell::new(None);
+        let mut stopped = false;
+        let consumer_stopped = Cell::new(false);
+        let publish = RefCell::new(on_event);
+        let stop_requested =
+            || stop.load(Ordering::Relaxed) || consumer_stopped.get() || failure.borrow().is_some();
+        self.transport.exchange_stream_interleaved(
+            TUNNEL_ARM,
+            &request,
+            &rtt_request,
+            Some(&stop_requested),
+            &mut |frame| {
+                if frame.get(1) == Some(&(FirmwareStatus::Cancelled as u8)) && stop_requested() {
+                    stopped = true;
+                    return false;
+                }
+                if stop_requested() && frame.get(1) == Some(&0) {
+                    return false;
+                }
+                match decoder.decode(&frame, period_us) {
+                    Ok(samples) => {
+                        if !publish.borrow_mut()(ArmCaptureEvent::Samples {
+                            timer_hz: decoder.timer_hz,
+                            samples,
+                        }) {
+                            consumer_stopped.set(true);
+                        }
+                        !stop_requested()
+                    }
+                    Err(error) => {
+                        failure.borrow_mut().get_or_insert(error);
+                        false
+                    }
+                }
+            },
+            &mut |frame, during_capture| match paced_rtt_reply(&frame) {
+                Ok(data) => {
+                    if data.is_empty() {
+                        return false;
+                    }
+                    if !publish.borrow_mut()(ArmCaptureEvent::Rtt {
+                        data: data.to_vec(),
+                        during_capture,
+                    }) {
+                        consumer_stopped.set(true);
+                    }
+                    !stop_requested()
+                }
+                Err(error) => {
+                    failure.borrow_mut().get_or_insert(error);
+                    false
+                }
+            },
+        )?;
+        if let Some(error) = failure.into_inner() {
+            return Err(error);
+        }
+        if !stopped {
+            return Err(ProberError::Protocol(
+                "continuous ARM capture ended without a stop request".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Perform firmware-accelerated ARM SEGGER RTT up-read or down-write (`ARM_OP_RTT 0x08`).
+    pub fn arm_rtt_transfer(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        control_addr: u32,
+        channel: u8,
+        transfer: ArmRttTransfer<'_>,
+    ) -> Result<ArmRttReply, ProberError> {
+        self.require_initialized()?;
+        if channel > 15 {
+            return Err(ProberError::Protocol(format!(
+                "ARM RTT channel {channel} exceeds 0..=15"
+            )));
+        }
+        let max_chunk = self.transport.max_payload().min(8180).saturating_sub(12);
+        let (down, limit, data_slice): (bool, u16, &[u8]) = match transfer {
+            ArmRttTransfer::ReadUp { limit } => (false, limit.min(max_chunk as u16), &[]),
+            ArmRttTransfer::WriteDown { data } => {
+                if data.len() > max_chunk {
+                    return Err(ProberError::Protocol(format!(
+                        "ARM RTT write length {} exceeds frame limit {max_chunk}",
+                        data.len()
+                    )));
+                }
+                (true, data.len() as u16, data)
+            }
+        };
+        let mut payload = Vec::with_capacity(13 + data_slice.len());
+        payload.push(ARM_OP_RTT);
+        payload.extend_from_slice(&control_addr.to_le_bytes());
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.extend_from_slice(&limit.to_le_bytes());
+        payload.push(ap);
+        payload.push((channel & 0x0f) | if down { 0x80 } else { 0 });
+        payload.extend_from_slice(data_slice);
+
+        let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        check_arm_basic(ARM_OP_RTT, &response, 14, "ARM RTT transfer failed")?;
+        let confirmed = u16::from_le_bytes([response[2], response[3]]);
+        let peer_offset = u32::from_le_bytes(response[6..10].try_into().unwrap());
+        let next_host_offset = u32::from_le_bytes(response[10..14].try_into().unwrap());
+        let data = if down {
+            Vec::new()
+        } else {
+            let expected = 14 + usize::from(confirmed);
+            if response.len() < expected {
+                return Err(ProberError::ResponseLength {
+                    expected,
+                    actual: response.len(),
+                });
+            }
+            response[14..expected].to_vec()
+        };
+        Ok(ArmRttReply {
+            confirmed,
+            peer_offset,
+            next_host_offset,
+            data,
+        })
+    }
+
+    fn arm_rtt_read_mem(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        address: u64,
+        length: usize,
+    ) -> Result<Vec<u8>, hpm_rtt::SoftRttError> {
+        let addr = u32::try_from(address)
+            .map_err(|_| hpm_rtt::SoftRttError::new("ARM RTT address exceeds 32-bit space"))?;
+        let aligned = addr & !3;
+        let skip = (addr - aligned) as usize;
+        let words = (skip + length).div_ceil(4) as u32;
+        if words == 0 {
+            return Ok(Vec::new());
+        }
+        let raw = self
+            .arm_mem_read(clock_hz, ap, aligned, words)
+            .map_err(|e| hpm_rtt::SoftRttError::new(e.to_string()))?;
+        Ok(raw[skip..skip + length].to_vec())
+    }
+
+    /// Scan ARM MEM-AP RAM range for a `"SEGGER RTT"` control block.
+    pub fn arm_rtt_scan(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        start: u32,
+        length: u32,
+    ) -> Result<Option<u32>, ProberError> {
+        hpm_rtt::scan(u64::from(start), length as usize, |address, len| {
+            self.arm_rtt_read_mem(clock_hz, ap, address, len)
+        })
+        .map(|found| found.map(|cb| cb.address as u32))
+        .map_err(|e| ProberError::Protocol(format!("ARM RTT scan failed: {e}")))
+    }
+
+    /// Read and decode ARM SEGGER RTT control block descriptor tables.
+    pub fn arm_rtt_channels(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        control_addr: u32,
+    ) -> Result<RttControlBlock, ProberError> {
+        hpm_rtt::read_control_block(u64::from(control_addr), |address, len| {
+            self.arm_rtt_read_mem(clock_hz, ap, address, len)
+        })
+        .map_err(|e| ProberError::Protocol(format!("ARM RTT control block read failed: {e}")))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn strict_arm_decoder_keeps_absolute_time_across_wire_index_rollover() {
+    let mut decoder = StrictArmDecoder::new(&[ArmPeriodicRegion {
+        address: 0x2000_0000,
+        bytes: 4,
+    }]);
+    decoder.completed = u64::from(u16::MAX);
+    let origin = u64::from(u32::MAX) + 4096;
+    for (index, wire_index) in [(u64::from(u16::MAX), u16::MAX), (65536, 0)] {
+        let mut frame = vec![ARM_OP_STRICT_DUMP, 0];
+        frame.extend_from_slice(&360_000_000u32.to_le_bytes());
+        frame.extend_from_slice(&4u16.to_le_bytes());
+        frame.extend_from_slice(&wire_index.to_le_bytes());
+        frame.extend_from_slice(&[1, 0, 0, 0]);
+        frame.extend_from_slice(&origin.to_le_bytes());
+        let due = origin + index * 33 * 360;
+        frame.extend_from_slice(&due.to_le_bytes());
+        frame.extend_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(decoder.decode(&frame, 33).unwrap()[0].cycles, due);
+    }
+    assert_eq!(decoder.completed, 65537);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{TransportError, TunnelTransport};
+
+    struct ArmMockTransport {
+        queued_calls: usize,
+        stream_frames: Vec<Vec<u8>>,
+    }
+
+    impl TunnelTransport for ArmMockTransport {
+        fn exchange(&mut self, tunnel: u8, payload: &[u8]) -> Result<Vec<u8>, TransportError> {
+            match (tunnel, payload[0]) {
+                (0x00, 0x01) => {
+                    let mut r = vec![0x01, 0x00, 2, 0, 0];
+                    r.extend_from_slice(&8180u16.to_le_bytes());
+                    r.extend_from_slice(&1u32.to_le_bytes());
+                    r.extend_from_slice(&24_000_000u32.to_le_bytes());
+                    Ok(r)
+                }
+                (TUNNEL_ARM, 0x0a) => {
+                    // Only SWD advertises 32 reads in this fixture.
+                    Ok(vec![0x0a, 0, 1, 16, 0, 0, 0, 0x40, 0, 0, 1, 0, 0, 0])
+                }
+                (TUNNEL_ARM, ARM_OP_CORE_REGISTER_BATCH) => {
+                    let count = payload[6];
+                    assert_eq!(payload.len(), 7 + 6 * count as usize);
+                    let mut reply = vec![ARM_OP_CORE_REGISTER_BATCH, 0, count];
+                    for _ in 0..count {
+                        reply.extend_from_slice(&[0, count, 0, 0, 0]);
+                    }
+                    Ok(reply)
+                }
+                (0x03, 0x01) => Ok(vec![0x01, 0x08, 0x04]), // SWD FAULT + ACK 0x04 preserved
+                (0x03, 0x03) => {
+                    let words = u16::from_le_bytes(payload[9..11].try_into().unwrap());
+                    let mut r = vec![0x03, 0x00];
+                    r.resize(2 + usize::from(words) * 4, 0xAB);
+                    Ok(r)
+                }
+                _ => unreachable!("unexpected {tunnel:#x}/{:#x}", payload[0]),
+            }
+        }
+        fn exchange_queued(
+            &mut self,
+            tunnel: u8,
+            requests: &mut dyn Iterator<Item = (Vec<u8>, usize)>,
+            on_reply: &mut dyn FnMut(Vec<u8>),
+        ) -> Result<(), TransportError> {
+            self.queued_calls += 1;
+            for (req, _) in requests {
+                on_reply(self.exchange(tunnel, &req)?);
+            }
+            Ok(())
+        }
+        fn exchange_stream(
+            &mut self,
+            tunnel: u8,
+            request: &[u8],
+        ) -> Result<Vec<Vec<u8>>, TransportError> {
+            assert_eq!(tunnel, TUNNEL_ARM);
+            assert_eq!(request[0], ARM_OP_STRICT_DUMP);
+            Ok(std::mem::take(&mut self.stream_frames))
+        }
+        fn exchange_stream_interleaved(
+            &mut self,
+            tunnel: u8,
+            stream: &[u8],
+            scalar: &[u8],
+            stop: Option<&dyn Fn() -> bool>,
+            on_stream: &mut dyn FnMut(Vec<u8>) -> bool,
+            _: &mut dyn FnMut(Vec<u8>, bool) -> bool,
+        ) -> Result<(), TransportError> {
+            assert_eq!(tunnel, TUNNEL_ARM);
+            assert_eq!(stream[0], ARM_OP_STRICT_DUMP);
+            assert_eq!(&stream[6..8], &[0, 0]);
+            assert_eq!(&stream[18..], &[8, 0]);
+            assert!(scalar.is_empty());
+            let stop = stop.unwrap();
+            for frame in self.stream_frames.drain(..) {
+                assert!(!stop());
+                on_stream(frame);
+            }
+            assert!(stop());
+            on_stream(vec![ARM_OP_STRICT_DUMP, FirmwareStatus::Cancelled as u8]);
+            Ok(())
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            _: u8,
+            _: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            Ok((Vec::new(), 0))
+        }
+        fn max_payload(&self) -> usize {
+            8180
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    #[test]
+    fn core_batch_negotiates_read_limit_per_link() {
+        use probex_proto::NativeDebugTransport::{ArmJtag, ArmSwd};
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: vec![],
+        }));
+        s.init().unwrap();
+        let mut ops = [ArmCoreRegOp::Read(0); 33];
+        for (link, count, limit) in [(ArmSwd, 17, 17), (ArmSwd, 33, 32), (ArmJtag, 17, 16)] {
+            s.arm_native.link = Some(link);
+            let r = s
+                .arm_core_registers_batch(1000000, 0, &ops[..count])
+                .unwrap();
+            assert_eq!(r.items.len(), count);
+            assert_eq!(r.items[0].value, limit);
+            assert_eq!(
+                r.items[count - 1].value,
+                if count == 17 && limit == 17 { 17 } else { 1 }
+            );
+        }
+        s.arm_native.link = Some(ArmSwd);
+        ops[16] = ArmCoreRegOp::Write(0, 42);
+        let r = s.arm_core_registers_batch(1000000, 0, &ops).unwrap();
+        assert_eq!(r.items[0].value, 16);
+        assert!(r.items[16].write);
+    }
+
+    #[test]
+    fn strict_arm_timeout_preserves_slot_diagnostics() {
+        let frame = [
+            ARM_OP_STRICT_DUMP,
+            FirmwareStatus::Timeout as u8,
+            1,
+            0,
+            4,
+            0,
+            0xca,
+            8,
+            0,
+            0,
+        ];
+        for len in [2, 9, 10] {
+            let error =
+                check_arm_basic(ARM_OP_STRICT_DUMP, &frame[..len], 22, "timeout").unwrap_err();
+            let ProberError::FirmwareError {
+                status, message, ..
+            } = error
+            else {
+                panic!()
+            };
+            assert_eq!(status, FirmwareStatus::Timeout);
+            assert_eq!(
+                message.contains("issued=1, reason=4, cycles=2250"),
+                len == 10
+            );
+        }
+    }
+
+    #[test]
+    fn continuous_arm_without_rtt_checks_frame_boundaries_and_stops() {
+        for second in [1u16, 2] {
+            let frames = [0u16, second].map(|index| {
+                let mut frame = vec![ARM_OP_STRICT_DUMP, 0];
+                frame.extend_from_slice(&360_000_000u32.to_le_bytes());
+                frame.extend_from_slice(&8u16.to_le_bytes());
+                frame.extend_from_slice(&index.to_le_bytes());
+                frame.extend_from_slice(&[1, 0, 0, 0]);
+                frame.extend_from_slice(&1000u64.to_le_bytes());
+                frame.extend_from_slice(&(1000 + u64::from(index) * 3600).to_le_bytes());
+                frame.extend_from_slice(&[index as u8; 8]);
+                frame
+            });
+            let mut session = Session::new(Box::new(ArmMockTransport {
+                queued_calls: 0,
+                stream_frames: frames.into(),
+            }));
+            session.init().unwrap();
+            let mut count = 0;
+            let result = session.arm_continuous_capture(
+                30_000_000,
+                2,
+                ArmPeriodicRegion {
+                    address: 0x080f0000,
+                    bytes: 8,
+                },
+                10,
+                None,
+                &std::sync::atomic::AtomicBool::new(false),
+                &mut |event| {
+                    let ArmCaptureEvent::Samples { samples, .. } = event else {
+                        panic!()
+                    };
+                    assert_eq!(samples[0].data, [count; 8]);
+                    count += 1;
+                    count < 2
+                },
+            );
+            assert_eq!(result.is_ok(), second == 1);
+            assert_eq!(count, if second == 1 { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn arm_swd_fault_preserves_ack_and_large_mem_read_pipelines() {
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: Vec::new(),
+        }));
+        s.init().unwrap();
+        let err = s.arm_swd_probe(4_000_000).unwrap_err();
+        assert!(err.to_string().contains("ACK 0x04"));
+
+        // >2042 words triggers multi-frame queued MEM_READ
+        let data = s.arm_mem_read(4_000_000, 0, 0x2000_0000, 2500).unwrap();
+        assert_eq!(data.len(), 2500 * 4);
+        assert!(data.iter().all(|&b| b == 0xAB));
+    }
+
+    #[test]
+    fn arm_strict_capture_checks_deadlines_across_frames() {
+        let region = ArmPeriodicRegion {
+            address: 0x2000_0000,
+            bytes: 4,
+        };
+        let frame = |first: u16, actual: u64| {
+            let mut bytes = vec![ARM_OP_STRICT_DUMP, 0];
+            bytes.extend_from_slice(&360_000_000u32.to_le_bytes());
+            bytes.extend_from_slice(&4u16.to_le_bytes());
+            bytes.extend_from_slice(&first.to_le_bytes());
+            bytes.extend_from_slice(&1u16.to_le_bytes());
+            bytes.extend_from_slice(&0u16.to_le_bytes());
+            bytes.extend_from_slice(&1_000u64.to_le_bytes());
+            bytes.extend_from_slice(&actual.to_le_bytes());
+            bytes.extend_from_slice(&[1, 2, 3, 4]);
+            bytes
+        };
+        for late in [0, 181] {
+            let mut session = Session::new(Box::new(ArmMockTransport {
+                queued_calls: 0,
+                stream_frames: vec![frame(0, 1_000), frame(1, 4_600 + late)],
+            }));
+            session.init().unwrap();
+            let capture = session.arm_periodic_dump_strict(25_000_000, 2, &[region], 2, 10, 1);
+            if late == 0 {
+                let capture = capture.unwrap();
+                assert_eq!(capture.deadline_origin_cycles, Some(1_000));
+                assert_eq!(capture.completed, 2);
+                assert_eq!(capture.frame_count, 2);
+                assert_eq!(capture.samples[1].data, [1, 2, 3, 4]);
+            } else {
+                assert!(capture
+                    .unwrap_err()
+                    .to_string()
+                    .contains("missed its deadline"));
+            }
+        }
+    }
+}

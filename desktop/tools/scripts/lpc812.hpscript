@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://mcu.cz/images/newspost_images/37/62/um10601.pdf
+// NXP UM10601 rev. 1.6, tables 18 and 50. LPC812 uses SWD and MEM-AP 0.
+
+// The unused MAP encoding marks that no Flash operation owns the remap register.
+U32 saved_flash_map = 3;
+
+int SetupTarget(void) {
+    U32 ap = PROBEX_ARM_APRead(0, 0xFC);
+    if (ap == 0 || ap == 0xFFFFFFFF) {
+        PROBEX_SYS_Report("LPC812: MEM-AP 0 is unavailable.");
+        return -1;
+    }
+
+    U32 part = PROBEX_MEM_ReadU32(0x400483F8);
+    if (part < 0x8120 || part > 0x8122) {
+        PROBEX_SYS_Report("LPC812: unexpected DEVICE_ID.");
+        return -1;
+    }
+    return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+    if (saved_flash_map == 3) {
+        saved_flash_map = PROBEX_MEM_ReadU32(0x40048000) & 3;
+        if (saved_flash_map == 3) {
+            PROBEX_SYS_Report("LPC812: SYSMEMREMAP uses a reserved value.");
+            return -1;
+        }
+    }
+    // Readback of the first 512 bytes must see Flash even in boot ROM or RAM mode.
+    PROBEX_MEM_WriteU32(0x40048000, 2);
+    return 0;
+}
+
+int HandleAfterFlashProg(void) {
+    if (saved_flash_map != 3) {
+        PROBEX_MEM_WriteU32(0x40048000, saved_flash_map);
+        saved_flash_map = 3;
+    }
+    return 0;
+}
+
+int OnDisconnectTarget(void) {
+    return HandleAfterFlashProg();
+}

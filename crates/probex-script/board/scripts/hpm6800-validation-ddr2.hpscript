@@ -1,0 +1,72 @@
+// Copyright (c) HPMicro
+// SPDX-License-Identifier: BSD-3-Clause
+// Converted from boards/openocd/boards/hpm6800-validation-ddr2.cfg
+// SHA256 93a641772b766a2f0049f05825a3adac38ec2a7ac88f87c85404fc9cbe2817e8
+// Flash declarations are retained in manifest.json, not executed here.
+int ResetTarget(void) {
+  PROBEX_ResetHalt();
+  PROBEX_SYS_Sleep(1);
+  PROBEX_TARGET_Halt();
+  return 0;
+}
+int init_clock(void) {
+  PROBEX_MEM_WriteU32(0xf4000800, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000810, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000820, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000830, 0xffffffff);
+  // OpenOCD echo "clocks has been enabled!"
+  return 0;
+}
+int init_dram(void) {
+  PROBEX_MEM_WriteU32(0xf4104080, 0x10708);
+  PROBEX_MEM_WriteU32(0xf40c0180, 0xb0000016);
+  PROBEX_MEM_WriteU32(0xf40c0184, 0x0);
+  PROBEX_MEM_WriteU32(0xf40c0188, 0xe4e1c00);
+  PROBEX_MEM_WriteU32(0xf3010000, 0x3040000);
+  PROBEX_MEM_WriteU32(0xf30101b0, 0x0);
+  PROBEX_MEM_WriteU32(0xf4150044, 0x40a);
+  PROBEX_MEM_WriteU32(0xf4150040, 0xf004641f);
+  PROBEX_MEM_WriteU32(0xf4153000, 0xf0000011);
+  PROBEX_MEM_WriteU32(0xf3013000, 0xf4000000);
+  PROBEX_MEM_WriteU32(0xf3010490, 0x1);
+  PROBEX_MEM_WriteU32(0xf3010000, 0x1040000);
+  PROBEX_MEM_WriteU32(0xf3010190, 0x7010101);
+  PROBEX_MEM_WriteU32(0xf3010194, 0x20404);
+  PROBEX_MEM_WriteU32(0xf30101a4, 0x20008);
+  PROBEX_MEM_WriteU32(0xf3010240, 0x6000600);
+  PROBEX_MEM_WriteU32(0xf3010200, 0x1f1f1f);
+  PROBEX_MEM_WriteU32(0xf3010204, 0x121212);
+  PROBEX_MEM_WriteU32(0xf3010208, 0x0);
+  PROBEX_MEM_WriteU32(0xf301020c, 0x0);
+  PROBEX_MEM_WriteU32(0xf3010210, 0x1f1f);
+  PROBEX_MEM_WriteU32(0xf3010214, 0x6030303);
+  PROBEX_MEM_WriteU32(0xf3010218, 0xf0f0606);
+  PROBEX_MEM_WriteU32(0xf3013000, 0xfc000000);
+  PROBEX_MEM_WriteU32(0xf4150020, 0x3000100);
+  PROBEX_MEM_WriteU32(0xf4150028, 0x18002356);
+  PROBEX_MEM_WriteU32(0xf415002c, 0xaac4156);
+  PROBEX_MEM_WriteU32(0xf4150054, 0xe73);
+  PROBEX_MEM_WriteU32(0xf4150058, 0x5);
+  PROBEX_MEM_WriteU32(0xf415005c, 0x0);
+  PROBEX_MEM_WriteU32(0xf4150048, 0xf2adfe53);
+  PROBEX_MEM_WriteU32(0xf415004c, 0x22820362);
+  PROBEX_MEM_WriteU32(0xf4150050, 0x30020100);
+  PROBEX_MEM_WriteU32(0xf415008c, 0xf06d50);
+  PROBEX_MEM_WriteU32(0xf30101b0, 0x1);
+  PROBEX_SYS_Sleep(100);
+  PROBEX_MEM_WriteU32(0xf4150068, 0x91003587);
+  PROBEX_MEM_WriteU32(0xf4150004, 0xf501);
+  PROBEX_SYS_Sleep(200);
+  // OpenOCD echo "ddr has been enabled!"
+  return 0;
+}
+int PROBEX_ResetInit(void) {
+  ResetTarget();
+  init_clock();
+  init_dram();
+  return 0;
+}
+int SetupTarget(void) {
+  ResetTarget();
+  return 0;
+}

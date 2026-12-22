@@ -1,0 +1,7 @@
+ProbeX GD32E23x Main Flash algorithm: BSD-3-Clause, source in tools/gd32e23x/.
+
+Main Flash geometry and FMC register behavior: GD32E23x User Manual, sections 1.6 and 2.
+https://www.gd32mcu.com/data/documents/userManual/GD32E23x_User_Manual_Rev1.5.pdf
+
+Device names, capacity and RAM geometry from GigaDevice.GD32E23x_DFP 1.0.2.
+https://www.gd32mcu.com/en/download?kw=GD32E23x

@@ -1,0 +1,103 @@
+// Copyright (c) HPMicro
+// SPDX-License-Identifier: BSD-3-Clause
+// Converted from boards/openocd/boards/hpm6360-validation.cfg
+// SHA256 c502ca9fe000c641be6001fb47d85dc4fe023d88c3a84b72b2e07b5226ad7f8e
+// Flash declarations are retained in manifest.json, not executed here.
+int ResetTarget(void) {
+  PROBEX_ResetHalt();
+  PROBEX_SYS_Sleep(1);
+  PROBEX_TARGET_Halt();
+  return 0;
+}
+int init_clock(void) {
+  PROBEX_MEM_WriteU32(0xf4000800, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000810, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000820, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000830, 0xffffffff);
+  // OpenOCD echo "clocks has been enabled!"
+  return 0;
+}
+int init_sdram(void) {
+  PROBEX_MEM_WriteU32(0xf4001808, 0x201);
+  PROBEX_MEM_WriteU32(0xf40400c8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400d0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400d8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400e0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400e8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400f0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40400f8, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040100, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040108, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040110, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040118, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040120, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040128, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040130, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040138, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040140, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040148, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040150, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040158, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040160, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040168, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040170, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040178, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040180, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040188, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040190, 0xc);
+  PROBEX_MEM_WriteU32(0xf4040198, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401a0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401a8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401b0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401b8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401c0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401c8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401d0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401d8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401e0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401e8, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401f0, 0xc);
+  PROBEX_MEM_WriteU32(0xf40401f8, 0xc);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x1);
+  PROBEX_SYS_Sleep(10);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x2);
+  PROBEX_MEM_WriteU32(0xf3050008, 0x30524);
+  PROBEX_MEM_WriteU32(0xf305000c, 0x6030524);
+  PROBEX_MEM_WriteU32(0xf3050000, 0x10000000);
+  PROBEX_MEM_WriteU32(0xf3050010, 0x4000001b);
+  PROBEX_MEM_WriteU32(0xf3050014, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050040, 0xf31);
+  PROBEX_MEM_WriteU32(0xf3050044, 0x884e33);
+  PROBEX_MEM_WriteU32(0xf3050048, 0x1020d0d);
+  PROBEX_MEM_WriteU32(0xf3050048, 0x1020d0d);
+  PROBEX_MEM_WriteU32(0xf305004c, 0x2020300);
+  PROBEX_MEM_WriteU32(0xf3050150, 0x3b);
+  PROBEX_MEM_WriteU32(0xf3050150, 0x203b);
+  PROBEX_MEM_WriteU32(0xf3050094, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050098, 0x0);
+  PROBEX_MEM_WriteU32(0xf3050090, 0x40000000);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000f);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000c);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000c);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf30500a0, 0x33);
+  PROBEX_MEM_WriteU32(0xf305009c, 0xa55a000a);
+  PROBEX_SYS_Sleep(500);
+  PROBEX_MEM_WriteU32(0xf305003c, 0x3);
+  PROBEX_MEM_WriteU32(0xf305004c, 0x2020301);
+  // OpenOCD echo "SDRAM has been initialized"
+  return 0;
+}
+int PROBEX_ResetInit(void) {
+  ResetTarget();
+  return 0;
+}
+int SetupTarget(void) {
+  ResetTarget();
+  return 0;
+}

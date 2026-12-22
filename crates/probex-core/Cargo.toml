@@ -1,0 +1,41 @@
+[package]
+name = "probex-core"
+version = "0.2.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "probex_core"
+
+[features]
+usb-stop-trace = []
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+# Pure host-side contract types live in probex-proto so callers and firmware
+# session engines share one typed vocabulary without IPC duplication.
+probex-proto = { path = "../probex-proto" }
+# **The SEGGER control-block format has one parser, and this is it.** The crate
+# is a port of the same module the desktop utility used, and its descriptor
+# reader already carries the decisions that are easy to get wrong and expensive
+# to get wrong quietly: bounded name reads, unused zero-filled slots, a
+# signature split across a scan chunk. `session/rtt.rs` keeps its own hot-path
+# ring code - that path is measured and HIL-tested - but the channel *set* comes
+# from here.
+hpm-rtt = { path = "../hpm-rtt" }
+# Reuse the instruction model without its mock target or Linux-only SoftFloat
+# harness. Actual FP instructions execute on the target.
+rv32-breakpoint-step = { path = "../rv32-breakpoint-step", default-features = false }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nusb = "0.2.5"
+
+[dev-dependencies]
+# For tests with mock transport
+
+[lints]
+workspace = true

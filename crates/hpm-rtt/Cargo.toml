@@ -1,0 +1,16 @@
+[package]
+name = "hpm-rtt"
+version = "0.2.1"
+description = "Software RTT (Real-Time Transfer) implementation for HPMicro RISC-V MCUs"
+edition = "2021"
+rust-version.workspace = true
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+
+[lints]
+workspace = true

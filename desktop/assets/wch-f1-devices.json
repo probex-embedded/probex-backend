@@ -1,0 +1,122 @@
+[
+  {
+    "vendor": "WCH",
+    "family": "CH32F103",
+    "model": "CH32F103C6T6",
+    "core": "Cortex-M3",
+    "source": "CH32F103 Code Flash",
+    "start": 134217728,
+    "size": 32768,
+    "page": 128,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        128
+      ]
+    ],
+    "offset": 0,
+    "length": 504,
+    "static_offset": 500,
+    "init": 180,
+    "uninit": 444,
+    "erase_sector": 90,
+    "program_page": 272,
+    "base": 536870940,
+    "buffer": 536871456,
+    "stack": 536872608,
+    "stack_size": 1024,
+    "ram_start": 536870912,
+    "ram_size": 10240
+  },
+  {
+    "vendor": "WCH",
+    "family": "CH32F103",
+    "model": "CH32F103C8T6",
+    "core": "Cortex-M3",
+    "source": "CH32F103 Code Flash",
+    "start": 134217728,
+    "size": 65536,
+    "page": 128,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        128
+      ]
+    ],
+    "offset": 0,
+    "length": 504,
+    "static_offset": 500,
+    "init": 180,
+    "uninit": 444,
+    "erase_sector": 90,
+    "program_page": 272,
+    "base": 536870940,
+    "buffer": 536871456,
+    "stack": 536872608,
+    "stack_size": 1024,
+    "ram_start": 536870912,
+    "ram_size": 20480
+  },
+  {
+    "vendor": "WCH",
+    "family": "CH32F103",
+    "model": "CH32F103R8T6",
+    "core": "Cortex-M3",
+    "source": "CH32F103 Code Flash",
+    "start": 134217728,
+    "size": 65536,
+    "page": 128,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        128
+      ]
+    ],
+    "offset": 0,
+    "length": 504,
+    "static_offset": 500,
+    "init": 180,
+    "uninit": 444,
+    "erase_sector": 90,
+    "program_page": 272,
+    "base": 536870940,
+    "buffer": 536871456,
+    "stack": 536872608,
+    "stack_size": 1024,
+    "ram_start": 536870912,
+    "ram_size": 20480
+  },
+  {
+    "vendor": "WCH",
+    "family": "CH32F103",
+    "model": "CH32F103C8U6",
+    "core": "Cortex-M3",
+    "source": "CH32F103 Code Flash",
+    "start": 134217728,
+    "size": 65536,
+    "page": 128,
+    "erased": 255,
+    "regions": [
+      [
+        0,
+        128
+      ]
+    ],
+    "offset": 0,
+    "length": 504,
+    "static_offset": 500,
+    "init": 180,
+    "uninit": 444,
+    "erase_sector": 90,
+    "program_page": 272,
+    "base": 536870940,
+    "buffer": 536871456,
+    "stack": 536872608,
+    "stack_size": 1024,
+    "ram_start": 536870912,
+    "ram_size": 20480
+  }
+]

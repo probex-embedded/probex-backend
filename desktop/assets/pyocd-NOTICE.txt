@@ -1,0 +1,10 @@
+cy8c6xxa-main.bin consists of the little-endian instruction words from
+pyOCD 0.46.1, pyocd/target/builtin/cypress/flash_algos/flash_algo_CY8C6xxA.py
+(algorithm file version 3.0.0.305).
+
+Copyright (c) 2020,2026 Arm Limited
+Copyright (c) 2020 Cypress Semiconductor Corporation
+SPDX-License-Identifier: Apache-2.0
+
+The instruction words are unchanged. Only the enclosing Python data has
+been replaced by the ProbeX loader representation.

@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500" role="img" aria-label="HPM XPI NOR Flashloader Architecture and Execution Contract">
+  <title>HPM XPI NOR Flashloader — 3-Layer Architecture &amp; Target RAM Call Contract</title>
+  <defs>
+    <marker id="arr-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,1 L8,4 L0,7 Z" fill="#225c87"/>
+    </marker>
+    <marker id="arr-t" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,1 L8,4 L0,7 Z" fill="#286653"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK SC", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1120" height="500" rx="12" fill="#f5f8fa"/>
+  <text x="28" y="36" class="sans" fill="#15334a" font-size="20" font-weight="700">HPM XPI NOR Flashloader — 3-Layer Architecture &amp; Call Contract</text>
+  <text x="28" y="56" class="sans" fill="#536a78" font-size="12.5">One shared position-independent RV32 loader (hpm_xpi_flash.bin, 4,176 B) configured at runtime by target manifests</text>
+
+  <!-- Column 1: Host -->
+  <rect x="24" y="76" width="324" height="398" rx="10" fill="#ffffff" stroke="#b4cad9" stroke-width="1.4"/>
+  <rect x="24" y="76" width="324" height="34" rx="10" fill="#225c87"/>
+  <text x="186" y="98" class="sans" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">1 · Host Transaction Policy (Rust)</text>
+
+  <rect x="40" y="124" width="292" height="62" rx="7" fill="#e9f2f9" stroke="#9fc0d8"/>
+  <text x="186" y="146" class="mono" fill="#15334a" font-size="12" font-weight="700" text-anchor="middle">probex-gdbserver · cli · mcp</text>
+  <text x="186" y="164" class="sans" fill="#35566e" font-size="11.5" text-anchor="middle">ELF / HEX / BIN · vFlash* Staging · Blank/CRC</text>
+  <text x="186" y="179" class="sans" fill="#4f6675" font-size="10.5" text-anchor="middle">Sparse Sector Coalescing &amp; Rollback Journal</text>
+
+  <rect x="40" y="198" width="292" height="84" rx="7" fill="#f3f7fa" stroke="#c3d6e4"/>
+  <text x="186" y="219" class="mono" fill="#15334a" font-size="12" font-weight="700" text-anchor="middle">probex-core (session/flash*)</text>
+  <text x="52" y="238" class="sans" fill="#35566e" font-size="11">• Load manifest JSON &amp; verify SHA-256</text>
+  <text x="52" y="255" class="sans" fill="#35566e" font-size="11">• Backup &amp; restore ILM range (0x0000..0x50a0)</text>
+  <text x="52" y="272" class="sans" fill="#35566e" font-size="11">• Save/restore hart GPRs, dpc &amp; mstatus/fcsr</text>
+
+  <rect x="40" y="294" width="292" height="164" rx="7" fill="#eef4f1" stroke="#a6cbbd"/>
+  <text x="186" y="315" class="sans" fill="#174437" font-size="12" font-weight="700" text-anchor="middle">Target Manifests (unified/manifests/)</text>
+  <text x="52" y="335" class="mono" fill="#286653" font-size="11">hpm5151.json</text>
+  <text x="148" y="335" class="sans" fill="#41685b" font-size="11">XPI0 0xF00E0000 · 0xFCF90002</text>
+  <text x="52" y="354" class="mono" fill="#286653" font-size="11">hpm6880.json</text>
+  <text x="148" y="354" class="sans" fill="#41685b" font-size="11">XPI0 0xF3000000 · 0xFCF90001</text>
+  <text x="52" y="373" class="mono" fill="#286653" font-size="11">hpm6p81.json</text>
+  <text x="148" y="373" class="sans" fill="#41685b" font-size="11">XPI0 0xF3000000 · 0xFCF90001</text>
+  <line x1="52" y1="386" x2="318" y2="386" stroke="#c3ddd3"/>
+  <text x="52" y="404" class="mono" fill="#174437" font-size="11">runtime/hpm_tiny_flash.bin (646 B)</text>
+  <text x="52" y="421" class="sans" fill="#41685b" font-size="10.5">Flash-breakpoint &amp; XIP patch helper</text>
+  <text x="52" y="438" class="sans" fill="#41685b" font-size="10.5">IDCODE guard: 0x1000563d · XLEN = 32-bit</text>
+
+  <!-- Arrow Col 1 -> Col 2 -->
+  <line x1="348" y1="240" x2="386" y2="240" stroke="#225c87" stroke-width="2" marker-end="url(#arr-b)"/>
+
+  <!-- Column 2: Probe Transport -->
+  <rect x="394" y="76" width="236" height="398" rx="10" fill="#ffffff" stroke="#b4cad9" stroke-width="1.4"/>
+  <rect x="394" y="76" width="236" height="34" rx="10" fill="#286653"/>
+  <text x="512" y="98" class="sans" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">2 · Probe Transport Layer</text>
+
+  <rect x="410" y="128" width="204" height="92" rx="7" fill="#f1f7f4" stroke="#a6cbbd"/>
+  <text x="512" y="149" class="sans" fill="#174437" font-size="12" font-weight="700" text-anchor="middle">Target-Neutral USB V2.0</text>
+  <text x="422" y="170" class="sans" fill="#41685b" font-size="11">• JTAG / cJTAG SBA writes</text>
+  <text x="422" y="188" class="sans" fill="#41685b" font-size="11">• Abstract regs (0x1000+n, dpc)</text>
+  <text x="422" y="206" class="sans" fill="#41685b" font-size="11">• Running-hart ping-pong A/B</text>
+
+  <rect x="410" y="236" width="204" height="122" rx="7" fill="#f3f7fa" stroke="#c3d6e4"/>
+  <text x="512" y="257" class="sans" fill="#15334a" font-size="12" font-weight="700" text-anchor="middle">Remote Call Convention</text>
+  <text x="422" y="278" class="mono" fill="#225c87" font-size="11">a0..a4 ← function args</text>
+  <text x="422" y="296" class="mono" fill="#225c87" font-size="11">ra     ← completion (ebreak)</text>
+  <text x="422" y="314" class="mono" fill="#225c87" font-size="11">sp     ← 0x00005090</text>
+  <text x="422" y="332" class="mono" fill="#225c87" font-size="11">dpc    ← table entry offset</text>
+  <text x="422" y="349" class="sans" fill="#35566e" font-size="11">Resume → halt @ ebreak → read a0</text>
+
+  <rect x="410" y="372" width="204" height="86" rx="7" fill="#eef4f1" stroke="#a6cbbd"/>
+  <text x="512" y="393" class="sans" fill="#174437" font-size="11.5" font-weight="700" text-anchor="middle">Fail-Closed Verification</text>
+  <text x="422" y="412" class="sans" fill="#41685b" font-size="11">• Read-back verify staged A/B</text>
+  <text x="422" y="429" class="sans" fill="#41685b" font-size="11">• Mandatory 0xFF blank check</text>
+  <text x="422" y="446" class="sans" fill="#41685b" font-size="11">• CRC-32/ISO-HDLC digest</text>
+
+  <!-- Arrow Col 2 -> Col 3 -->
+  <line x1="630" y1="240" x2="668" y2="240" stroke="#286653" stroke-width="2" marker-end="url(#arr-t)"/>
+
+  <!-- Column 3: Target ILM + BootROM -->
+  <rect x="676" y="76" width="420" height="398" rx="10" fill="#ffffff" stroke="#b9d1c7" stroke-width="1.4"/>
+  <rect x="676" y="76" width="420" height="34" rx="10" fill="#15334a"/>
+  <text x="886" y="98" class="sans" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">3 · Target Core-0 ILM (20,640 B Borrowed) &amp; BootROM</text>
+
+  <!-- Memory Map Boxes -->
+  <rect x="694" y="124" width="384" height="118" rx="7" fill="#e9f2f9" stroke="#8ab1cf"/>
+  <text x="708" y="145" class="mono" fill="#15334a" font-size="11.5" font-weight="700">0x0000..0x1050 (4,176 B)  hpm_xpi_flash.bin (PIC, no B-ext)</text>
+  <text x="708" y="165" class="mono" fill="#225c87" font-size="10.5">0x00 init          0x06 erase        0x0c program     0x12 read</text>
+  <text x="708" y="183" class="mono" fill="#225c87" font-size="10.5">0x18 get_info      0x1e erase_chip   0x24 deinit      0x2a crc32</text>
+  <text x="708" y="201" class="mono" fill="#225c87" font-size="10.5">0x30 ping_pong     0x36 compressed (Raw/PackBits/LZ4) 0x3c recover</text>
+  <text x="708" y="219" class="mono" fill="#225c87" font-size="10.5">0x42 read_jedec_id 0x48 read_sfdp    0x4e export_runtime (304 B)</text>
+  <text x="708" y="234" class="sans" fill="#4f6675" font-size="10">Each table slot = 4 B jal + 2 B c.ebreak (6 B stride)</text>
+
+  <rect x="694" y="252" width="384" height="94" rx="7" fill="#f3f7fa" stroke="#b4cad9"/>
+  <text x="708" y="272" class="mono" fill="#15334a" font-size="11.5" font-weight="700">0x1050..0x40E0 (12,432 B)  Shared Workspace</text>
+  <text x="708" y="292" class="sans" fill="#35566e" font-size="11">• Info / SFDP / JEDEC / 304-B Runtime Export output</text>
+  <text x="708" y="310" class="sans" fill="#35566e" font-size="11">• Serial sector buffer or Ping-Pong A/B slots + 64-B control block</text>
+  <text x="708" y="328" class="mono" fill="#4f6675" font-size="9.6">Compressed: 80 B ctrl + 2×4,128 B slots + 4,096 B decode</text>
+
+  <rect x="694" y="356" width="384" height="36" rx="7" fill="#eef4f1" stroke="#a6cbbd"/>
+  <text x="708" y="378" class="mono" fill="#174437" font-size="11.5" font-weight="700">0x40E0..0x50A0 (4,032 B)  Loader Stack (sp = 0x5090)</text>
+
+  <!-- BootROM box -->
+  <line x1="886" y1="392" x2="886" y2="410" stroke="#286653" stroke-width="1.8" marker-end="url(#arr-t)"/>
+  <rect x="694" y="416" width="384" height="44" rx="7" fill="#dceaf5" stroke="#8ab1cf"/>
+  <text x="886" y="436" class="sans" fill="#15334a" font-size="12" font-weight="700" text-anchor="middle">HPMicro BootROM XPI NOR ROM API + L1 Cache Sync</text>
+  <text x="886" y="452" class="sans" fill="#35566e" font-size="10.5" text-anchor="middle">D-cache writeback/disable in init · invalidate &amp; restore mcache_ctl in deinit</text>
+</svg>

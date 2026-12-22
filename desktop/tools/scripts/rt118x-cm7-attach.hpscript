@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+int SetupTarget(void) {
+    if (PROBEX_ARM_SelectAP(2) != 0 || (PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0) != 0xC270) {
+        PROBEX_SYS_Report("RT118x Cortex-M7 is unavailable on MEM-AP 2. Start it from Cortex-M33 firmware.");
+        return -1;
+    }
+    return 0;
+}

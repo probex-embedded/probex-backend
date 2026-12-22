@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+int HandleBeforeFlashProg(void) {
+    // PNR starts with the ASCII part-number prefix on these RA8x2 targets.
+    if (PROBEX_DFP_Access(8, 0, 0, 0, 0x02c1ec38, 0) != 0x414b3752) {
+        PROBEX_SYS_Report("RA8 code MRAM: target part number is not a supported Renesas RA8x2");
+        return PROBEX_Abort(1);
+    }
+    // CPU1ACTCSR.ACT indicates whether CPU1 has already been released from reset.
+    if ((PROBEX_DFP_Access(6, 0, 0, 0, 0x4000f064, 0) & 0x80) == 0) {
+        return 0;
+    }
+    U32 dhcsr = 0xe000edf0;
+    U32 halted = 1 << 17;
+    if ((PROBEX_DFP_Access(8, 0, 2, 0, dhcsr, 0) & halted) != 0) {
+        return 0;
+    }
+    PROBEX_DFP_Access(9, 0, 2, 0, dhcsr, 0xa05f0003);
+    for (U32 attempt = 0; attempt < 100; attempt++) {
+        if ((PROBEX_DFP_Access(8, 0, 2, 0, dhcsr, 0) & halted) != 0) {
+            PROBEX_SYS_Report("RA8 CPU1 is halted for code MRAM programming");
+            return 0;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    PROBEX_SYS_Report("RA8 CPU1 could not be halted; code MRAM was not changed");
+    return PROBEX_Abort(1);
+}

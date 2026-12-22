@@ -1,0 +1,1992 @@
+[
+  {
+    "board_id": "arty_a7_35t",
+    "name": "Digilent Arty A7-35T",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A35T-CSG324",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "Artix-7",
+        "idcode": 56807571,
+        "mask": 268435455,
+        "ir": 6
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 16777216,
+    "image_parts": [
+      "7a35tcsg324",
+      "7a35ticsg324"
+    ],
+    "bridge": "spiOverJtag_xc7a35tcsg324.bit.gz"
+  },
+  {
+    "board_id": "arty_a7_100t",
+    "name": "Digilent Arty A7-100T",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A100T-CSG324",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XC7A100T", "idcode": 56823955, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216,
+    "boot_nor": {
+      "model": "Infineon S25FL127S / S25FL128S, Micron N25Q128A",
+      "jedec": 73752,
+      "alternate_jedec": [2144792]
+    },
+    "image_parts": ["7a100tcsg324", "7a100ticsg324"],
+    "require_image_id": true,
+    "bridge": "spiOverJtag_xc7a100tcsg324.bit.gz"
+  },
+  {
+    "board_id": "basys3",
+    "name": "Digilent Basys 3",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A35T-CPG236",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XC7A35T", "idcode": 56807571, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 4194304,
+    "boot_nor": {
+      "model": "Spansion S25FL032P / Macronix MX25L3233F",
+      "jedec": 66069,
+      "alternate_jedec": [12722198]
+    },
+    "image_parts": ["7a35tcpg236", "7a35ticpg236"],
+    "require_image_id": true,
+    "bridge": "spiOverJtag_xc7a35tcsg324.bit.gz"
+  },
+  {
+    "board_id": "nexys_a7_50",
+    "name": "Digilent Nexys A7-50T",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A50T-CSG324",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XC7A50T", "idcode": 56803475, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216,
+    "boot_nor": { "model": "Infineon S25FL127S / S25FL128S", "jedec": 73752 },
+    "image_parts": ["7a50tcsg324", "7a50ticsg324"],
+    "require_image_id": true,
+    "bridge": "spiOverJtag_xc7a50tcsg324.bit.gz"
+  },
+  {
+    "board_id": "nexys_a7_100",
+    "name": "Digilent Nexys A7-100T",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A100T-CSG324",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XC7A100T", "idcode": 56823955, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216,
+    "boot_nor": { "model": "Infineon S25FL127S / S25FL128S", "jedec": 73752 },
+    "image_parts": ["7a100tcsg324", "7a100ticsg324"],
+    "require_image_id": true,
+    "bridge": "spiOverJtag_xc7a100tcsg324.bit.gz"
+  },
+  {
+    "board_id": "nexysVideo",
+    "name": "Digilent Nexys Video · 32 MiB NOR",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC7A200T-SBG484",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XC7A200T", "idcode": 56844435, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 33554432,
+    "boot_nor": { "model": "Spansion S25FL256S · 64 KiB erase", "jedec": 66073 },
+    "image_parts": ["7a200tsbg484", "7a200tisbg484"],
+    "require_image_id": true,
+    "bridge": "spiOverJtag_xc7a200tsbg484.bit.gz"
+  },
+  {
+    "board_id": "pynq_z2",
+    "name": "TUL PYNQ-Z2",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XC7Z020-CLG400",
+    "target_tap": 1,
+    "tap_chain": [
+      {
+        "name": "Arm DAP",
+        "idcode": 1268778103,
+        "mask": 4294967295,
+        "ir": 4
+      },
+      {
+        "name": "Zynq-7000 PL",
+        "idcode": 57831571,
+        "mask": 268435455,
+        "ir": 6
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": null,
+    "image_parts": [
+      "7z020clg400",
+      "7z020iclg400"
+    ]
+  },
+  {
+    "board_id": "zedboard",
+    "name": "Digilent ZedBoard",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XC7Z020-CLG484",
+    "target_tap": 1,
+    "tap_chain": [
+      { "name": "Arm DAP", "idcode": 1268778103, "mask": 4294967295, "ir": 4 },
+      { "name": "Zynq-7000 PL", "idcode": 57831571, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": null,
+    "image_parts": ["7z020clg484", "7z020iclg484"],
+    "require_image_id": true
+  },
+  {
+    "board_id": "zybo_z7_10",
+    "name": "Digilent Zybo Z7-10",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XC7Z010-CLG400",
+    "target_tap": 1,
+    "tap_chain": [
+      { "name": "Arm DAP", "idcode": 1268778103, "mask": 4294967295, "ir": 4 },
+      { "name": "Zynq-7000 PL", "idcode": 57811091, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "image_parts": ["7z010clg400"],
+    "require_image_id": true
+  },
+  {
+    "board_id": "zybo_z7_20",
+    "name": "Digilent Zybo Z7-20",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XC7Z020-CLG400",
+    "target_tap": 1,
+    "tap_chain": [
+      { "name": "Arm DAP", "idcode": 1268778103, "mask": 4294967295, "ir": 4 },
+      { "name": "Zynq-7000 PL", "idcode": 57831571, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "image_parts": ["7z020clg400"],
+    "require_image_id": true
+  },
+  {
+    "board_id": "kcu105",
+    "name": "AMD Kintex UltraScale KCU105",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XCKU040-2FFVA1156E",
+    "image_parts": ["ku040-ffva1156-2-e"],
+    "require_image_id": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XCKU040", "idcode": 58859667, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 15000000
+  },
+  {
+    "board_id": "vcu118",
+    "name": "AMD Virtex UltraScale+ VCU118 Rev. 2.0",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XCVU9P-2LFLGA2104E",
+    "image_parts": ["vu9p-flga2104-2l-e"],
+    "require_image_id": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XCVU9P", "idcode": 78844051, "mask": 268435455, "ir": 18 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "max_sram_bytes": 67108864,
+    "jtag_io_mv": [1710, 1890],
+    "flash_bytes": 134217728,
+    "boot_nor": { "model": "Micron MT25QU01G", "jedec": 2145057 },
+    "dual_nor": "vcu118",
+    "bridge": "spiOverJtag_xcvu9p-flga2104.bit.gz"
+  },
+  {
+    "board_id": "",
+    "name": "NVIDIA Innova-2 Flex MNV303212A-ADLT",
+    "verification": {"jtag_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "XCKU15P-2FFVE1517I",
+    "image_parts": ["ku15p-ffve1517-2-i"],
+    "require_image_id": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XCKU15P", "idcode": 77947027, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "max_sram_bytes": 33554432,
+    "jtag_io_mv": [1710, 1890],
+    "dual_nor": "innova2",
+    "direct_flash": {
+      "model": "Micron MT25QU512",
+      "jedec": [32, 187, 32],
+      "bytes": 67108864,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "vck190_xebm01",
+    "name": "AMD Versal VCK190 · X-EBM-01",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "XCVC1902-2VSVA2197",
+    "versal_qspi": { "idcode": 348815507, "location": "xebm01" },
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "Micron MT25QU01GBBB8E12-0SIT",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "vmk180_xebm01",
+    "name": "AMD Versal VMK180 · X-EBM-01",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "XCVM1802-2MSEVSVA2197",
+    "versal_qspi": { "idcode": 348823699, "location": "xebm01" },
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "Micron MT25QU01GBBB8E12-0SIT",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "vpk120",
+    "name": "AMD Versal VPK120",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "XCVP1202-2MSEVSVA2785",
+    "versal_qspi": { "idcode": 349175955, "location": "onboard" },
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "Micron MT25QU01GBBB8E12-0SIT",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "vpk180",
+    "name": "AMD Versal VPK180",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "XCVP1802-2MSELSVC4072",
+    "versal_qspi": { "idcode": 349257875, "location": "onboard" },
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "Micron MT25QU01GBBB8E12-0SIT",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "scu35",
+    "name": "AMD Spartan UltraScale+ SCU35",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "XCSU35P-2SBVB625E",
+    "family": "spartan_ultra_scale",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "Micron MT25QU128ABA8E12",
+      "jedec": [32, 187, 24],
+      "bytes": 16777216,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "xem8310",
+    "name": "Opal Kelly XEM8310-AU25P",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "XCAU25P-2FFVB676E",
+    "image_parts": ["au25p-ffvb676-2-e"],
+    "require_image_id": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "XCAU25P", "idcode": 78004371, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [1710, 1890]
+  },
+  {
+    "board_id": "papilio_one",
+    "name": "Gadget Factory Papilio One 500K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC3S500E-VQ100",
+    "image_parts": ["3s500evq100"],
+    "family": "spartan3e",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "Spartan-3E", "idcode": 29499539, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 524288,
+    "boot_nor": { "model": "SST25VF040B", "jedec": 12526989 },
+    "bridge": "spiOverJtag_xc3s500evq100.bit.gz"
+  },
+  {
+    "board_id": "pipistrello",
+    "name": "Saanlima Pipistrello",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "XC6SLX45-CSG324",
+    "image_parts": ["6slx45csg324"],
+    "family": "spartan6",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "Spartan-6", "idcode": 67141779, "mask": 268435455, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 16777216,
+    "boot_nor": { "model": "N25Q128", "jedec": 2144792 },
+    "bridge": "spiOverJtag_xc6slx45csg324.bit"
+  },
+  {
+    "board_id": "tangnano9k",
+    "name": "Sipeed Tang Nano 9K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW1NR-LV9QN88PC6/I5",
+    "family": "gowin_embedded",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW1NR-LV9QN88PC6/I5",
+        "idcode": 16795675,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "tangnano20k",
+    "name": "Sipeed Tang Nano 20K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW2AR-LV18QN88C8/I7",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW2AR-LV18QN88C8/I7",
+        "idcode": 2075,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "tangprimer20k",
+    "name": "Sipeed Tang Primer 20K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW2A-LV18PG256C8/I7",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW2A-LV18PG256C8/I7",
+        "idcode": 2075,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 4194304
+  },
+  {
+    "board_id": "tangprimer25k",
+    "name": "Sipeed Tang Primer 25K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5A-LV25MG121NC1/I0",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5A-LV25MG121NC1/I0",
+        "idcode": 75803,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 2000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "",
+    "name": "Anlogic EF2M45 reference",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "EF2M45LG48B",
+    "family": "anlogic",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "EF2M45LG48B",
+        "idcode": 19511,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 6000000,
+    "flash_bytes": 524288
+  },
+  {
+    "board_id": "",
+    "name": "Pango Logos PGL22G Evaluation Board",
+    "verification": {"jtag_sram": "reference_image", "spi_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PGL22G-MBG324",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PGL22G-MBG324",
+        "idcode": 3160217,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "passive_spi_hz": 1000000,
+    "slave_serial_hz": 1000000,
+    "pds": {
+      "header": "Logos-PGL22G-sg6-MBG324"
+    }
+  },
+  {
+    "board_id": "",
+    "name": "MEYE MES50HP · 16 MiB NOR",
+    "verification": {"jtag_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "PGL50H-FBG484",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PGL50H-FBG484",
+        "idcode": 5380249,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "GD25Q128E",
+      "jedec": [
+        200,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos-PGL50H--6-FBG484"
+    }
+  },
+  {
+    "board_id": "",
+    "name": "MEYE MES50HP · 32 MiB NOR",
+    "verification": {"jtag_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "PGL50H-FBG484",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PGL50H-FBG484",
+        "idcode": 5380249,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "W25Q256JV",
+      "jedec": [
+        239,
+        64,
+        25
+      ],
+      "bytes": 33554432,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos-PGL50H--6-FBG484"
+    }
+  },
+  {
+    "board_id": "",
+    "name": "OPHW-25H V1.0",
+    "verification": {"jtag_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PG2L25H-MBG325",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PG2L25H-MBG325",
+        "idcode": 6293657,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos2-PG2L25H--6-MBG325"
+    },
+    "slave_serial_hz": 1000000
+  },
+  {
+    "board_id": "",
+    "name": "MEYE MES2L50H HDMI reference",
+    "verification": {"jtag_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PG2L50H-FBG484",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PG2L50H-FBG484",
+        "idcode": 6297753,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos2-PG2L50H--6-FBG484"
+    },
+    "slave_serial_hz": 1000000
+  },
+  {
+    "board_id": "",
+    "name": "Pangu100Pro+",
+    "verification": {"jtag_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PG2L100H-FBG676",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PG2L100H-FBG676",
+        "idcode": 6301849,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "XT25F128F",
+      "jedec": [
+        11,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos2-PG2L100H--6-FBG676",
+      "boot_offsets": [
+        3809280,
+        7606272
+      ]
+    },
+    "slave_serial_hz": 1000000
+  },
+  {
+    "board_id": "",
+    "name": "ACX750 REVB",
+    "verification": {"jtag_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PG2L100H-FBG484",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PG2L100H-FBG484",
+        "idcode": 6301849,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "MX25L128",
+      "jedec": [
+        194,
+        32,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos2-PG2L100H--6-FBG484"
+    },
+    "slave_serial_hz": 1000000
+  },
+  {
+    "board_id": "",
+    "name": "PG200K-mini · W25Q128 fixture",
+    "verification": {"jtag_sram": "reference_image", "slave_serial": "reference_image", "spi_flash": "reference_image"},
+    "part": "PG2L200H-FBB676",
+    "family": "pango",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "PG2L200H-FBB676",
+        "idcode": 6305945,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    },
+    "pds": {
+      "header": "Logos2-PG2L200H--6-FBB676"
+    },
+    "slave_serial_hz": 1000000
+  },
+  {
+    "board_id": "ulx3s",
+    "name": "ULX3S 45F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-45F",
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LFE5U-45F",
+        "idcode": 1091641411,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "ulx3s",
+    "name": "ULX3S 12F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-12F",
+    "image_parts": ["LFE5U-12F-6CABGA381", "LFE5U-12F-6BG381C"],
+    "require_image_id": true,
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFE5U-12F", "idcode": 554766403, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "ulx3s",
+    "name": "ULX3S 25F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-25F",
+    "image_parts": ["LFE5U-25F-6CABGA381", "LFE5U-25F-6BG381C"],
+    "require_image_id": true,
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFE5U-25F", "idcode": 1091637315, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "ulx3s",
+    "name": "ULX3S 85F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-85F",
+    "image_parts": ["LFE5U-85F-6CABGA381", "LFE5U-85F-6BG381C"],
+    "require_image_id": true,
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFE5U-85F", "idcode": 1091645507, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "",
+    "name": "OrangeCrab r0.2.1 25F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-25F-8CSFBGA285",
+    "image_parts": ["LFE5U-25F-8MG285C"],
+    "require_image_id": true,
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFE5U-25F", "idcode": 1091637315, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216,
+    "jtag_flash_write_start": 524288,
+    "jtag_flash_write_end": 1048576,
+    "boot_nor": {"model": "Winbond W25Q128JVP", "jedec": 15679512}
+  },
+  {
+    "board_id": "",
+    "name": "OrangeCrab r0.2.1 85F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFE5U-85F-8CSFBGA285",
+    "image_parts": ["LFE5U-85F-8MG285C"],
+    "require_image_id": true,
+    "family": "ecp5",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFE5U-85F", "idcode": 1091645507, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216,
+    "jtag_flash_write_start": 524288,
+    "jtag_flash_write_end": 1048576,
+    "boot_nor": {"model": "Winbond W25Q128JVP", "jedec": 15679512}
+  },
+  {
+    "board_id": "",
+    "name": "Altera MAX 10 Single-Supply Kit / MAX1000",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "10M08S",
+    "family": "max10",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "10M08S",
+        "idcode": 51912925,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "",
+    "name": "iCEBreaker",
+    "verification": {"spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "iCE40UP5K-SG48",
+    "family": "ice40",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "passive_spi_hz": 25000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 25000000
+    }
+  },
+  {
+    "board_id": "tangnano",
+    "name": "Sipeed Tang Nano",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW1N-LV1QN48C6/I5",
+    "image_parts": [],
+    "family": "gowin_embedded",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW1N-LV1QN48C6/I5",
+        "idcode": 151005211,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 2000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "tangnano1k",
+    "name": "Sipeed Tang Nano 1K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW1NZ-LV1QN48C6/I5",
+    "image_parts": [],
+    "family": "gowin_embedded",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW1NZ-LV1QN48C6/I5",
+        "idcode": 16803867,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 2000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "tangnano4k",
+    "name": "Sipeed Tang Nano 4K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW1NSR-LV4CQN48PC6/I5",
+    "image_parts": [
+      "GW1NSR-LV4CQN48PC7/I6"
+    ],
+    "family": "gowin_embedded",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW1NSR-LV4CQN48PC6/I5",
+        "idcode": 16816155,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 2000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "",
+    "name": "Gowin DK-START-GW1NS2",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW1NS-UX2CLQ144",
+    "image_parts": [],
+    "family": "gowin_embedded",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW1NS-UX2CLQ144",
+        "idcode": 50337819,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 2000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "titanium_ti60_f225_jtag",
+    "name": "Efinix Titanium Ti60 F225 Development Kit",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "Ti60F225",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "Ti60F225",
+        "idcode": 6687353,
+        "mask": 268435455,
+        "ir": 5
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "image_parts": [
+      "ti60f225"
+    ],
+    "flash_bytes": 8388608,
+    "bridge": "spiOverJtag_efinix_ti60f225.bit.gz",
+    "passive_spi_hz": 25000000,
+    "direct_flash": {
+      "model": "W25Q64JW",
+      "jedec": [
+        239,
+        96,
+        23
+      ],
+      "bytes": 8388608,
+      "voltage_mv": [
+        1700,
+        1950
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "titanium_ti180_j484_jtag",
+    "name": "Efinix Titanium Ti180 J484 Development Kit",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "Ti180J484",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "Ti180J484",
+        "idcode": 6883961,
+        "mask": 268435455,
+        "ir": 5
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "image_parts": [
+      "ti180j484"
+    ],
+    "flash_bytes": 33554432,
+    "bridge": "spiOverJtag_efinix_ti180j484.bit.gz"
+  },
+  {
+    "board_id": "titanium_ti375_c529_jtag",
+    "name": "Efinix Titanium Ti375 C529 Development Kit",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "Ti375C529",
+    "image_parts": ["Ti375C529"],
+    "require_image_id": true,
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "Ti375C529", "idcode": 6949497, "mask": 268435455, "ir": 5 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 6000000,
+    "jtag_io_mv": [3135, 3465]
+  },
+  {
+    "board_id": "xyloni_jtag",
+    "name": "Efinix Xyloni",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "T8F81C2",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "T8F81C2",
+        "idcode": 1,
+        "mask": 4294967295,
+        "ir": 4
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "image_parts": [
+      "t8f81"
+    ],
+    "flash_bytes": 16777216,
+    "bridge": "spiOverJtag_efinix_t8f81.bit.gz",
+    "passive_spi_hz": 25000000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "trion_t20_bga256_jtag",
+    "name": "Efinix Trion T20 BGA256 Development Kit Rev. 3",
+    "verification": {"jtag_sram": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "T20F256",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "T20F256",
+        "idcode": 2165369,
+        "mask": 268435455,
+        "ir": 4
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "image_parts": [
+      "t20f256"
+    ],
+    "passive_spi_hz": 25000000,
+    "direct_flash": {
+      "model": "W25Q32JV",
+      "jedec": [
+        239,
+        64,
+        22
+      ],
+      "bytes": 4194304,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "trion_t120_bga324_jtag",
+    "name": "Efinix Trion T120 BGA324 Development Kit",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "T120F324",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "T120F324",
+        "idcode": 2230905,
+        "mask": 268435455,
+        "ir": 4
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "image_parts": [
+      "t120f324"
+    ],
+    "flash_bytes": 16777216,
+    "bridge": "spiOverJtag_efinix_t120f324.bit.gz",
+    "passive_spi_hz": 12500000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "trion_t120_bga576_jtag",
+    "name": "Efinix Trion T120 BGA576 Development Kit",
+    "verification": {"jtag_sram": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "T120F576",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "T120F576",
+        "idcode": 2230905,
+        "mask": 268435455,
+        "ir": 4
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "image_parts": [
+      "t120f576"
+    ],
+    "passive_spi_hz": 12500000,
+    "direct_flash": {
+      "model": "W25Q128JV",
+      "jedec": [
+        239,
+        64,
+        24
+      ],
+      "bytes": 16777216,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "de0nano",
+    "name": "Terasic DE0-Nano",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "EP4CE22F17C6",
+    "family": "cyclone",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "Cyclone IV EP4CE22",
+        "idcode": 34549981,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 2097152,
+    "bridge": "spiOverJtag_ep4ce2217.rbf"
+  },
+  {
+    "board_id": "de10nano",
+    "name": "Terasic DE10-Nano B2",
+    "verification": {"jtag_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "5CSEBA6U23I7",
+    "family": "cyclone",
+    "target_tap": 1,
+    "tap_chain": [
+      {
+        "name": "HPS Cortex-A9",
+        "idcode": 1268778103,
+        "mask": 268435455,
+        "ir": 4
+      },
+      {
+        "name": "Cyclone V FPGA",
+        "idcode": 47194333,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "direct_flash": {
+      "model": "EPCS64",
+      "jedec": null,
+      "bytes": 8388608,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 20000000,
+      "quartus_jic": "de10_nano"
+    }
+  },
+  {
+    "board_id": "cyclone10gx_revb",
+    "name": "Altera Cyclone 10 GX Rev. B · DK-DEV-10CX220-B",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "10CX220YF780E5G",
+    "family": "cyclone",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U4 · Micron MT25QU01GBBB8E12-0SIT",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000,
+      "quartus_jic": "cyclone10_gx_rev_b"
+    }
+  },
+  {
+    "board_id": "arria10sx_hps",
+    "name": "Altera Arria 10 SX · DK-SOC-10AS066S",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "10AS066N3F40E2SG",
+    "family": "arria10",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "J23 HPS · Micron MT25QU01G",
+      "jedec": [32, 187, 33],
+      "bytes": 134217728,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "axe5000",
+    "name": "Arrow AXE5000 · Agilex 5",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "A5EC008BM16AE6S",
+    "family": "agilex5",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U13 · Micron MT25QU256ABA8E12-1SIT",
+      "jedec": [32, 187, 25],
+      "bytes": 33554432,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000,
+      "quartus_jic": "axe5000"
+    }
+  },
+  {
+    "board_id": "agilex5_065b_premium",
+    "name": "Altera Agilex 5 065B Premium Development Kit",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "A5ED065BB32AR0",
+    "family": "agilex5",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U10 · Micron MT25QU02G",
+      "jedec": [32, 187, 34],
+      "bytes": 268435456,
+      "voltage_mv": [1700, 2000],
+      "max_hz": 10000000,
+      "quartus_jic": "agilex5_premium"
+    }
+  },
+  {
+    "board_id": "",
+    "name": "Altera MAX 10 10M08D",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "10M08D",
+    "family": "max10",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "10M08D",
+        "idcode": 51388637,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_only": false
+  },
+  {
+    "board_id": "",
+    "name": "Altera MAX 10 10M16S",
+    "verification": {"jtag_flash": "reference_image"},
+    "part": "10M16S",
+    "family": "max10",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "10M16S",
+        "idcode": 51917021,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_only": true
+  },
+  {
+    "board_id": "",
+    "name": "Altera MAX 10 10M50D",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "10M50D",
+    "family": "max10",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "10M50D",
+        "idcode": 51400925,
+        "mask": 268435455,
+        "ir": 10
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_only": false
+  },
+  {
+    "board_id": "xyloni_jtag",
+    "name": "Efinix Trion T8 BGA81 Development Board",
+    "verification": {"jtag_flash": "reference_image", "spi_flash": "reference_image"},
+    "part": "T8F81",
+    "family": "efinix",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "T8F81C2",
+        "idcode": 1,
+        "mask": 4294967295,
+        "ir": 4
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "image_parts": [
+      "t8f81"
+    ],
+    "flash_bytes": 1048576,
+    "bridge": "spiOverJtag_efinix_t8f81.bit.gz",
+    "flash_only": true,
+    "direct_flash": {
+      "model": "W25Q80DV",
+      "jedec": [
+        239,
+        64,
+        20
+      ],
+      "bytes": 1048576,
+      "voltage_mv": [
+        2700,
+        3600
+      ],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "tangconsole",
+    "name": "Sipeed Tang Console / Mega 60K",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AT-LV60PG484AC1/I0",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5AT-LV60PG484AC1/I0",
+        "idcode": 83995,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "tangmega138k",
+    "name": "Sipeed Tang Mega 138K B/C · 64 Mbit NOR",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AST-LV138PG484AC1/I0",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5AST-LV138PG484AC1/I0",
+        "idcode": 67611,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "tangmega138k",
+    "name": "Sipeed Tang Mega 138K B/C · 128 Mbit NOR",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AST-LV138PG484AC1/I0",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5AST-LV138PG484AC1/I0",
+        "idcode": 67611,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "tangmega138kpro",
+    "name": "Sipeed Tang Mega 138K Pro · device B",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AST-LV138FPG676AC1/I0",
+    "image_parts": ["GW5AST-LV138FPG676AES"],
+    "require_image_id": true,
+    "gowin_device_version": "B",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "GW5AST-138B", "idcode": 67611, "mask": 268435455, "ir": 8 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "tangmega138kpro",
+    "name": "Sipeed Tang Mega 138K Pro · device C",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AST-LV138FPG676AC1/I0",
+    "require_image_id": true,
+    "gowin_device_version": "C",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "GW5AST-138C", "idcode": 67611, "mask": 268435455, "ir": 8 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 16777216
+  },
+  {
+    "board_id": "slogic16u3",
+    "name": "Sipeed SLogic16U3",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5AT-LV15MG132C1/I0",
+    "require_image_id": true,
+    "gowin_device_version": "B",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "GW5AT-15B", "idcode": 92187, "mask": 268435455, "ir": 8 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 16777216,
+    "jtag_flash_write_end": 8388608
+  },
+  {
+    "board_id": "",
+    "name": "Gowin DK-START-GW5A25 V2.0",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5A-LV25UG324C2/I1",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5A-LV25UG324C2/I1",
+        "idcode": 75803,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "",
+    "name": "Gowin DK-USB-GW5ART-15 V1.1",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW5ART-LV15MG132PC1/I0",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW5ART-LV15MG132PC1/I0",
+        "idcode": 92187,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "",
+    "name": "Gowin DK-START-GW2A55-PG484 V1.3",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "GW2A-LV55PG484C8/I7",
+    "family": "gowin_nor",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "GW2A-LV55PG484C8/I7",
+        "idcode": 10267,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": 8388608
+  },
+  {
+    "board_id": "licheeTang",
+    "name": "Sipeed Tang Primer (Anlogic original)",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "EG4S20BG256",
+    "family": "anlogic",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "EG4S20BG256",
+        "idcode": 167857205,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 6000000,
+    "flash_bytes": 1048576
+  },
+  {
+    "board_id": "step-mxo2_v2",
+    "name": "STEP MXO2 V2",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LCMXO2-4000HC-4MG132C",
+    "family": "mach_xo",
+    "require_image_id": true,
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LCMXO2-4000HC-4MG132C",
+        "idcode": 19644483,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "flash_bytes": null,
+    "embedded_configuration_flash": true,
+    "image_parts": [
+      "LCMXO2-4000HC-4CSBGA132"
+    ]
+  },
+  {
+    "board_id": "machXO3SK",
+    "name": "Lattice MachXO3LF Starter Kit",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LCMXO3LF-6900C-5BG256C",
+    "family": "mach_xo",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LCMXO3LF-6900C-5BG256C",
+        "idcode": 1630261315,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "embedded_configuration_flash": true
+  },
+  {
+    "board_id": "",
+    "name": "Lattice MachXO3D Breakout Board",
+    "verification": {"jtag_sram": "reference_image"},
+    "part": "LCMXO3D-9400HC-5BG256C",
+    "family": "mach_xo",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LCMXO3D-9400HC-5BG256C",
+        "idcode": 556675139,
+        "mask": 268435455,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": null
+  },
+  {
+    "board_id": "crosslinknx_evn",
+    "name": "Lattice CrossLink-NX LIFCL-40 Evaluation Board",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LIFCL-40-9BG400C",
+    "family": "nexus",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LIFCL-40-9BG400C",
+        "idcode": 286199875,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 16777216,
+    "boot_nor": { "model": "Macronix MX25L12833F", "jedec": 12722200 }
+  },
+  {
+    "board_id": "certusnx_versa_evn",
+    "name": "Lattice Certus-NX Versa Evaluation Board",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFD2NX-40-8BG256C",
+    "family": "nexus",
+    "target_tap": 0,
+    "tap_chain": [
+      {
+        "name": "LFD2NX-40-8BG256C",
+        "idcode": 823070787,
+        "mask": 4294967295,
+        "ir": 8
+      }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 16777216,
+    "boot_nor": { "model": "Micron MT25QU128ABA", "jedec": 2145048 }
+  },
+  {
+    "board_id": "",
+    "name": "NVIDIA MIPI CPNX Reference Design",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image"},
+    "part": "LFCPNX-100-9CBG256I",
+    "image_parts": ["LFCPNX-100-12CBG256"],
+    "require_image_id": true,
+    "family": "nexus",
+    "target_tap": 0,
+    "tap_chain": [{"name": "LFCPNX-100 CBG256", "idcode": 17776707, "mask": 4294967295, "ir": 8}],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "jtag_io_mv": [3135, 3465],
+    "flash_bytes": 33554432,
+    "boot_nor": {"model": "Micron MT25QL256", "jedec": 2144793}
+  },
+  {
+    "board_id": "olimex_gatemateevb",
+    "name": "Olimex GateMateA1-EVB-2M Rev. C",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "CCGM1A1",
+    "family": "gate_mate",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "CCGM1A1", "idcode": 536870913, "mask": 4294967295, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 2097152,
+    "boot_nor": { "model": "Zetta ZD25WQ16C", "jedec": 12214293 },
+    "passive_spi_hz": 1000000,
+    "direct_flash": {
+      "model": "Zetta ZD25WQ16C",
+      "jedec": [186, 96, 21],
+      "bytes": 2097152,
+      "voltage_mv": [2375, 2625],
+      "max_hz": 1000000
+    }
+  },
+  {
+    "board_id": "gatemate_evb_jtag",
+    "name": "Cologne Chip GateMate A2 EVB · MX25R6435F",
+    "verification": {"jtag_sram": "reference_image", "jtag_flash": "reference_image", "spi_sram": "reference_image", "spi_flash": "reference_image"},
+    "part": "CCGM1A2",
+    "family": "gate_mate",
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "CCGM1A2 Die 1A", "idcode": 536870913, "mask": 4294967295, "ir": 6 },
+      { "name": "CCGM1A2 Die 1B", "idcode": 536870913, "mask": 4294967295, "ir": 6 }
+    ],
+    "default_hz": 1000000,
+    "max_hz": 25000000,
+    "flash_bytes": 8388608,
+    "boot_nor": { "model": "Macronix MX25R6435F", "jedec": 12724247 },
+    "passive_spi_hz": 1000000,
+    "direct_flash": {
+      "model": "Macronix MX25R6435F",
+      "jedec": [194, 40, 23],
+      "bytes": 8388608,
+      "voltage_mv": [2375, 2625],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "",
+    "name": "PiStorm · Altera MAX II EPM240",
+    "verification": {"jtag_flash": "reference_image"},
+    "part": "EPM240",
+    "family": "max_cpld",
+    "flash_only": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "EPM240", "idcode": 34214109, "mask": 268435455, "ir": 10 }
+    ],
+    "default_hz": 100000,
+    "max_hz": 100000
+  },
+  {
+    "board_id": "",
+    "name": "PiStorm · Altera MAX II EPM570",
+    "verification": {"jtag_flash": "reference_image"},
+    "part": "EPM570",
+    "family": "max_cpld",
+    "flash_only": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "EPM570", "idcode": 34218205, "mask": 268435455, "ir": 10 }
+    ],
+    "default_hz": 100000,
+    "max_hz": 100000
+  },
+  {
+    "board_id": "",
+    "name": "PiStorm · Altera MAX V 5M240Z",
+    "verification": {"jtag_flash": "reference_image"},
+    "part": "5M240Z",
+    "family": "max_cpld",
+    "flash_only": true,
+    "target_tap": 0,
+    "tap_chain": [
+      { "name": "5M240Z", "idcode": 34230493, "mask": 268435455, "ir": 10 }
+    ],
+    "default_hz": 100000,
+    "max_hz": 100000
+  },
+  {
+    "board_id": "megapill_ag10kl144",
+    "name": "AGM MegaPill · AG10KL144",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "AG10KL144",
+    "family": "agm_mega_pill",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U3 · Winbond W25Q16JVSSIQ",
+      "jedec": [239, 64, 21],
+      "bytes": 2097152,
+      "voltage_mv": [2700, 3600],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "megapill_ag10kl144h",
+    "name": "AGM MegaPill · AG10KL144H",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "AG10KL144H",
+    "family": "agm_mega_pill",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U3 · Winbond W25Q16JVSSIQ",
+      "jedec": [239, 64, 21],
+      "bytes": 2097152,
+      "voltage_mv": [2700, 3600],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "mpf300t_video_kit",
+    "name": "Microchip PolarFire MPF300T Video Kit",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "MPF300T-1FCG1152E",
+    "family": "polar_fire_video",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 10000000,
+    "max_hz": 10000000,
+    "direct_flash": {
+      "model": "U30 · Micron MT25QL01GBBB8ESF-0SIT",
+      "jedec": [32, 186, 33],
+      "bytes": 134217728,
+      "voltage_mv": [2700, 3600],
+      "max_hz": 10000000
+    }
+  },
+  {
+    "board_id": "quickfeather_eos_s3",
+    "name": "QuickLogic QuickFeather",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "EOS S3 eFPGA",
+    "family": "quick_logic_qorc",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "U3 · GigaDevice GD25Q16C",
+      "jedec": [200, 64, 21],
+      "bytes": 2097152,
+      "voltage_mv": [2700, 3600],
+      "max_hz": 1000000
+    }
+  },
+  {
+    "board_id": "qomu_eos_s3",
+    "name": "QuickLogic Qomu",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "EOS S3 eFPGA",
+    "family": "quick_logic_qorc",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 1000000,
+    "direct_flash": {
+      "model": "U4 · GigaDevice GD25Q16C",
+      "jedec": [200, 64, 21],
+      "bytes": 2097152,
+      "voltage_mv": [2700, 3600],
+      "max_hz": 1000000
+    }
+  },
+  {
+    "board_id": "slg47910_shrike",
+    "name": "Vicharak Shrike v1.4",
+    "verification": {"spi_sram": "reference_image"},
+    "part": "SLG47910",
+    "family": "forge_fpga",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 16000000,
+    "passive_spi_hz": 16000000,
+    "configuration_io_mv": [3135, 3465]
+  },
+  {
+    "board_id": "slg47910_logiccard",
+    "name": "LogicCard · W25Q80DV",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "SLG47910V",
+    "family": "forge_fpga",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 16000000,
+    "direct_flash": {
+      "model": "Winbond W25Q80DV",
+      "jedec": [239, 64, 20],
+      "bytes": 1048576,
+      "voltage_mv": [3135, 3465],
+      "max_hz": 16000000
+    }
+  },
+  {
+    "board_id": "slg47910_socket",
+    "name": "Renesas ForgeFPGA SLG47910 Socket Adapter",
+    "verification": {"spi_flash": "reference_image"},
+    "part": "SLG47910",
+    "family": "forge_fpga",
+    "target_tap": 0,
+    "tap_chain": [],
+    "default_hz": 1000000,
+    "max_hz": 16000000,
+    "direct_flash": {
+      "model": "Renesas AT25FF041A",
+      "jedec": [31, 68, 8],
+      "bytes": 524288,
+      "voltage_mv": [1650, 3600],
+      "max_hz": 16000000
+    }
+  }
+]

@@ -1,0 +1,5 @@
+WCH and GigaDevice supplements use public manufacturer ordering tables, datasheets and the target metadata sources listed in vendor-part-supplements.tsv.
+
+Inventory from 615 public CMSIS-Pack descriptors supplied in index.tsv.
+
+Only normalized part names, memory geometry, and connection metadata are copied from the DFPs.

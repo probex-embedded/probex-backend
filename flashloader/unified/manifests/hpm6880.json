@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "target": "HPM6880",
+  "board": "hpm6800evk",
+  "expected_idcode": "0x1000563d",
+  "xlen_bytes": 4,
+  "remote_firmware": {
+    "schema_version": 1,
+    "target": {
+      "name": "HPM6880",
+      "idcodes": [
+        "0x1000563d"
+      ],
+      "xlen_bytes": 4
+    },
+    "image": {
+      "file": "../hpm_xpi_flash.bin",
+      "sha256": "2293508c0693867bcba9170ac9d3fd10bee033082cf8e635ef52334fb6d71fdf",
+      "format": "raw-pic-v1",
+      "alignment": 4,
+      "max_size": "0x00020000"
+    },
+    "placement": {
+      "fixed_load_address": "0x00000000",
+      "executable_ranges": [
+        {
+          "base": "0x00000000",
+          "size": "0x00040000"
+        }
+      ]
+    },
+    "writable_registers": [
+      "a0",
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6",
+      "a7"
+    ],
+    "readable_registers": [
+      "a0",
+      "a1"
+    ],
+    "memory_bindings": {
+      "workspace": {
+        "direction": "inout",
+        "ranges": [
+          {
+            "base": "0x00001050",
+            "size": "0x00003090"
+          }
+        ],
+        "alignment": 4,
+        "max_length": "0x00003090"
+      },
+      "stack": {
+        "direction": "inout",
+        "ranges": [
+          {
+            "base": "0x000040e0",
+            "size": "0x00000fc0"
+          }
+        ],
+        "alignment": 16,
+        "max_length": "0x00000fc0"
+      }
+    },
+    "entries": {
+      "init": {
+        "entry_offset": "0x00",
+        "completion_offset": "0x04",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "erase": {
+        "entry_offset": "0x06",
+        "completion_offset": "0x0a",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "program": {
+        "entry_offset": "0x0c",
+        "completion_offset": "0x10",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "read": {
+        "entry_offset": "0x12",
+        "completion_offset": "0x16",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "get_info": {
+        "entry_offset": "0x18",
+        "completion_offset": "0x1c",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "erase_chip": {
+        "entry_offset": "0x1e",
+        "completion_offset": "0x22",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "deinit": {
+        "entry_offset": "0x24",
+        "completion_offset": "0x28",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "verify_checksum": {
+        "entry_offset": "0x2a",
+        "completion_offset": "0x2e",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "program_ping_pong": {
+        "entry_offset": "0x30",
+        "completion_offset": "0x34",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "program_ping_pong_compressed": {
+        "entry_offset": "0x36",
+        "completion_offset": "0x3a",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "recover_erase": {
+        "entry_offset": "0x3c",
+        "completion_offset": "0x40",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "read_jedec_id": {
+        "entry_offset": "0x42",
+        "completion_offset": "0x46",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "read_flash_identity": {
+        "entry_offset": "0x42",
+        "completion_offset": "0x46",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "read_flash_identity_v2": {
+        "entry_offset": "0x42",
+        "completion_offset": "0x46",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "read_sfdp": {
+        "entry_offset": "0x48",
+        "completion_offset": "0x4c",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      },
+      "export_runtime": {
+        "entry_offset": "0x4e",
+        "completion_offset": "0x52",
+        "completion_size": 2,
+        "timeout_seconds": 60,
+        "set_ra_to_completion": true,
+        "stack_pointer": "0x00005090",
+        "return_registers": [
+          "a0"
+        ],
+        "memory_bindings": [
+          "workspace",
+          "stack"
+        ]
+      }
+    }
+  },
+  "memory": {
+    "ilm": {
+      "base": "0x00000000",
+      "size": "0x00040000"
+    },
+    "dlm": {
+      "base": "0x00200000",
+      "size": "0x00040000"
+    }
+  },
+  "loader": {
+    "file": "../hpm_xpi_flash.bin",
+    "sha256": "2293508c0693867bcba9170ac9d3fd10bee033082cf8e635ef52334fb6d71fdf",
+    "load_address": "0x00000000",
+    "entry_offsets": {
+      "init": "0x00",
+      "erase": "0x06",
+      "program": "0x0c",
+      "read": "0x12",
+      "get_info": "0x18",
+      "erase_chip": "0x1e",
+      "deinit": "0x24",
+      "verify_checksum": "0x2a",
+      "program_ping_pong": "0x30",
+      "program_ping_pong_compressed": "0x36",
+      "recover_erase": "0x3c",
+      "read_jedec_id": "0x42",
+      "read_flash_identity": "0x42",
+      "read_flash_identity_v2": "0x42",
+      "read_sfdp": "0x48",
+      "export_runtime": "0x4e"
+    },
+    "completion": "ebreak",
+    "info_words": 4,
+    "source": "shared unified HPM XPI loader; HPM6880EVK XPI configuration is passed at runtime"
+  },
+  "workspace": {
+    "info_address": "0x00001050",
+    "stack_top": "0x00005090",
+    "preserve_base": "0x00000000",
+    "preserve_size": "0x000050a0",
+    "data_address": "0x00001050",
+    "data_size": "0x00003090"
+  },
+  "xpi_nor": {
+    "flash_base": "0x80000000",
+    "controller_base": "0xf3000000",
+    "configuration_header": "0xfcf90001",
+    "option0": "0x00000007",
+    "option1": "0x00000000"
+  },
+  "safety": {
+    "probe_operations": [
+      "init",
+      "get_info",
+      "read"
+    ],
+    "destructive_operations_enabled": true,
+    "notes": "Destructive operations are available through bounded self-restoring HIL paths; chip erase remains unavailable."
+  }
+}

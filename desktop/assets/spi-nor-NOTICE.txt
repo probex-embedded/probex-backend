@@ -1,0 +1,55 @@
+ProbeX Direct SPI NOR catalog source snapshots
+
+The catalog records device facts, including model names, capacities, nominal
+supplies, operating ranges and JEDEC IDs. Each record links to its sources.
+Catalog entries with unconfirmed operating geometry use on-device SFDP.
+
+Original tables
+
+SFUD, commit 6b4bef82e6c603b783a17968f1b75da89cc5e2f8, MIT
+https://github.com/armink/SFUD/tree/6b4bef82e6c603b783a17968f1b75da89cc5e2f8/sfud
+Input sfud_flash_def.h. See SFUD-LICENSE.txt.
+
+openFPGALoader, commit ea44bb1beab9057da40815ef34df3e5b05938e76, Apache-2.0
+Copyright (C) 2021 Gwenhael Goavec-Merou
+https://github.com/trabucayre/openFPGALoader/blob/ea44bb1beab9057da40815ef34df3e5b05938e76/src/spiFlashdb.hpp
+Input spiFlashdb-current.hpp. See pyocd-LICENSE.txt for Apache-2.0.
+
+Zephyr device tree records, commit 9f0253dcc66c, Apache-2.0
+https://github.com/zephyrproject-rtos/zephyr/tree/9f0253dcc66c
+Source-specific Zephyr records extracted by spiflash under Apache-2.0.
+Input spiflash-records.json from commit bd21b65e79e4d1fdc2d0bd1d22a9b8018715178e.
+https://github.com/mithro/spiflash/blob/bd21b65e79e4d1fdc2d0bd1d22a9b8018715178e/src/spiflash/data/records.json
+The generator imports only records marked as Zephyr serial NOR.
+
+Manufacturer sources
+
+GigaDevice, gigadevice.html
+https://www.gigadevice.com/product/flash/spi-nor-flash
+Winbond, winbond.txt, extracted with pdftotext -layout
+https://winbond.com/export/sites/winbond/product-selection-guide/file/2026-Product-Selection-Guide-Winbond-Code-Storage-Flash-Memory.pdf
+Macronix, macronix-all.html
+https://www.macronix.com/CachePages/zh-tw-Product-NORFlash-SerialFlash.aspx
+Puya, puya-*.html
+https://www.puyasemi.com/l_xilie218.html
+https://www.puyasemi.com/l_xilie217.html
+https://www.puyasemi.com/h_xilie519.html
+https://www.puyasemi.com/h_xilie831.html
+https://www.puyasemi.com/h_xilie_2_3v_3_6v.html
+https://www.puyasemi.com/u_xilie.html
+https://www.puyasemi.com/n_xilie.html
+XMC, xmc-1.json through xmc-11.json, pages of the product selector
+https://www.xmcwh.com/product/getProductList?nodetype=21&keyword=&content_keywords=&description=&page=1&page_size=10&catalog=
+XTX, xtx-get-en.json
+https://www.xtxtech.com/en/api/v1/ProductHandler.aspx?action=GetProductList&lcid=64
+Giantec, giantec-industrial.html and giantec-auto.html
+https://en.giantec-semi.com/NOR-Flash/Industrial-NOR-Flash
+https://en.giantec-semi.com/NOR-Flash/Automotive-NOR-Flash
+ISSI, model stems and rails checked against the SPI NOR selection guide
+https://www.issi.com/WW/pdf/PSG.pdf#page=9
+https://www.issi.com/WW/pdf/ISSI_SPI.pdf
+
+Additional JEDEC IDs are taken from the individual datasheet tables and the
+NationalChip compatibility list. The generator accepts reviewed datasheet ID
+records as datasheet-ids.json.
+https://document.nationalchip.com/en/hardware/外部器件兼容性列表/外部器件兼容性列表/

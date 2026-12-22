@@ -1,0 +1,28 @@
+// Copyright (c) HPMicro
+// SPDX-License-Identifier: BSD-3-Clause
+// Converted from boards/openocd/boards/hpm6200evk.cfg
+// SHA256 713955f2659381d7096ebd2e46f861ffa09a88f2c403f8a7b0531b62f6a2117b
+// Flash declarations are retained in manifest.json, not executed here.
+int ResetTarget(void) {
+  PROBEX_ResetHalt();
+  PROBEX_SYS_Sleep(1);
+  PROBEX_TARGET_Halt();
+  return 0;
+}
+int init_clock(void) {
+  PROBEX_MEM_WriteU32(0xf4000800, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000810, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000820, 0xffffffff);
+  PROBEX_MEM_WriteU32(0xf4000830, 0xffffffff);
+  // OpenOCD echo "clocks has been enabled!"
+  return 0;
+}
+int PROBEX_ResetInit(void) {
+  ResetTarget();
+  init_clock();
+  return 0;
+}
+int SetupTarget(void) {
+  ResetTarget();
+  return 0;
+}

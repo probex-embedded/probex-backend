@@ -1,0 +1,2249 @@
+{
+  "schema_version": 1,
+  "note": "The board values this component needs and the daemon cannot supply. Copied from the qualified target data rather than retyped. CONTRACTS.md \u00a73.5 keeps this side's target knowledge out of the daemon: the daemon executes mechanisms, and this says which mechanism a board's reset profile name means and which address ranges are flash. **One field was dropped.** The source carries `halt_after: \"unsupported\"` on all seven reset profiles of all fourteen boards, which would say no profile can halt - while CONTRACTS.md \u00a73.5 says `ResetKind::Ndm` can, by writing NDMRESET and HALTREQ in the same DMCONTROL write. The contract is the authority on what a mechanism does, so the request's `halt` goes to the daemon and the daemon answers; a field this component would ignore is dead data, and keeping it would have hidden the disagreement rather than recording it. **Three fields were added.** `part_number`, `family` and `xpi_controller` say which part an EVK carries and which controller that part's flash hangs from; they come from the same qualified catalog the reset profiles do (the `boards` entries of the SoC catalog, which the flashloader manifests under `flashloader/targets/*/manifest.json` already agree with). They are here because a person who has an EVK knows the board and not the part number, and the workbench needs both: the board's memory map and reset profiles, and the part's XPI controller and clock family. Deriving one from the other by name is what this replaces. **All twelve boards, not three.** The reference tree names twelve HPMicro EVKs and carries a qualified file for each, so every one is here: a person with an hpm6750evkmini or an hpm5e00evk was told this build had never heard of their board. The reset profiles, the memory map GDB is handed and the part each board carries come from the reference's per-board file and its SoC catalog; the browsable map comes from the SDK's own linker script for the part, which is where it always came from - with the flash length taken from the board's yaml rather than the linker's expression, because `_flash_size - 0x3000` is what the linker may use and not how big the chip is. **All twelve boards, not three.** The reference tree names twelve HPMicro EVKs and carries a qualified file for each, so every one is here: a person holding an hpm6750evkmini or an hpm5e00evk was told this build had never heard of their board. The reset profiles, the memory map GDB is handed and the part each board carries come from the reference's per-board file and its SoC catalog; the browsable map comes from the SDK's own linker script for the part, which is where it always came from. Two things the linker script does not answer are settled here: the flash length is the board's own yaml size rather than the linker's expression, because `_flash_size - 0x3000` is what the linker may use and not how big the chip is; and a region the linker starts past the beginning of its block is widened to the block, because reserving a boot header does not stop the rest being RAM.",
+  "boards": {
+    "ch32v407vet6": {
+      "part_number": "CH32V407VET6",
+      "family": "CH32V407",
+      "debug_transports": ["wch_sdi", "wch_rvswd"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Flash boot alias", "start": "0x00000000", "length": "0x80000", "blocksize": "0x1000"},
+        {"type": "flash", "label": "Code Flash", "start": "0x08000000", "length": "0x80000", "blocksize": "0x1000"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x32000"}
+      ]
+    },
+    "ch32x315": {
+      "part_number": "CH32X315",
+      "family": "CH32X315",
+      "debug_transports": ["wch_sdi", "wch_rvswd"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Flash boot alias", "start": "0x00000000", "length": "0x78000", "blocksize": "0x1000"},
+        {"type": "flash", "label": "Code Flash", "start": "0x08000000", "length": "0x78000", "blocksize": "0x1000"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x10000"}
+      ]
+    },
+    "GD32VF103C-START": {
+      "part_number": "GD32VF103CBT6",
+      "family": "GD32VF103",
+      "debug_transports": ["jtag4_wire"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Main Flash", "start": "0x08000000", "length": "0x20000", "blocksize": "0x400"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x8000"}
+      ]
+    },
+    "GD32VF103R-START": {
+      "part_number": "GD32VF103RBT6",
+      "family": "GD32VF103",
+      "debug_transports": ["jtag4_wire"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Main Flash", "start": "0x08000000", "length": "0x20000", "blocksize": "0x400"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x8000"}
+      ]
+    },
+    "GD32VF103T-START": {
+      "part_number": "GD32VF103TBU6",
+      "family": "GD32VF103",
+      "debug_transports": ["jtag4_wire"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Main Flash", "start": "0x08000000", "length": "0x20000", "blocksize": "0x400"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x8000"}
+      ]
+    },
+    "GD32VF103V-EVAL": {
+      "part_number": "GD32VF103VBT6",
+      "family": "GD32VF103",
+      "debug_transports": ["jtag4_wire"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Main Flash", "start": "0x08000000", "length": "0x20000", "blocksize": "0x400"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x8000"}
+      ]
+    },
+    "hpm5100evk": {
+      "debug_transports": ["jtag4_wire", "cjtag2_wire_oscan1"],
+      "part_number": "HPM5151xPEx",
+      "family": "HPM5100",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000",
+          "sba_start": [
+            "0x011E0000"
+          ]
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0200000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm5300evk": {
+      "part_number": "HPM5361xCBx",
+      "family": "HPM5300",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0400000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm5301evklite": {
+      "part_number": "HPM5301xEGx",
+      "family": "HPM5300",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0400000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm5e00evk": {
+      "part_number": "HPM5E31xGNx",
+      "family": "HPM5E00",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0200000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm6200evk": {
+      "debug_transports": ["jtag4_wire", "cjtag2_wire_oscan1"],
+      "part_number": "HPM6280xPAx",
+      "family": "HPM6200",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427156,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x0003C000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x0003C000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x010BC000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0300000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm6300evk": {
+      "part_number": "HPM6360xPAx",
+      "family": "HPM6300",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427156,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x00080000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x00080000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0300000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm6750evk": {
+      "part_number": "HPM6750xVMx",
+      "family": "HPM6700",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427156,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01000000",
+            "0x01180000"
+          ]
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01040000",
+            "0x011C0000"
+          ]
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x0117C000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0300000",
+          "length": "0x00008000"
+        },
+        {
+          "label": "APB SRAM",
+          "type": "ram",
+          "start": "0xF40F0000",
+          "length": "0x00002000"
+        },
+        {
+          "label": "ILM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01040000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "ILM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01180000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x011C0000",
+          "length": "0x00040000"
+        }
+      ]
+    },
+    "hpm6750evk2": {
+      "debug_transports": ["jtag4_wire", "cjtag2_wire_oscan1"],
+      "part_number": "HPM6750xVMx",
+      "family": "HPM6700",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427156,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01000000",
+            "0x01180000"
+          ]
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01040000",
+            "0x011C0000"
+          ]
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x0117C000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0300000",
+          "length": "0x00008000"
+        },
+        {
+          "label": "APB SRAM",
+          "type": "ram",
+          "start": "0xF40F0000",
+          "length": "0x00002000"
+        },
+        {
+          "label": "ILM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01040000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "ILM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01180000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x011C0000",
+          "length": "0x00040000"
+        }
+      ]
+    },
+    "hpm6750evkmini": {
+      "part_number": "HPM6750xVMx",
+      "family": "HPM6700",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427156,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094427152,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094427164,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00800000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00800000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01000000",
+            "0x01180000"
+          ]
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000",
+          "sba_start": [
+            "0x01040000",
+            "0x011C0000"
+          ]
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01080000",
+          "length": "0x000C0000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x0117C000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0300000",
+          "length": "0x00008000"
+        },
+        {
+          "label": "APB SRAM",
+          "type": "ram",
+          "start": "0xF40F0000",
+          "length": "0x00002000"
+        },
+        {
+          "label": "ILM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV0",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01040000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "ILM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x01180000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM_SLV1",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x011C0000",
+          "length": "0x00040000"
+        }
+      ]
+    },
+    "hpm6800evk": {
+      "part_number": "HPM6880xBDx",
+      "family": "HPM6800",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x00080000"
+        },
+        {
+          "type": "ram",
+          "start": "0xF0400000",
+          "length": "0x00008000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00080000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x00080000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0400000",
+          "length": "0x00008000"
+        },
+        {
+          "label": "APB SRAM",
+          "type": "ram",
+          "start": "0xF4130000",
+          "length": "0x00002000"
+        }
+      ]
+    },
+    "hpm6e00evk": {
+      "part_number": "HPM6E80xVMx",
+      "family": "HPM6E00",
+      "xpi_controller": "xpi0",
+      "cores": 2,
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00040000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x000C0000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x01000000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00040000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x000C0000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x012FC000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0200000",
+          "length": "0x00008000"
+        }
+      ]
+    },
+    "hpm6p00evk": {
+      "part_number": "HPM6P81xRTx",
+      "family": "HPM6P00",
+      "xpi_controller": "xpi0",
+      "reset": [
+        {
+          "id": "auto",
+          "class": "auto",
+          "mechanism": "ndm-then-gpcr-soft",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "hpm-reset",
+          "class": "private",
+          "mechanism": "gpcr-soft-reset",
+          "gpcr": {
+            "ir_addr": 24,
+            "ir_data": 25,
+            "ir_bits": 5,
+            "address_bits": 16,
+            "address": 1,
+            "mask": 2147483648
+          },
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 10,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "trst",
+          "class": "trst",
+          "mechanism": "tms-sequence",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 5000
+          }
+        },
+        {
+          "id": "soc-cold-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 0,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "soc-hot-reset",
+          "class": "soc-register",
+          "mechanism": "writes",
+          "writes": [
+            {
+              "addr": 4094689296,
+              "value": 2147483648,
+              "mask": 2147483648
+            },
+            {
+              "addr": 4094689308,
+              "value": 1000,
+              "mask": 4294967295
+            }
+          ],
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 50,
+            "max_ms": 1000
+          }
+        },
+        {
+          "id": "pin-reset",
+          "class": "pin",
+          "mechanism": "gpio",
+          "delay": {
+            "min_required_ms": 0,
+            "default_ms": 25,
+            "max_ms": 1000
+          }
+        }
+      ],
+      "memory": [
+        {
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x00020000"
+        },
+        {
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000",
+          "blocksize": "0x00001000"
+        }
+      ],
+      "workspace": [
+        {
+          "label": "XPI0 Flash",
+          "type": "flash",
+          "start": "0x80000000",
+          "length": "0x00100000"
+        },
+        {
+          "label": "ILM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00000000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "DLM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0x00200000",
+          "length": "0x00020000"
+        },
+        {
+          "label": "AXI SRAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x01200000",
+          "length": "0x0003C000"
+        },
+        {
+          "label": "Share RAM",
+          "cpu_cache": "pma_dependent",
+          "type": "ram",
+          "start": "0x0123C000",
+          "length": "0x00004000"
+        },
+        {
+          "label": "AHB SRAM",
+          "cpu_cache": "fixed_noncacheable",
+          "type": "ram",
+          "start": "0xF0200000",
+          "length": "0x00008000"
+        }
+      ]
+    }
+  }
+}

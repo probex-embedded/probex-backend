@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// SRC_SCR.BT_RELEASE_M4 and the two MEM-AP assignments are documented by NXP.
+int SetupTarget(void) {
+    if (PROBEX_ARM_SelectAP(0) != 0 || (PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0) != 0xC270) {
+        PROBEX_SYS_Report("i.MX RT11xx Cortex-M7 is unavailable on MEM-AP 0.");
+        return -1;
+    }
+    return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+    if ((PROBEX_MEM_ReadU32(0x40C04000) & 1) == 0) {
+        return 0;
+    }
+    if (PROBEX_ARM_SelectAP(1) != 0) {
+        PROBEX_SYS_Report("Unable to check the running Cortex-M4 before FlexSPI1 programming.");
+        return -1;
+    }
+    U32 status = PROBEX_MEM_ReadU32(0xE000EDF0);
+    if (PROBEX_ARM_SelectAP(0) != 0 || status == 0xFFFFFFFF || (status & 0x20000) == 0) {
+        PROBEX_SYS_Report("Halt Cortex-M4 before programming its shared FlexSPI1 NOR.");
+        return -1;
+    }
+    return 0;
+}

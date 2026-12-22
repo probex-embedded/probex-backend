@@ -1,0 +1,10 @@
+// Copyright (c) 2021 Huada Semiconductor Corporation
+// Copyright (c) 2026 Arm Limited
+// SPDX-License-Identifier: Apache-2.0
+// Adapted from pyOCD v0.46.1 pyocd/target/builtin/target_HC32F4A0.py.
+int SetupTarget(void) {
+    PROBEX_MEM_WriteU32(0xE0042020, 0x007FFFFF);
+    PROBEX_MEM_WriteU32(0xE0042028, 0x00000FFF);
+    PROBEX_MEM_WriteU32(0xE0042024, 0);
+    return 0;
+}

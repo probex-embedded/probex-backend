@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Register definitions and reset/DMA sequence from NXP's MCXE3xx SDK and DFP.
+
+const U32 mc_me = 0x402DC000;
+const U32 tcd = 0x40210000;
+const U32 dma_clocks = 0x18;  // eDMA and TCD0 in PRTN1_COFB0
+U32 saved_clocks;
+U32 saved_partition;
+U32 saved_channel;
+U32 saved_descriptor[8];
+int restore_clocks;
+int restore_descriptor;
+
+int SetupTarget(void) {
+    U32 sda = PROBEX_ARM_APRead(7, 0xFC);
+    if ((sda & 0x0FFFFFFF) != 0x001C0040) {  // SDA_AP.ID
+        PROBEX_SYS_Report("MCXE3xx SDA access port is unavailable.");
+        return -1;
+    }
+    PROBEX_ARM_APWrite(7, 0x80, 0x300000F0);  // SDA_AP.DBGENCTRL
+    if (core_ap == 5) {
+        PROBEX_ARM_SelectAP(4);
+        U32 core_state = PROBEX_MEM_ReadU32(mc_me + 0x168);
+        if (core_state == 0xFFFFFFFF || (core_state & 1) == 0) {
+            PROBEX_SYS_Report("Start Cortex-M7 core 1 from the primary firmware before attaching.");
+            return -1;
+        }
+    }
+    PROBEX_ARM_SelectAP(core_ap);
+    if ((PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0) != 0xC270) {
+        PROBEX_SYS_Report("MCXE3xx Cortex-M7 is unavailable on the selected MEM-AP.");
+        return -1;
+    }
+    return 0;
+}
+
+int ResetTarget(void) {
+    if (core_ap == 5) {
+        PROBEX_SYS_Report("Reset the device through core 0, then attach after core 1 starts.");
+        return -1;
+    }
+    // MDM_AP.MDMAPCTL functional reset with a primary debug halt request.
+    PROBEX_ARM_APWrite(6, 0x04, 0x00400B00);
+    PROBEX_ARM_APWrite(6, 0x04, 0x00400B20);
+    PROBEX_ARM_APWrite(6, 0x04, 0x00400B00);
+    PROBEX_ARM_APWrite(6, 0x04, 0x00400000);
+    U32 started = PROBEX_GetTime();
+    while ((PROBEX_ARM_APRead(6, 0) & 6) != 0) {
+        if (PROBEX_GetTime() - started >= 500) {
+            PROBEX_SYS_Report("MCXE3xx functional reset did not release.");
+            return -1;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    return SetupTarget();
+}
+
+void UpdatePartition(U32 config, U32 clocks) {
+    PROBEX_MEM_WriteU32(mc_me + 0x330, clocks);
+    PROBEX_MEM_WriteU32(mc_me + 0x300, config);
+    PROBEX_MEM_WriteU32(mc_me + 0x304, 1);
+    PROBEX_MEM_WriteU32(mc_me, 0x5AF0);
+    PROBEX_MEM_WriteU32(mc_me, 0xA50F);
+}
+
+int WaitPartition(U32 expected) {
+    U32 started = PROBEX_GetTime();
+    while ((PROBEX_MEM_ReadU32(mc_me + 0x304) & 1) != 0 ||
+           (PROBEX_MEM_ReadU32(mc_me + 0x310) & dma_clocks) != expected) {
+        if (PROBEX_GetTime() - started >= 250) {
+            PROBEX_SYS_Report("MCXE3xx eDMA clock update did not complete.");
+            return -1;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    return 0;
+}
+
+// Read-only checks shared by halted debug sessions and full downloads.
+int CheckDebugFlash(void) {
+    const U32 base = 0x20400000;
+    U32 start = PROBEX_DFP_HookValue(0);
+    U32 length = (PROBEX_DFP_HookValue(1) + 7) & ~7;
+    if (length == 0 || length > work_ram_size || start < base ||
+        (start & 7) != 0 || start - base > work_ram_size - length) {
+        PROBEX_SYS_Report("Use the MCXE3xx Flashloader work RAM at 0x20400000.");
+        return -1;
+    }
+    // SIUL2.MIDR2 reports the code and data Flash sizes of the connected part.
+    if ((PROBEX_MEM_ReadU32(0x40290008) & 0xFFF) != flash_sizes) {
+        PROBEX_SYS_Report("MCXE3xx Flash geometry differs from the selected device.");
+        return -1;
+    }
+    if (dual_core) {
+        U32 core_state = PROBEX_MEM_ReadU32(mc_me + 0x168);
+        U32 mdm_status = PROBEX_ARM_APRead(6, 0);
+        if (core_state == 0xFFFFFFFF || mdm_status == 0xFFFFFFFF ||
+            ((core_state & 1) != 0 && (mdm_status & 0x2000) == 0)) {
+            PROBEX_SYS_Report("Halt Cortex-M7 core 1 before programming shared Flash.");
+            return -1;
+        }
+    }
+    return 0;
+}
+
+int PrepareFlashWorkArea(void) {
+    U32 start = PROBEX_DFP_HookValue(0);
+    U32 length = (PROBEX_DFP_HookValue(1) + 7) & ~7;
+    if (CheckDebugFlash() != 0) {
+        return -1;
+    }
+    saved_partition = PROBEX_MEM_ReadU32(mc_me + 0x300);
+    saved_clocks = PROBEX_MEM_ReadU32(mc_me + 0x330);
+    if ((saved_clocks & dma_clocks) != dma_clocks || (saved_partition & 1) == 0) {
+        restore_clocks = 1;
+        UpdatePartition(saved_partition | 1, saved_clocks | dma_clocks);
+    }
+    if (WaitPartition(dma_clocks) != 0) {
+        return -1;
+    }
+    // Do not unfreeze the application's DMA or reconfigure it while active.
+    if ((PROBEX_MEM_ReadU32(0x4020C000) & 0x80000022) != 0) {
+        PROBEX_SYS_Report("The MCXE3xx eDMA engine is active or frozen.");
+        return -1;
+    }
+    saved_channel = PROBEX_MEM_ReadU32(tcd);
+    // Leave an application's requests and completion/error status intact.
+    if ((saved_channel & 0xC0000003) != 0 ||
+        (PROBEX_MEM_ReadU32(tcd + 4) & 0x80000000) != 0 ||
+        (PROBEX_MEM_ReadU32(tcd + 8) & 1) != 0) {
+        PROBEX_SYS_Report("eDMA channel 0 is in use. Stop the DMA workload before programming.");
+        return -1;
+    }
+    U32 i = 0;
+    while (i < 8) {
+        saved_descriptor[i] = PROBEX_MEM_ReadU32(tcd + 0x20 + i * 4);
+        i++;
+    }
+    restore_descriptor = 1;
+    PROBEX_MEM_WriteU32(tcd, saved_channel & ~4); // Suppress channel error IRQ during the transfer.
+    // Repeated 64-bit source, consecutive 64-bit SRAM stores, one major loop.
+    // Match the DFP's source and use a software start, independent of DMAMUX.
+    PROBEX_MEM_WriteU32(tcd + 0x20, 0x00400000);
+    PROBEX_MEM_WriteU32(tcd + 0x24, 0x03030000);
+    PROBEX_MEM_WriteU32(tcd + 0x28, length);
+    PROBEX_MEM_WriteU32(tcd + 0x2C, 0);
+    PROBEX_MEM_WriteU32(tcd + 0x30, start);
+    PROBEX_MEM_WriteU32(tcd + 0x34, 0x00010008);
+    PROBEX_MEM_WriteU32(tcd + 0x38, 0 - length);
+    PROBEX_MEM_WriteU32(tcd + 0x3C, 0x00010001);
+    U32 started = PROBEX_GetTime();
+    while ((PROBEX_GetTime() - started) < 500) {
+        if ((PROBEX_MEM_ReadU32(tcd + 4) & 0x80000000) != 0) {
+            break;
+        }
+        if ((PROBEX_MEM_ReadU32(tcd) & 0xC0000000) == 0x40000000) {
+            return 0;
+        }
+        PROBEX_SYS_Sleep(1);
+    }
+    PROBEX_SYS_Report("eDMA could not initialize the MCXE3xx Flashloader work RAM.");
+    return -1;
+}
+
+int FinishFlashWorkArea(void) {
+    if (restore_descriptor) {
+        U32 status = PROBEX_MEM_ReadU32(tcd);
+        if ((status & 0x80000000) != 0) {
+            PROBEX_SYS_Report("eDMA is still active. Reset the target before retrying.");
+            return -1;
+        }
+        PROBEX_MEM_WriteU32(tcd, saved_channel | (status & 0x40000000));
+        U32 pending_error = PROBEX_MEM_ReadU32(tcd + 4) & 0x80000000;
+        if (pending_error != 0) {
+            PROBEX_MEM_WriteU32(tcd + 4, pending_error);
+        }
+        U32 i = 0;
+        while (i < 8) {
+            PROBEX_MEM_WriteU32(tcd + 0x20 + i * 4, saved_descriptor[i]);
+            i++;
+        }
+        restore_descriptor = 0;
+    }
+    if (restore_clocks) {
+        UpdatePartition(saved_partition, saved_clocks);
+        if (WaitPartition((saved_partition & 1) != 0 ? saved_clocks & dma_clocks : 0) != 0) {
+            return -1;
+        }
+        restore_clocks = 0;
+    }
+    return 0;
+}

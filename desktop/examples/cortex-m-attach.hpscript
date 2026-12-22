@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+// The SWD link is established before this hook. Vendor initialization that
+// only needs DP/AP access can be performed here, before MEM-AP accesses.
+int InitTarget(void) {
+    U32 dp_id = PROBEX_ARM_DPRead(0);
+    PROBEX_SYS_Report1("SWD DP ID: ", (int)dp_id);
+    return 0;
+}
+
+// The DP has been powered by the host. This example simply reports the core.
+int SetupTarget(void) {
+    U32 cpuid = PROBEX_MEM_ReadU32(0xE000ED00);
+    PROBEX_SYS_Report1("Cortex-M CPUID: ", (int)cpuid);
+    return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+    PROBEX_SYS_Report("Preparing the target Flashloader");
+    return 0;
+}

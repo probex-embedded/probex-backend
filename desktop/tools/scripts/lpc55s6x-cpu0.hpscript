@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// LPC55S66 / LPC55S69 CPU0. NXP ES_LPC55S6x, sec. 3.7 (ROM.6).
+// https://www.nxp.com/docs/en/errata/ES_LPC55S6X.pdf
+
+U32 Cpu0DebugEnabled(void) {
+    // A closed MEM-AP can return a transfer fault. Clear it and try DM-AP.
+    U32 csw = (U32)PROBEX_DFP_Access(2, 0, 0, 1, 0x00, 0);
+    return csw != 0xFFFFFFFF && (csw & 0x00800040) != 0;
+}
+
+int SetupTarget(void) {
+    if (Cpu0DebugEnabled()) {
+        return 0;
+    }
+    if (PROBEX_ARM_APRead(2, 0xFC) != 0x002A0000) {
+        PROBEX_SYS_Report("LPC55S6x CPU0: unexpected debug mailbox ID.");
+        return -1;
+    }
+
+    PROBEX_ARM_APWrite(2, 0x00, 0x21);
+    PROBEX_DFP_DelayUs(100000);
+    if (PROBEX_ARM_APRead(2, 0x00) != 0) {
+        PROBEX_SYS_Report("LPC55S6x CPU0: debug mailbox did not leave reset.");
+        return -1;
+    }
+
+    // Request a normal debug session. ROM enforces the configured policy.
+    PROBEX_ARM_APWrite(2, 0x04, 7);
+    PROBEX_DFP_DelayUs(100000);
+    // Rev 0A does not return a status word for this command. Check MEM-AP
+    // instead of making a read that can stall on the mailbox return register.
+    if (!Cpu0DebugEnabled()) {
+        PROBEX_SYS_Report("LPC55S6x CPU0: debug remains closed. Check debug authorization.");
+        return -1;
+    }
+    return 0;
+}

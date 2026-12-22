@@ -1,0 +1,324 @@
+vendor	series	part	core	flash_start	flash_size	source	pack
+GigaDevice	GD32A103	GD32A103CBT7	Cortex-M4	0x8000000	0x20000	https://www.gd32mcu.com/en/download?kw=GD32A103	https://www.gd32mcu.com/download/agree/box_id/13/document_id/625/path_type/1
+GigaDevice	GD32A103	GD32A103RBT7	Cortex-M4	0x8000000	0x20000	https://www.gd32mcu.com/en/download?kw=GD32A103	https://www.gd32mcu.com/download/agree/box_id/13/document_id/625/path_type/1
+GigaDevice	GD32A103	GD32A103TBU7	Cortex-M4	0x8000000	0x20000	https://www.gd32mcu.com/en/download?kw=GD32A103	https://www.gd32mcu.com/download/agree/box_id/13/document_id/625/path_type/1
+GigaDevice	GD32A103	GD32A103VBT7	Cortex-M4	0x8000000	0x20000	https://www.gd32mcu.com/en/download?kw=GD32A103	https://www.gd32mcu.com/download/agree/box_id/13/document_id/625/path_type/1
+GigaDevice	GD32A490	GD32A490IIH7	Cortex-M4			https://www.gd32mcu.com/en/download?kw=GD32A490	https://www.gd32mcu.com/download/agree/box_id/13/document_id/534/path_type/1
+GigaDevice	GD32A490	GD32A490IKH7	Cortex-M4			https://www.gd32mcu.com/en/download?kw=GD32A490	https://www.gd32mcu.com/download/agree/box_id/13/document_id/534/path_type/1
+GigaDevice	GD32A490	GD32A490ZIT7	Cortex-M4			https://www.gd32mcu.com/en/download?kw=GD32A490	https://www.gd32mcu.com/download/agree/box_id/13/document_id/534/path_type/1
+GigaDevice	GD32A490	GD32A490ZKT7	Cortex-M4			https://www.gd32mcu.com/en/download?kw=GD32A490	https://www.gd32mcu.com/download/agree/box_id/13/document_id/534/path_type/1
+GigaDevice	GD32A503	GD32A503CBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503CCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503KBU3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503KCU3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503RBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503RCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503RDT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503VBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503VCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A503	GD32A503VDT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/405/path_type/1
+GigaDevice	GD32A508	GD32A508VET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A508	https://www.gd32mcu.com/download/agree/box_id/13/document_id/673/path_type/1
+GigaDevice	GD32A508	GD32A508ZET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A508	https://www.gd32mcu.com/download/agree/box_id/13/document_id/673/path_type/1
+GigaDevice	GD32A513	GD32A513CBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513CCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513KBU3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513KCU3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513RBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513RCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513RDT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513VBT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513VCT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32A513	GD32A513VDT3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32A513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/580/path_type/1
+GigaDevice	GD32C231	GD32C231C6T6	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231C6U6	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231C8T6	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231C8T7	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231C8U6	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231F6P6TR	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231F6V6TR	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231F8P6TR	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231F8P7TR	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231F8V6TR	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231G6U6TR	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231G8U6TR	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231G8U7TR	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231K6T6	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231K6U6	Cortex-M23	0x8000000	0x8000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231K8T6	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231K8U6	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231K8U7	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32C231	GD32C231S8T6	Cortex-M23	0x8000000	0x10000	https://www.gd32mcu.com/en/download?kw=GD32C231	https://www.gd32mcu.com/download/agree/box_id/13/document_id/702/path_type/1
+GigaDevice	GD32E513	GD32E513CCO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513CCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513CCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513CET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513RCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513RCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513RET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513VCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513VET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513VET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513ZCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E513	GD32E513ZET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E513	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E517	GD32E517VET6	Cortex-M33			https://www.gigadevice.com/product/mcu/mcus-product-selector/gd32e517vet6	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E517	GD32E517ZET6	Cortex-M33			https://www.gigadevice.com/product/mcu/mcus-product-selector/gd32e517zet6	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E518	GD32E518CET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E518	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E518	GD32E518RET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E518	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E518	GD32E518RET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E518	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E518	GD32E518VET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E518	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32E518	GD32E518ZET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32E518	https://www.gd32mcu.com/download/agree/box_id/13/document_id/605/path_type/1
+GigaDevice	GD32F502	GD32F502CBT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CCO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CEO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CGO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502CGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502KBU6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502KCU6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502KEU6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RBT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RCL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RCO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502REL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502REO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RGL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RGO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502RGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502VCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502VET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F502	GD32F502VGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F502	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CCO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CCO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CEO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CEO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CGO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CGO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503CGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503KCU6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503KCU7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503KEU6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503KEU7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCL7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503REL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503REL7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503REO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503REO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGL7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGO6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503RGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VCT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VET6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VGT6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F503	GD32F503VGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F503	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505CET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505CGO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505CGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505RET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505RGL7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505RGO7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505RGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505VET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F505	GD32F505VGT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F505	https://www.gd32mcu.com/download/agree/box_id/13/document_id/745/path_type/1
+GigaDevice	GD32F527	GD32F527IMK7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527IMT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527ISK7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527IST7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527RMT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527RST7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527VMT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527VST7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527ZMT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F527	GD32F527ZST7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F527	https://www.gd32mcu.com/download/agree/box_id/13/document_id/558/path_type/1
+GigaDevice	GD32F5HC	GD32F5HCPIQ6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F5HC	https://www.gd32mcu.com/download/agree/box_id/13/document_id/82/path_type/1
+GigaDevice	GD32F5HC	GD32F5HCPIQ7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F5HC	https://www.gd32mcu.com/download/agree/box_id/13/document_id/82/path_type/1
+GigaDevice	GD32F5HC	GD32F5HCRIL6	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32F5HC	https://www.gd32mcu.com/download/agree/box_id/13/document_id/82/path_type/1
+GigaDevice	GD32G553	GD32G553CET3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553CET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553CEU3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553CEU7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553MET3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553MET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553MEY7TR	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553QET3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553QET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553RET3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553RET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553VET3	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32G553	GD32G553VET7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32G553	https://www.gd32mcu.com/download/agree/box_id/13/document_id/660/path_type/1
+GigaDevice	GD32H737	GD32H737IGK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737IGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737IIK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737IIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737IMK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737IMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737VGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737VIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737VMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737ZGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737ZIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H737	GD32H737ZMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H737	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VGJ6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VIJ6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VMJ6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VMJ7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757VMT7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757ZGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757ZIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757ZMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H757	GD32H757ZMT7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H757	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IGK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IGK7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IGT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IIK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IIT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IMK6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IMK7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IMT6	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H759	GD32H759IMT7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H759	https://www.gd32mcu.com/download/agree/box_id/13/document_id/39/path_type/1
+GigaDevice	GD32H75E	GD32H75EYMJ7	Cortex-M7			https://www.gd32mcu.com/en/download?kw=GD32H75E	https://www.gd32mcu.com/download/agree/box_id/13/document_id/655/path_type/1
+GigaDevice	GD32M531	GD32M531CBT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531CCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531CZT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531RBT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531RCT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531RCT7T	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32M531	GD32M531RZT7	Cortex-M33			https://www.gd32mcu.com/en/download?kw=GD32M531	https://www.gd32mcu.com/download/agree/box_id/13/document_id/48/path_type/1
+GigaDevice	GD32VF103	GD32VF103C4T6	RISC-V	0x8000000	0x4000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103C6T6	RISC-V	0x8000000	0x8000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103C8T6	RISC-V	0x8000000	0x10000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103CBT6	RISC-V	0x8000000	0x20000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103R4T6	RISC-V	0x8000000	0x4000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103R6T6	RISC-V	0x8000000	0x8000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103R8T6	RISC-V	0x8000000	0x10000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103RBT6	RISC-V	0x8000000	0x20000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103T4U6	RISC-V	0x8000000	0x4000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103T6U6	RISC-V	0x8000000	0x8000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103T8U6	RISC-V	0x8000000	0x10000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103TBU6	RISC-V	0x8000000	0x20000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103V8T6	RISC-V	0x8000000	0x10000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VF103	GD32VF103VBT6	RISC-V	0x8000000	0x20000	https://www.gd32mcu.com/data/documents/datasheet/GD32VF103_Datasheet_Rev1.5.pdf	
+GigaDevice	GD32VW553	GD32VW553HIQ6	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553HIQ7	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553HMQ6	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553HMQ7	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553KIQ6	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553KIQ7	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553KMQ6	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+GigaDevice	GD32VW553	GD32VW553KMQ7	RISC-V			https://www.gigadevice.com.cn/product/mcu/wireless-mcus/gd32vw553-series/gd32vw553	
+WCH	CH32F103	CH32F103C6T6	Cortex-M3	0x8000000	0x8000	https://www.wch.cn/downloads/CH32F103DS0_PDF.html	https://www.wch.cn/downloads/CH32F103EVT_ZIP.html
+WCH	CH32F103	CH32F103C8T6	Cortex-M3	0x8000000	0x10000	https://www.wch.cn/downloads/CH32F103DS0_PDF.html	https://www.wch.cn/downloads/CH32F103EVT_ZIP.html
+WCH	CH32F103	CH32F103C8U6	Cortex-M3	0x8000000	0x10000	https://www.wch.cn/downloads/CH32F103DS0_PDF.html	https://www.wch.cn/downloads/CH32F103EVT_ZIP.html
+WCH	CH32F103	CH32F103R8T6	Cortex-M3	0x8000000	0x10000	https://www.wch.cn/downloads/CH32F103DS0_PDF.html	https://www.wch.cn/downloads/CH32F103EVT_ZIP.html
+WCH	CH32H415	CH32H415REU6	RISC-V · QingKe V5F + V3F	0x8000000	0xf0000	https://www.wch.cn/downloads/CH32H417EVT_ZIP.html	""
+WCH	CH32H416	CH32H416RDU6	RISC-V · QingKe V5F + V3F	0x8000000	0x78000	https://www.wch.cn/downloads/CH32H417EVT_ZIP.html	""
+WCH	CH32H417	CH32H417MEU6	RISC-V · QingKe V5F + V3F	0x8000000	0xf0000	https://www.wch.cn/downloads/CH32H417EVT_ZIP.html	
+WCH	CH32H417	CH32H417QEU6	RISC-V · QingKe V5F + V3F	0x8000000	0xf0000	https://www.wch.cn/downloads/CH32H417EVT_ZIP.html	
+WCH	CH32H417	CH32H417WEU6	RISC-V · QingKe V5F + V3F	0x8000000	0xf0000	https://www.wch.cn/downloads/CH32H417EVT_ZIP.html	
+WCH	CH32L103	CH32L103C8T6	RISC-V · QingKe V4C	0x8000000	0x10000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32L103	CH32L103F7P6	RISC-V · QingKe V4C	0x8000000	0xc000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32L103	CH32L103F8P6	RISC-V · QingKe V4C	0x8000000	0x10000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32L103	CH32L103F8U6	RISC-V · QingKe V4C	0x8000000	0x10000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32L103	CH32L103G8R6	RISC-V · QingKe V4C	0x8000000	0x10000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32L103	CH32L103K8U6	RISC-V · QingKe V4C	0x8000000	0x10000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32L1_Series.yaml	
+WCH	CH32M007	CH32M007E8R6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32M007	CH32M007E8U6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32M007	CH32M007G8R6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32M007	CH32M007K8U7	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V002	CH32V002A4M6	RISC-V · QingKe V2C	0x8000000	0x4000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V002	CH32V002D4U6	RISC-V · QingKe V2C	0x8000000	0x4000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V002	CH32V002F4P6	RISC-V · QingKe V2C	0x8000000	0x4000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V002	CH32V002F4U6	RISC-V · QingKe V2C	0x8000000	0x4000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V002	CH32V002J4M6	RISC-V · QingKe V2C	0x8000000	0x4000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V003	CH32V003A4M6	RISC-V · QingKe V2A	0x8000000	0x4000	https://www.wch.cn/downloads/CH32V003EVT_ZIP.html	
+WCH	CH32V003	CH32V003F4P6	RISC-V · QingKe V2A	0x8000000	0x4000	https://www.wch.cn/downloads/CH32V003EVT_ZIP.html	
+WCH	CH32V003	CH32V003F4U6	RISC-V · QingKe V2A	0x8000000	0x4000	https://www.wch.cn/downloads/CH32V003EVT_ZIP.html	
+WCH	CH32V003	CH32V003J4M6	RISC-V · QingKe V2A	0x8000000	0x4000	https://www.wch.cn/downloads/CH32V003EVT_ZIP.html	
+WCH	CH32V004	CH32V004F6P1	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V004	CH32V004F6U1	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V005	CH32V005D6U6	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V005	CH32V005E6R6	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V005	CH32V005F6P6	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V005	CH32V005F6U6	RISC-V · QingKe V2C	0x8000000	0x8000	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V006	CH32V006E8R6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V006	CH32V006F8P6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V006	CH32V006F8U6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V006	CH32V006K8U6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V007	CH32V007E8R6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V007	CH32V007K8U6	RISC-V · QingKe V2C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32V00X_Series.yaml	
+WCH	CH32V103	CH32V103C6T6	RISC-V · QingKe V3A	0x8000000	0x8000	https://www.wch.cn/downloads/CH32V103EVT_ZIP.html	
+WCH	CH32V103	CH32V103C8T6	RISC-V · QingKe V3A	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V103EVT_ZIP.html	
+WCH	CH32V103	CH32V103C8U6	RISC-V · QingKe V3A	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V103EVT_ZIP.html	
+WCH	CH32V103	CH32V103R8T6	RISC-V · QingKe V3A	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V103EVT_ZIP.html	
+WCH	CH32V203	CH32V203C6T6	RISC-V · QingKe V4B	0x8000000	0x8000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203C6U6	RISC-V · QingKe V4B	0x8000000	0x8000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203C8T6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203C8U6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203F6P6	RISC-V · QingKe V4B	0x8000000	0x8000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203F8P6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203F8U6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203G6U6	RISC-V · QingKe V4B	0x8000000	0x8000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203G8R6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203K8T6	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203K8U7	RISC-V · QingKe V4B	0x8000000	0x10000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V203	CH32V203RBT6	RISC-V · QingKe V4B	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	
+WCH	CH32V208	CH32V208CBU6	RISC-V · QingKe V4C	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	""
+WCH	CH32V208	CH32V208GBU6	RISC-V · QingKe V4C	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	""
+WCH	CH32V208	CH32V208RBT6	RISC-V · QingKe V4C	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	""
+WCH	CH32V208	CH32V208WBU6	RISC-V · QingKe V4C	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V20xEVT_ZIP.html	""
+WCH	CH32V303	CH32V303CBT6	RISC-V · QingKe V4F	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V303	CH32V303RBT6	RISC-V · QingKe V4F	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V303	CH32V303RCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V303	CH32V303VCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V305	CH32V305CCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V305	CH32V305FBP6	RISC-V · QingKe V4F	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V305	CH32V305GBU6	RISC-V · QingKe V4F	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V305	CH32V305RBT6	RISC-V · QingKe V4F	0x8000000	0x20000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V307	CH32V307RCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V307	CH32V307VCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V307	CH32V307WCU6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V317	CH32V317VCT6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V317	CH32V317WCU6	RISC-V · QingKe V4F	0x8000000	0x40000	https://www.wch.cn/downloads/CH32V307EVT_ZIP.html	
+WCH	CH32V407	CH32V407KEU6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V407	CH32V407RET6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V407	CH32V407VET6	RISC-V · QingKe V3V	0x8000000	0x80000	https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V407	CH32V407WEU6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V467	CH32V467RET6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V467	CH32V467VET6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32V467	CH32V467WEU6	RISC-V · QingKe V3V			https://www.wch.cn/downloads/CH32V407DS0_PDF.html	""
+WCH	CH32X033	CH32X033F8P6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X034	CH32X034F8P6	RISC-V · QingKe V4C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32X0_CH643_Series.yaml	
+WCH	CH32X034	CH32X034F8U6	RISC-V · QingKe V4C	0x8000000	0xf800	https://github.com/probe-rs/probe-rs/blob/2600190d45999888078e0fbdd0086daf42a63b38/probe-rs/targets/CH32X0_CH643_Series.yaml	
+WCH	CH32X035	CH32X035C8T6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035D8U6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035F7P6	RISC-V · QingKe V4C	0x8000000	0xc000	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035F8U6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035G8R6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035G8U6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X035	CH32X035R8T6	RISC-V · QingKe V4C	0x8000000	0xf800	https://www.wch.cn/downloads/CH32X035EVT_ZIP.html	
+WCH	CH32X305	CH32X305RCT6	RISC-V · QingKe V3F	0x8000000	0x78000	https://www.wch.cn/downloads/CH32X315EVT_ZIP.html	""
+WCH	CH32X315	CH32X315CCU6	RISC-V · QingKe V3F	0x8000000	0x78000	https://www.wch.cn/downloads/CH32X315EVT_ZIP.html	""
+WCH	CH32X315	CH32X315MCU6	RISC-V · QingKe V3F	0x8000000	0x78000	https://www.wch.cn/downloads/CH32X315EVT_ZIP.html	""
+WCH	CH32X315	CH32X315WCU6	RISC-V · QingKe V3F	0x8000000	0x78000	https://www.wch.cn/downloads/CH32X315EVT_ZIP.html	""

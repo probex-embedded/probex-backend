@@ -1,0 +1,17 @@
+{
+  "abi": 2,
+  "source": "tiny-flashloader/runtime-flashloader",
+  "image": "hpm_tiny_flash.bin",
+  "size": 646,
+  "sha256": "6a48c533ecbd7333d12004eebcf9c118cb899531647d74283c647006928204c1",
+  "entry_offset": 0,
+  "completion_offset": 4,
+  "borrowed_size": 4096,
+  "control_offset": 1280,
+  "control_size": 68,
+  "config_offset": 1408,
+  "config_size": 256,
+  "buffer_offset": 1664,
+  "buffer_size": 256,
+  "stack_pointer_offset": 4096
+}

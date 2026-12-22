@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//! Register-only Thumb instructions. Wide forms require a Mainline core.
+//! Callers establish ownership of the comparator or the live SRAM BKPT.
+//! Never retry on the CPU once a register write has been dispatched.
+const N: u32 = 1 << 31;
+const Z: u32 = 1 << 30;
+const C: u32 = 1 << 29;
+const V: u32 = 1 << 28;
+
+// A debugger read at PC is not necessarily the instruction seen by the PE.
+// DSCSR.CDS alone does not establish the MEM-AP view, SAU/IDAU attribution
+// or the bank used by the interrupt snapshot. Do not guess from the PC.
+#[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct Core {
+    pub cpuid: u32,
+    pub pfr1: Option<u32>,
+}
+
+#[derive(serde::Serialize, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Hardware,
+    ReadPfr1,
+    Narrow,
+    Wide,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum V8Profile {
+    Baseline,
+    Mainline,
+    V81,
+}
+
+impl Core {
+    pub fn v8_profile(self) -> Option<V8Profile> {
+        match self.cpuid & 0xff0f_fff0 {
+            0x410c_d200 => Some(V8Profile::Baseline),
+            0x410f_d210 | 0x410f_d310 => Some(V8Profile::Mainline),
+            0x410f_d220 | 0x410f_d230 | 0x630f_d240 | 0x630f_d250 => Some(V8Profile::V81),
+            _ => None,
+        }
+    }
+
+    pub fn access(self) -> Access {
+        // Ignore only Variant and Revision. ID_PFR1 is RES0 on Baseline.
+        match self.cpuid & 0xff0f_fff0 {
+            0x410c_c200 | 0x410c_c210 | 0x410c_c600 => Access::Narrow,
+            0x410f_c230 | 0x410f_c240 | 0x410f_c270 => Access::Wide,
+            _ if self.v8_profile() == Some(V8Profile::Mainline) => match self.pfr1 {
+                None => Access::ReadPfr1,
+                // MProgMod=2, Security=0. A zero read is not evidence.
+                Some(0x200) => Access::Wide,
+                _ => Access::Hardware,
+            },
+            // M23 cannot prove absence of Security via ID_PFR1. On v8.1-M
+            // the snapshot also lacks loop, VPT and branch protection state.
+            _ => Access::Hardware,
+        }
+    }
+    // Permission to inspect an instruction for host simulation. Debug AP
+    // snapshots cannot attest a processor fetch or expose LO_BRANCH_INFO.
+    // Do not consume P0, LTPSIZE or a clear LOB bit as an opt-in.
+    pub fn fetch_barrier(self, dhcsr: u32, ccr: u32) -> Option<&'static str> {
+        if matches!(self.pfr1, Some(0x210 | 0x230)) || dhcsr & (1 << 20) != 0 {
+            Some("unproven-fetch-view")
+        } else if self.v8_profile() == Some(V8Profile::V81) {
+            Some("v8.1-hidden-state")
+        } else if !self.supported() {
+            Some("unknown-core")
+        } else if dhcsr & 0x027f_0005 != 0x0003_0001 {
+            Some("debug-state")
+        } else if ccr & (1 << 19) != 0 {
+            Some("loop-state")
+        } else if ccr & (3 << 16) != 0 {
+            Some("cache-state")
+        } else {
+            None
+        }
+    }
+
+    pub fn register_context(self, xpsr: u32, dhcsr: u32, ccr: u32) -> bool {
+        self.fetch_barrier(dhcsr, ccr).is_none() && xpsr & 0x0720_fdff == 0x0100_0000
+    }
+    pub fn supported(self) -> bool {
+        matches!(self.access(), Access::Narrow | Access::Wide)
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct Stop {
+    pub pc: u32,
+    pub instruction: u16,
+    pub core: Core,
+    pub wide: Option<u16>, // second halfword in fetch order
+    pub regs: [u32; 17],   // r0..r15, xPSR
+    pub dhcsr: u32,
+    pub dfsr: u32,
+    pub icsr: u32,
+    pub ccr: u32,
+}
+
+#[derive(serde::Serialize)]
+pub struct Step {
+    pub after: [u32; 17],
+    pub writes: Vec<(u8, u32)>,
+}
+
+fn nz(flags: u32, x: u32) -> u32 {
+    (flags & !(N | Z)) | (x & N) | if x == 0 { Z } else { 0 }
+}
+
+fn add(flags: &mut u32, x: u32, y: u32, carry: bool) -> u32 {
+    let sum = x as u64 + y as u64 + u64::from(carry);
+    let result = sum as u32;
+    let overflow = (!(x ^ y) & (x ^ result) & N) != 0;
+    *flags = nz(*flags & !(C | V), result)
+        | if sum >> 32 != 0 { C } else { 0 }
+        | if overflow { V } else { 0 };
+    result
+}
+
+fn shift(flags: &mut u32, x: u32, kind: u32, n: u32) -> u32 {
+    let (result, carry) = match (kind, n) {
+        (_, 0) => (x, *flags & C != 0),
+        (0, 1..=32) => (x.checked_shl(n).unwrap_or(0), x >> (32 - n) & 1 != 0),
+        (1, 1..=32) => (x.checked_shr(n).unwrap_or(0), x >> (n - 1) & 1 != 0),
+        (2, _) => (
+            ((x as i32) >> n.min(31)) as u32,
+            x >> (n - 1).min(31) & 1 != 0,
+        ),
+        (3, _) => {
+            let r = x.rotate_right(n);
+            (r, r & N != 0)
+        }
+        _ => (0, false),
+    };
+    *flags = nz(*flags & !C, result) | if carry { C } else { 0 };
+    result
+}
+
+fn taken(cond: u32, f: u32) -> bool {
+    let signed_ge = (f & N != 0) == (f & V != 0);
+    let yes = match cond >> 1 {
+        0 => f & Z != 0,
+        1 => f & C != 0,
+        2 => f & N != 0,
+        3 => f & V != 0,
+        4 => f & (C | Z) == C,
+        5 => signed_ge,
+        6 => signed_ge && f & Z == 0,
+        _ => false,
+    };
+    yes ^ (cond & 1 != 0)
+}
+
+pub fn needs_suffix(h: u16) -> bool {
+    matches!(h & 0xfbf0, 0xf200 | 0xf2a0 | 0xf240 | 0xf2c0) || h & 0xfe00 == 0xea00
+}
+
+fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
+    if low & 0x8000 != 0 {
+        return None;
+    }
+    let l = u32::from(low);
+    let d = ((l >> 8) & 15) as usize;
+    let n = (h & 15) as usize;
+    if d >= 13 {
+        return None;
+    }
+    let imm = ((h & 0x400) << 1) | ((l & 0x7000) >> 4) | (l & 255);
+    let form = h & 0xfbf0;
+    if matches!(form, 0xf240 | 0xf2c0) {
+        let value = imm | ((h & 15) << 12);
+        r[d] = if form == 0xf240 {
+            value
+        } else {
+            (r[d] & 65535) | (value << 16)
+        };
+        return Some(());
+    }
+    if n >= 13 {
+        return None;
+    }
+    let x = r[n];
+    if matches!(form, 0xf200 | 0xf2a0) {
+        r[d] = if form == 0xf200 {
+            x.wrapping_add(imm)
+        } else {
+            x.wrapping_sub(imm)
+        };
+        return Some(());
+    }
+    let m = (l & 15) as usize;
+    if m >= 13 || h & 0xfe00 != 0xea00 {
+        return None;
+    }
+    let kind = (l >> 4) & 3;
+    let amount = ((l >> 10) & 28) | ((l >> 6) & 3);
+    if kind == 3 && amount == 0 {
+        return None;
+    } // RRX
+    let mut flags = *f;
+    let y = shift(
+        &mut flags,
+        r[m],
+        kind,
+        if amount == 0 && kind != 0 { 32 } else { amount },
+    );
+    let carry = *f & C != 0;
+    r[d] = match (h >> 5) & 15 {
+        0 => x & y,
+        1 => x & !y,
+        2 => x | y,
+        3 => x | !y,
+        4 => x ^ y,
+        8 => add(&mut flags, x, y, false),
+        10 => add(&mut flags, x, y, carry),
+        11 => add(&mut flags, x, !y, carry),
+        13 => add(&mut flags, x, !y, true),
+        14 => add(&mut flags, y, !x, true),
+        _ => return None,
+    };
+    if h & 16 != 0 {
+        *f = nz(flags, r[d])
+    }
+    Some(())
+}
+
+impl Stop {
+    pub fn plan(&self) -> Option<Step> {
+        let pc = self.pc;
+        let mut r = self.regs;
+        let mut f = r[16];
+        // Require Thumb thread mode with no IT/ICI continuation, a single
+        // breakpoint event, no pending exception, reset, lockup or caches.
+        if !self.core.register_context(f, self.dhcsr, self.ccr)
+            || pc & 1 != 0
+            || pc >= 0x4000_0000
+            || r[15] != pc
+            || self.dfsr != 2
+            || self.icsr & 0x945f_f1ff != 0
+        {
+            return None;
+        }
+        let h = u32::from(self.instruction);
+        let d = (h & 7) as usize;
+        let m = ((h >> 3) & 7) as usize;
+        let a = r[d];
+        let b = r[m];
+        let carry = f & C != 0;
+        let mut next = pc + 2;
+        match h {
+            _ if needs_suffix(self.instruction) => {
+                if self.core.access() != Access::Wide {
+                    return None;
+                }
+                wide_step(&mut r, &mut f, h, self.wide?)?;
+                next = pc + 4;
+            }
+            0..=0x17ff => {
+                let kind = h >> 11;
+                let n = (h >> 6) & 31;
+                r[d] = shift(&mut f, b, kind, if n == 0 && kind != 0 { 32 } else { n });
+            }
+            0x1800..=0x1fff => {
+                let i = (h >> 6) & 7;
+                let y = if h & 0x400 != 0 { i } else { r[i as usize] };
+                let sub = h & 0x200 != 0;
+                r[d] = add(&mut f, b, if sub { !y } else { y }, sub);
+            }
+            0x2000..=0x3fff => {
+                let rd = ((h >> 8) & 7) as usize;
+                let imm = h & 255;
+                match (h >> 11) & 3 {
+                    0 => {
+                        r[rd] = imm;
+                        f = nz(f, imm);
+                    }
+                    1 => {
+                        add(&mut f, r[rd], !imm, true);
+                    }
+                    2 => r[rd] = add(&mut f, r[rd], imm, false),
+                    _ => r[rd] = add(&mut f, r[rd], !imm, true),
+                }
+            }
+            0x4000..=0x43ff => {
+                let op = (h >> 6) & 15;
+                let result = match op {
+                    0 | 8 => a & b,
+                    1 => a ^ b,
+                    2..=4 => shift(&mut f, a, op - 2, b & 255),
+                    5 => add(&mut f, a, b, carry),
+                    6 => add(&mut f, a, !b, carry),
+                    7 => shift(&mut f, a, 3, b & 255),
+                    9 => add(&mut f, 0, !b, true),
+                    10 => add(&mut f, a, !b, true),
+                    11 => add(&mut f, a, b, false),
+                    12 => a | b,
+                    13 => a.wrapping_mul(b),
+                    14 => a & !b,
+                    _ => !b,
+                };
+                f = nz(f, result);
+                if !matches!(op, 8 | 10 | 11) {
+                    r[d] = result;
+                }
+            }
+            0x4400..=0x46ff => {
+                let rd = d + ((h >> 4) & 8) as usize;
+                let rm = ((h >> 3) & 15) as usize;
+                if rd >= 13 || rm >= 13 {
+                    return None;
+                }
+                match h >> 8 {
+                    0x44 => r[rd] = r[rd].wrapping_add(r[rm]),
+                    0x45 if rd >= 8 || rm >= 8 => {
+                        add(&mut f, r[rd], !r[rm], true);
+                    }
+                    0x46 => r[rd] = r[rm],
+                    _ => return None,
+                }
+            }
+            0xa000..=0xa7ff => r[((h >> 8) & 7) as usize] = ((pc + 4) & !3) + ((h & 255) << 2),
+            0xb200..=0xb2ff => {
+                r[d] = match (h >> 6) & 3 {
+                    0 => b as i16 as u32,
+                    1 => b as i8 as u32,
+                    2 => b & 65535,
+                    _ => b & 255,
+                }
+            }
+            0xba00..=0xbaff => {
+                r[d] = match (h >> 6) & 3 {
+                    0 => b.swap_bytes(),
+                    1 => b.swap_bytes().rotate_left(16),
+                    3 => (b as u16).swap_bytes() as i16 as u32,
+                    _ => return None,
+                }
+            }
+            0xbf00 => {}
+            0xd000..=0xddff => {
+                if taken((h >> 8) & 15, f) {
+                    next = (pc + 4).wrapping_add_signed((h as i8 as i32) * 2)
+                }
+            }
+            0xe000..=0xe7ff => next = (pc + 4).wrapping_add_signed(((h << 21) as i32) >> 20),
+            _ => return None,
+        }
+        if next >= 0x4000_0000 {
+            return None;
+        }
+        r[16] = f;
+        r[15] = next;
+        let mut writes: Vec<_> = (0..13)
+            .chain([16])
+            .filter(|&i| r[i] != self.regs[i])
+            .map(|i| (i as u8, r[i]))
+            .collect();
+        writes.push((15, next));
+        Some(Step { after: r, writes })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn stop(h: u16) -> Stop {
+        let mut regs = [0; 17];
+        regs[15] = 0x8000102;
+        regs[16] = 0x01000000;
+        Stop {
+            pc: regs[15],
+            instruction: h,
+            core: Core {
+                cpuid: 0x410fc241,
+                pfr1: None,
+            },
+            wide: None,
+            regs,
+            dhcsr: 0x30001,
+            dfsr: 2,
+            icsr: 0,
+            ccr: 0,
+        }
+    }
+
+    #[test]
+    fn armv8m_requires_a_proven_single_domain_for_both_widths() {
+        for (cpuid, pfr1, allowed) in [
+            (0x410cd200, Some(0x200), false), // M23
+            (0x410fd210, None, false),
+            (0x410fd210, Some(0), false),
+            (0x410fd210, Some(0x210), false),
+            (0x410fd210, Some(0x230), false),
+            (0x411fd213, Some(0x200), true),
+            (0x410fd310, Some(0x200), true),
+            (0x410fd220, Some(0x200), false),
+            (0x410fd230, Some(0x200), false),
+            (0x630fd240, Some(0x200), false),
+            (0x630fd250, Some(0x200), false),
+            (0x410cd210, Some(0x200), false),
+            (0, None, false),
+        ] {
+            for (op, wide) in [(0x3001, None), (0xf64a, Some(0x30cd))] {
+                let mut s = stop(op);
+                s.core = Core { cpuid, pfr1 };
+                s.wide = wide;
+                assert_eq!(s.plan().is_some(), allowed, "{cpuid:x} {pfr1:?} {op:x}");
+            }
+        }
+        let mut s = stop(0x3001);
+        s.core = Core {
+            cpuid: 0x410fd210,
+            pfr1: Some(0x200),
+        };
+        for op in [0x4770, 0x4774, 0x47f4, 0xe97f, 0xb081, 0xbd00] {
+            s.instruction = op;
+            assert!(s.plan().is_none());
+        }
+        s.instruction = 0x3001;
+        s.regs[16] |= 1 << 21; // xPSR.B pending BTI landing pad
+        assert!(s.plan().is_none());
+        s.regs[16] &= !(1 << 21);
+        s.dhcsr |= 1 << 20; // S_SDE contradicts a single-domain ID_PFR1.
+        assert!(s.plan().is_none());
+        s.dhcsr &= !(1 << 20);
+        s.ccr = 1 << 19;
+        assert!(s.plan().is_none());
+        s.ccr = 0;
+        s.dfsr = 0x22;
+        assert!(s.plan().is_none());
+    }
+
+    #[test]
+    fn thumb2_mainline_only_and_complete_instruction() {
+        for (h, l, result) in [
+            (0xf64a, 0x30cd, 0xabcd),
+            (0xf6ca, 0x30cd, 0xabcdffff),
+            (0xf200, 0x0002, 1),
+            (0xf2a0, 0x0002, 0xfffffffd),
+            (0xeb10, 0x0081, 7),
+        ] {
+            let mut s = stop(h);
+            s.regs[0] = u32::MAX;
+            s.regs[1] = 2;
+            assert!(s.plan().is_none());
+            s.core.cpuid = 0x410cc601;
+            s.wide = Some(l);
+            assert!(s.plan().is_none());
+            s.core.cpuid = 0x410fc241;
+            let p = s.plan().unwrap();
+            assert_eq!(p.after[0], result);
+            assert_eq!(p.after[15], s.pc + 4);
+            assert_eq!(p.after[16], 0x01000000 | if h == 0xeb10 { C } else { 0 });
+            for invalid in [l | 0x8000, l | 0x0d00, l | 0x0f00] {
+                s.wide = Some(invalid);
+                assert!(s.plan().is_none());
+            }
+        }
+    }
+    #[test]
+    fn thumb_flags_preserve_q_and_ge_and_write_pc_last() {
+        for (op, x, y, carry, result, flags) in [
+            (0x3001, 0x7fffffff, 0, 0, 0x80000000, N | V),
+            (0x3801, 0x80000000, 0, 0, 0x7fffffff, C | V),
+            (0x4148, 0xffffffff, 0, C, 0, Z | C),
+            (0x4188, 0, 0, 0, 0xffffffff, N),
+            (0x4088, 1, 32, 0, 0, Z | C),
+            (0x4108, 0x80000000, 255, 0, 0xffffffff, N | C),
+            (0x41c8, 0x80000000, 32, 0, 0x80000000, N | C),
+            (0x41c8, 1, 0x100, C, 1, C),
+            (0x2801, 1, 0, 0, 1, Z | C),
+        ] {
+            let mut s = stop(op);
+            s.regs[0] = x;
+            s.regs[1] = y;
+            s.regs[16] |= carry | 0x080f0000;
+            let step = s.plan().unwrap();
+            assert_eq!(step.after[0], result);
+            assert_eq!(step.after[16], flags | 0x090f0000);
+            assert_eq!(step.writes.last(), Some(&(15, s.pc + 2)));
+        }
+    }
+    #[test]
+    fn thumb_branches_and_adr_use_architectural_pc() {
+        for (h, f, pc) in [
+            (0xd0fe, Z, 0x8000102),
+            (0xd0fe, 0, 0x8000104),
+            (0xdb01, N, 0x8000108),
+            (0xdb01, N | V, 0x8000104),
+            (0xe400, 0, 0x7fff906),
+            (0xe7fe, 0, 0x8000102),
+        ] {
+            let mut s = stop(h);
+            s.regs[16] |= f;
+            assert_eq!(s.plan().unwrap().writes, vec![(15, pc)]);
+        }
+        assert_eq!(stop(0xa001).plan().unwrap().after[0], 0x8000108);
+    }
+    #[test]
+    fn thumb_rejects_side_effects_and_ambiguous_stops() {
+        for h in [
+            0x4700, 0x4770, 0x4800, 0x6801, 0x6001, 0xb510, 0xbd00, 0xbe00, 0xbf08, 0xbf30, 0xdf01,
+            0xde00, 0xf000, 0xe800, 0x4685, 0x46f8,
+        ] {
+            assert!(stop(h).plan().is_none(), "{h:x}");
+        }
+        for x in [0, 0x01000001, 0x03000000, 0x01000400, 0x01008000] {
+            let mut s = stop(0x3001);
+            s.regs[16] = x;
+            assert!(s.plan().is_none())
+        }
+        for (dhcsr, dfsr, icsr, ccr) in [
+            (0x30005, 2, 0, 0),
+            (0x30001, 6, 0, 0),
+            (0x30001, 2, 1 << 12, 0),
+            (0x30001, 2, 0, 1 << 17),
+            (0x2030001, 2, 0, 0),
+        ] {
+            let s = Stop {
+                dhcsr,
+                dfsr,
+                icsr,
+                ccr,
+                ..stop(0x3001)
+            };
+            assert!(s.plan().is_none());
+        }
+    }
+}

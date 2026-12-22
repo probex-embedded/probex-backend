@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://www.nxp.com/docs/en/reference-manual/KV5XP144M220RM.pdf#page=221
+int SetupTarget(void) {
+    U32 part = PROBEX_MEM_ReadU32(0x40048024);
+    U32 flash = (PROBEX_MEM_ReadU32(0x4004804C) >> 24) & 15;
+    if ((part & 0xFFF00F80) != 0x58600180 || (flash != 11 && flash != 13)) {
+        PROBEX_SYS_Report("The target does not report a KV58 with 512 KiB or 1 MiB of Program Flash.");
+        return -1;
+    }
+    return 0;
+}

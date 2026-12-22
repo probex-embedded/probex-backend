@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+int SetupTarget(void) {
+    if (PROBEX_ARM_SelectAP(3) != 0 || (PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0) != 0xD210) {
+        PROBEX_SYS_Report("RT118x Cortex-M33 is unavailable on MEM-AP 3.");
+        return -1;
+    }
+    return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+    // SRC_GENERAL.SCR.BT_RELEASE_M7 and BLK_CTRL_S_AONMIX.M7_CFG.WAIT.
+    U32 release = PROBEX_MEM_ReadU32(0x54460010);
+    U32 config = PROBEX_MEM_ReadU32(0x544F0080);
+    if (release == 0xFFFFFFFF || config == 0xFFFFFFFF) {
+        PROBEX_SYS_Report("Secure debug access is required to check the Cortex-M7 state.");
+        return -1;
+    }
+    if ((release & 1) == 0 || (config & 0x10) != 0) {
+        return 0;
+    }
+    if (PROBEX_ARM_SelectAP(2) != 0) {
+        PROBEX_SYS_Report("Unable to check Cortex-M7 before touching the shared FlexSPI NOR.");
+        return -1;
+    }
+    U32 status = PROBEX_MEM_ReadU32(0xE000EDF0);
+    if (PROBEX_ARM_SelectAP(3) != 0 || status == 0xFFFFFFFF || (status & 0x20000) == 0) {
+        PROBEX_SYS_Report("Halt Cortex-M7 before programming the shared FlexSPI NOR.");
+        return -1;
+    }
+    return 0;
+}

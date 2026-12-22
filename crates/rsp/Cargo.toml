@@ -1,0 +1,13 @@
+[package]
+name = "rsp"
+version = "0.2.1"
+description = "GDB Remote Serial Protocol codec, for both the server and the client role"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

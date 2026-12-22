@@ -1,0 +1,13 @@
+{
+  "parts": ["HPM63", "HPM67"],
+  "boards": ["hpm6300evk", "hpm6750evk", "hpm6750evk2", "hpm6750evkmini"],
+  "bank": {
+    "name": "xpi1",
+    "flashBase": 2415919104,
+    "length": 33554432,
+    "controllerBase": 4077142016,
+    "header": 4244176897,
+    "opt0": 7,
+    "opt1": 0
+  }
+}

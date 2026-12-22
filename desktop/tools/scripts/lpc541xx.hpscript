@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://www.nxp.com/docs/en/application-note/AN12123.pdf
+// Register definitions from UM10850, UM10914 and the NXP LPC54114 SDK.
+
+U32 core_ap = 0;
+U32 cpu_control = 0;
+U32 clock_select = 0;
+U32 clock_divider = 0;
+U32 divide_by_one = 0;
+U32 ahb_clock = 0;
+U32 ahb_set = 0;
+U32 ahb_clear = 0;
+U32 power = 0;
+U32 power_set = 0;
+U32 power_clear = 0;
+U32 power_mask = 0;
+U32 dma_control = 0;
+int usb_dma = 0;
+U32 saved_a = 0;
+U32 saved_b = 0;
+U32 saved_divider = 0;
+U32 saved_power = 0;
+U32 saved_clock = 0;
+U32 saved_remap = 0;
+U32 saved_secondary = 0;
+int secondary_stopped = 0;
+int flash_setup = 0;
+
+U32 ReadAp(U32 ap, U32 address) {
+    return (U32)PROBEX_DFP_Access(8, 0, ap, 1, address, 0);
+}
+
+void WriteAp(U32 ap, U32 address, U32 value) {
+    PROBEX_DFP_Access(9, 0, ap, 0, address, value);
+}
+
+int SetupTarget(void) {
+    U32 part = ReadAp(0, 0x400003F8);
+    if (part == 0x88454102 || part == 0x88854102) {
+        cpu_control = 0x40000300;
+        clock_select = 0x40000080;
+        clock_divider = 0x40000100;
+        divide_by_one = 1;
+        ahb_clock = 0x400000C0;
+        ahb_set = 0x400000C8;
+        ahb_clear = 0x400000D0;
+        power = 0x40000210;
+        power_set = 0x40000214;
+        power_clear = 0x40000218;
+        power_mask = 0x20038;
+        dma_control = 0x1C004000;
+    } else if (ReadAp(0, 0x40000FF8) == 0x36454114) {
+        cpu_control = 0x40000800;
+        clock_select = 0x40000280;
+        clock_divider = 0x40000380;
+        divide_by_one = 0;
+        ahb_clock = 0x40000200;
+        ahb_set = 0x40000220;
+        ahb_clear = 0x40000240;
+        power = 0x40000610;
+        power_set = 0x40000620;
+        power_clear = 0x40000630;
+        power_mask = 0x20010;
+        dma_control = 0x40082000;
+        usb_dma = 1;
+    } else {
+        PROBEX_SYS_Report("LPC541xx: unexpected device ID.");
+        return -1;
+    }
+    U32 cpuid = PROBEX_MEM_ReadU32(0xE000ED00) & 0xFFF0;
+    if (cpuid == 0xC600) {
+        // Both cores have their own control space. The M0+ is on MEM-AP 1.
+        core_ap = 1;
+    } else if (cpuid != 0xC240) {
+        PROBEX_SYS_Report("LPC541xx: unexpected Cortex-M core.");
+        return -1;
+    }
+    return 0;
+}
+
+int WaitDhcsr(U32 ap, U32 mask) {
+    for (U32 i = 0; i < 100; i++) {
+        U32 status = ReadAp(ap, 0xE000EDF0);
+        if (status != 0xFFFFFFFF && (status & mask) != 0) {
+            return 1;
+        }
+        PROBEX_DFP_DelayUs(1000);
+    }
+    return 0;
+}
+
+int RestoreFlashState(void) {
+    if (flash_setup) {
+        PROBEX_MEM_WriteU32(0x40000000, saved_remap);
+        PROBEX_MEM_WriteU32(clock_divider, saved_divider);
+        // Restore selector B first so an unused selector A cannot stop the clock.
+        PROBEX_MEM_WriteU32(clock_select + 4, saved_b);
+        PROBEX_MEM_WriteU32(clock_select, saved_a);
+        PROBEX_MEM_WriteU32(ahb_clear, saved_clock);
+        PROBEX_DFP_DelayUs(10);
+        PROBEX_MEM_WriteU32(power_set, saved_power);
+        flash_setup = 0;
+    }
+    if (secondary_stopped) {
+        WriteAp(1, 0xE000EDF0, 0xA05F0000 | (saved_secondary & 0xF));
+        secondary_stopped = 0;
+    }
+    return 0;
+}
+
+int HandleBeforeFlashProg(void) {
+    U32 cpu = PROBEX_MEM_ReadU32(cpu_control);
+    if (core_ap != 0 || (cpu & 5) != 5) {
+        PROBEX_SYS_Report("LPC541xx: select the Cortex-M4 boot core for programming.");
+        return -1;
+    }
+    U32 ahb = PROBEX_MEM_ReadU32(ahb_clock);
+    if (((ahb & 0x100000) != 0 && (PROBEX_MEM_ReadU32(dma_control) & 1) != 0)
+            || (usb_dma && (PROBEX_MEM_ReadU32(ahb_clock + 4) & 0x2000000) != 0)) {
+        PROBEX_SYS_Report("LPC541xx: reset or stop DMA and USB before Flash IAP.");
+        return -1;
+    }
+
+    // A clocked, released companion must stop accessing the shared Flash.
+    if ((cpu & 0x28) == 8) {
+        saved_secondary = ReadAp(1, 0xE000EDF0);
+        if (saved_secondary == 0xFFFFFFFF) {
+            PROBEX_SYS_Report("LPC541xx: cannot read the companion core's state.");
+            return -1;
+        }
+        if ((saved_secondary & 0x20000) == 0) {
+            secondary_stopped = 1;
+            WriteAp(1, 0xE000EDF0, 0xA05F0003);
+            if (!WaitDhcsr(1, 0x20000)) {
+                RestoreFlashState();
+                PROBEX_SYS_Report("LPC541xx: the companion core did not halt.");
+                return -1;
+            }
+        }
+    }
+
+    saved_remap = PROBEX_MEM_ReadU32(0x40000000) & 3;
+    saved_a = PROBEX_MEM_ReadU32(clock_select) & 3;
+    saved_b = PROBEX_MEM_ReadU32(clock_select + 4) & 3;
+    saved_divider = PROBEX_MEM_ReadU32(clock_divider) & 0xFF;
+    saved_power = PROBEX_MEM_ReadU32(power) & power_mask;
+    saved_clock = ~ahb & 0x182;
+    flash_setup = 1;
+    PROBEX_MEM_WriteU32(power_clear, power_mask);
+    PROBEX_DFP_DelayUs(20);
+    PROBEX_MEM_WriteU32(clock_select, 0);
+    PROBEX_MEM_WriteU32(clock_select + 4, 0);
+    PROBEX_MEM_WriteU32(clock_divider, divide_by_one);
+    PROBEX_MEM_WriteU32(ahb_set, saved_clock);
+    PROBEX_MEM_WriteU32(0x40000000, 2);
+    return 0;
+}
+
+int HandleAfterFlashProg(void) {
+    return RestoreFlashState();
+}
+
+int OnDisconnectTarget(void) {
+    return RestoreFlashState();
+}
+
+int ResetTarget(void) {
+    U32 cpu = ReadAp(0, cpu_control);
+    if (cpu == 0xFFFFFFFF || (cpu & 1) == 0) {
+        PROBEX_SYS_Report("LPC541xx: the Cortex-M4 must be the boot core.");
+        return -1;
+    }
+    if (core_ap == 1 && ((cpu & 0x28) != 8 || (ReadAp(0, cpu_control + 4) & 1) == 0)) {
+        PROBEX_SYS_Report("LPC541xx: start the M0+ firmware from the M4 before resetting it.");
+        return -1;
+    }
+
+    U32 demcr = PROBEX_MEM_ReadU32(0xE000EDFC);
+    PROBEX_MEM_WriteU32(0xE000EDFC, demcr | 1);
+    ReadAp(core_ap, 0xE000EDF0);
+    if (core_ap == 0) {
+        PROBEX_MEM_WriteU32(0xE000ED0C, 0x05FA0001);
+    } else {
+        U32 control = 0xC0C40000 | (cpu & 0x7D);
+        if (divide_by_one == 1) {
+            control |= 0x8000;
+        }
+        WriteAp(0, cpu_control, control | 0x20);
+        WriteAp(0, cpu_control, control);
+    }
+    int reset = WaitDhcsr(core_ap, 0x2000000);
+    int halted = WaitDhcsr(core_ap, 0x20000);
+    PROBEX_MEM_WriteU32(0xE000EDFC, demcr);
+    if (!reset || !halted) {
+        PROBEX_SYS_Report("LPC541xx: core reset and vector catch were not confirmed.");
+        return -1;
+    }
+    return 0;
+}

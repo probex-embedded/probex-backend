@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/probex-proto",
+    "crates/probex-core",
+    "crates/probex-script",
+    "crates/probex-targets",
+    "crates/probex-cortex",
+    "crates/probex-step",
+    "crates/probex-symbols",
+    "crates/rsp",
+    "crates/hpm-rtt",
+    "crates/rv32-breakpoint-step",
+]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.87"
+license = "BSD-3-Clause"
+publish = false
+
+[workspace.lints.clippy]
+format_collect = "allow"
+type_complexity = "allow"

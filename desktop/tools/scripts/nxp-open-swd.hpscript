@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// The bundled Flashloader runs on the main Cortex-M through MEM-AP 0.
+int SetupTarget(void) {
+    U32 ap = PROBEX_ARM_APRead(0, 0xFC);
+    if (ap == 0 || ap == 0xFFFFFFFF) {
+        PROBEX_SYS_Report("NXP MEM-AP 0 is unavailable. Check target debug authorization.");
+        return -1;
+    }
+    return 0;
+}

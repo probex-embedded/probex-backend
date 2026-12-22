@@ -1,0 +1,15 @@
+[package]
+name = "rv32-breakpoint-step"
+version = "0.2.1"
+edition = "2021"
+license = "BSD-3-Clause"
+publish = false
+
+[features]
+default = ["prototype"]
+# The production decoder/effect planners are pure Rust. SoftFloat and the mock
+# target belong to the standalone research/test harness only.
+prototype = ["dep:cc"]
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }

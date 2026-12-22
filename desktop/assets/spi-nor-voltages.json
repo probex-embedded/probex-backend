@@ -1,0 +1,128 @@
+{
+  "A25L080": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.farnell.com/datasheets/1770389.pdf#page=29"
+  },
+  "EN25Q32B": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.kean.com.au/oshw/WR703N/teardown/EN25Q32B%2032Mbit%20SPI%20Flash.pdf#page=44"
+  },
+  "GD25Q16B": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://treetoptech.com/Resources/Datasheets/GD25Q16B_Rev1.9.pdf#page=4"
+  },
+  "GD25Q32C": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.gigadevice.com/product/flash/spi-nor-flash/gd25q32c"
+  },
+  "GD25Q64B": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://static6.arrow.com/aropdfconversion/e583368e7239198529aadb2c8f294f8bd9022739/gd25q64b_rev1.0.pdf#page=1"
+  },
+  "M25P80": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.mouser.com/datasheet/2/671/M25P80-1282887.pdf#page=1"
+  },
+  "MX25L3206E": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.macronix.com/Lists/Datasheet/Attachments/8616/MX25L3206E%2C%203V%2C%2032Mb%2C%20v1.5.pdf"
+  },
+  "S25FL216K": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.infineon.com/assets/row/public/documents/10/57/infineon-s25fl216k-16-mbit-3.0-v-serial-flash-memory-with-uniform-4-kb-sectors-datasheet-additionaltechnicalinformation-en.pdf#page=26"
+  },
+  "W25Q128BV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.winbond.com/export/sites/winbond/product-selection-guide/file/170207-2016PSG.pdf#page=23"
+  },
+  "W25Q128JV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.winbond.com/hq/product/code-storage-flash/qspi-nor/w25q-jv/?__locale=en&partNo=W25Q128JVBIM"
+  },
+  "W25Q256FV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q256FV_Rev_F.pdf#page=94"
+  },
+  "W25Q32BV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.winbond.com/export/sites/winbond/product-selection-guide/file/170207-2016PSG.pdf#page=24"
+  },
+  "W25Q40BV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/697/2013ProdSelectGuide.pdf#page=22"
+  },
+  "W25Q64CV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64CV_May07_2012.pdf#page=62"
+  },
+  "W25Q64DW": {
+    "mv": [
+      1700,
+      1950
+    ],
+    "source": "https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64DW.pdf#page=68"
+  },
+  "W25Q64JV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.winbond.com/export/sites/winbond/product-selection-guide/file/2025-Product-Selection-Guide-Winbond-Code-Storage-Flash-Memory.pdf#page=85"
+  },
+  "W25X16AV": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.ic-components.pl/files/ff/W25X16AVSFIG.pdf#page=47"
+  },
+  "W25X40CL": {
+    "mv": [
+      2700,
+      3600
+    ],
+    "source": "https://www.winbond.com/export/sites/winbond/product-selection-guide/file/180117-2018-PSG.pdf#page=26"
+  }
+}

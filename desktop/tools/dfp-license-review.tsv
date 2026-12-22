@@ -1,0 +1,35 @@
+archive	evidence
+APEXMIC.APM32F1xx_DFP.1.0.5.pack	The archive has Device/CMSIS/LICENSE.txt. No grant covering its top-level device descriptor was found.
+FMD.FT32F1xx_DFP.1.0.3.pack	The archive has Device/StdPeriph_Driver/LICENSE.txt. No grant covering its top-level device descriptor was found.
+Geehy.APM32A10x_DFP.1.0.0.pack	The published PDSC declares no license. The cached archive response could not be opened as a ZIP.
+Geehy.APM32E1xx_DFP.1.0.5.pack	The archive LICENSE is the Geehy Semiconductor Software License Agreement, version 1.3. Sections 3 and 5 restrict use to matching Geehy devices and prohibit applying other open-source terms to Geehy software.
+Geehy.APM32F1xx_DFP.1.2.2.pack	The archive has Device/CMSIS/LICENSE.txt. No grant covering its top-level device descriptor was found.
+Geehy.APM32S1xx_DFP.1.0.2.pack	GEEHY COPYRIGHT NOTICE.txt carries the Geehy Software Package License, version 1.2, with restrictions on conveying under Open Source Terms.
+Geehy.G32R4xx_DFP.1.0.5.pack	The archive licenses are scoped to Device/CMSIS, the G32R4xx device headers and DDL driver. No grant covering the top-level PDSC was found.
+Geehy.G32R5xx_DFP.1.0.3.pack	The archive has Drivers/device_support/common/CMSIS/LICENSE. No grant covering its top-level device descriptor was found.
+Himax.WE2_DFP.1.0.0.pack	License files in the archive cover included SDK and TFM components. The top-level descriptor has no license declaration and its publisher repository has no LICENSE for WE2_DFP.
+Holtek.HT32_DFP.1.0.81.pack	No active PDSC license or package license file. FlashDev.c and FlashPrg.c carry Keil all-rights-reserved notices. No redistribution grant found for HT32F.FLM or HT32F675xx_FLASH_V2.0.FLM. See docs/holtek-ht32-dfp.md.
+Holtek.HT32_DFP.1.0.82.pack	Same two main Flash binary hashes as 1.0.81. No active PDSC license or separate grant for the FLMs found.
+Keil.EFM32GGxxx_DFP.2.6.0.pack	The archive has Silabs_License_Agreement.txt under emdrv, glib and Boards/SiliconLabs. The top-level descriptor does not reference those terms or another grant.
+Keil.LM3S_DFP.1.1.1.pack	The archive has StellarisWare EULA.txt and TI-BSD-EULA.txt under Lib. The top-level descriptor does not reference those terms or another grant.
+Keil.LPC1800_DFP.2.11.1.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.LPC4300_DFP.2.10.2.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.LPC800_DFP.1.10.2.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.LPC8N04_DFP.1.0.1.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.SAM3_DFP.1.2.3.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.SAML10_DFP.1.0.135.pack	The inspected Keil release archive has no package license document. The approved Microchip release supplies different sequences.
+Keil.SAML11_DFP.1.0.84.pack	The inspected Keil release archive has no package license document. The approved Microchip release supplies different sequences.
+Keil.STM32F1xx_DFP.2.4.1.pack	The published release PDSC declares no license. No matching Apache-licensed Open-CMSIS-Pack source repository was found for this release.
+Keil.STM32MP1xx_DFP.1.3.1.pack	The published release PDSC declares no license. No matching Apache-licensed Open-CMSIS-Pack source repository was found for this release.
+Keil.WCH32F2xx_DFP.1.0.3.pack	The release PDSC and the official openwch/ch32f20x source revision provide no observed license grant covering the PDSC.
+Keil.iMX6_DFP.1.5.2.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Keil.iMX7D_DFP.1.7.8.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Nuvoton.NuMicroM23_DFP.1.0.9.pack	No package or PDSC license found. Apache-2.0 file notices are in Device/ only. No grant found for redistribution of the Flash/*.FLM binaries in OpenNuvoton/cmsis-packs at 6018289b178f7b6ac7b1b01ce890738cd07e3d6e. See docs/nuvoton-numicrom23-dfp.md.
+Puya.PY32E4xx_DFP.1.0.0.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Puya.PY32F0xx_DFP.1.2.8.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Puya.PY32F3xx_DFP.1.0.0.pack	The published release PDSC declares no license. The full release archive was unavailable for review.
+Puya.PY32F4xx_DFP.1.0.3.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Puya.PY32L0xx_DFP.1.0.3.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Puya.PY32Mxxx_DFP.1.0.6.pack	The inspected release archive has no package license document and its PDSC has no license declaration.
+Puya.PY32T0xx_DFP.1.0.7.pack	The published release PDSC declares no license. The full release archive was unavailable for review.
+Renesas.RA_DFP.6.7.0.pack	The inspected release PDSC has an empty license element and the archive contains no package license document.

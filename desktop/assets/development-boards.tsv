@@ -1,0 +1,435 @@
+vendor	board	part	profiles	boot_base	pyocd_part	aliases	source
+GigaDevice	GD32103B-EVAL	GD32F103VBT6	GD32F103VB	8000000		GD32103B_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32103C-EVAL	GD32F103VCT6	GD32F103VC	8000000		GD32103C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32103E-EVAL	GD32F103ZET6	GD32F103ZE	8000000		GD32103E_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32105C-EVAL	GD32F105VCT6	GD32F105VC	8000000		GD32105C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32107C-EVAL	GD32F107VCT6	GD32F107VC	8000000		GD32107C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32150R-EVAL	GD32F150R8T6	GD32F150R8	8000000		GD32150R_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32190R-EVAL	GD32F190R8T6	GD32F190R8	8000000		GD32190R_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32207C-EVAL	GD32F207VCT6	GD32F207VC	8000000		GD32207C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32207I-EVAL	GD32F207IKT6	GD32F207IK	8000000		GD32207I_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32303C-EVAL	GD32F303VCT6	GD32F303VC	8000000		GD32303C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32303E-EVAL	GD32F303ZET6	GD32F303ZE	8000000		GD32303E_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32307C-EVAL	GD32F307VCT6	GD32F307VC	8000000		GD32307C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32350R-EVAL	GD32F350R8T6	GD32F350R8	8000000		GD32350R_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32403Z-EVAL	GD32F403ZET6	GD32F403ZE	8000000		GD32403Z_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32407Z-NBIOT	GD32F407ZKT6	GD32F407ZK	8000000		GD32407Z_NBIOT	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32450I-EVAL	GD32F450IKH6	GD32F450IK	8000000		GD32450I_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32450Z-EVAL	GD32F450ZKT6	GD32F450ZK	8000000		GD32450Z_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32E103V-EVAL	GD32E103VBT6	GD32E103VB	8000000		GD32E103V_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32E230C-EVAL	GD32E230C8T6	GD32E230C8	8000000		GD32E230C_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32E503V-EVAL	GD32E503VET6	GD32E503VE	8000000		GD32E503V_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32E503Z-EVAL	GD32E503ZET6	GD32E503ZE	8000000		GD32E503Z_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32E507Z-EVAL	GD32E507ZET6	GD32E507ZE	8000000		GD32E507Z_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+GigaDevice	GD32W515P-EVAL	GD32W515PIQ6	GD32W515PIQ6	8000000		GD32W515P_EVAL	https://www.gd32mcu.com/en/ecosystem/officialTools
+Infineon (Cypress)	CY8CEVAL-062S2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2
+Infineon (Cypress)	CY8CEVAL-062S2-CYW43022CUB	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-CYW43022CUB
+Infineon (Cypress)	CY8CEVAL-062S2-CYW955513SDM2WLIPA	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-CYW955513SDM2WLIPA
+Infineon (Cypress)	CY8CEVAL-062S2-LAI-43439M2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-LAI-43439M2
+Infineon (Cypress)	CY8CEVAL-062S2-LAI-4373M2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-LAI-4373M2
+Infineon (Cypress)	CY8CEVAL-062S2-MUR-43439M2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-MUR-43439M2
+Infineon (Cypress)	CY8CEVAL-062S2-MUR-4373EM2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-MUR-4373EM2
+Infineon (Cypress)	CY8CEVAL-062S2-MUR-4373M2	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CEVAL-062S2-MUR-4373M2
+Infineon (Cypress)	CY8CKIT-062S2-43012	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/cypresssemiconductorco/TARGET_CY8CKIT-062S2-43012
+Infineon (Cypress)	CY8CKIT-062S2-AI	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CKIT-062S2-AI
+Infineon (Cypress)	CY8CPROTO-062-4343W	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/cypresssemiconductorco/TARGET_CY8CPROTO-062-4343W
+Infineon (Cypress)	CY8CPROTO-062S2-43439	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_CY8CPROTO-062S2-43439
+Infineon (Cypress)	EVAL-XMC4800PSOC6M5-PSOC6	CY8C624ABZI-S2D44	CY8C624ABZI-S2D44	10000000			https://github.com/Infineon/TARGET_EVAL-XMC4800PSOC6M5-PSOC6
+Nordic Semiconductor	Nordic Thingy:52	nRF52832_xxAA	nRF52832_xxAA	0		PCA20020;thingy52	https://docs.zephyrproject.org/latest/boards/nordic/thingy52/doc/index.html
+Nordic Semiconductor	Nordic Thingy:53	nRF5340_xxAA	nRF5340_xxAA	0;1000000		PCA20053;thingy53	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	Nordic Thingy:91 (nRF52840)	nRF52840_xxAA	nRF52840_xxAA	0		PCA20035;thingy91_nrf52840	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	Nordic Thingy:91 (nRF9160)	nRF9160_xxAA	nRF9160_xxAA	0		PCA20035;thingy91_nrf9160	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	nRF21540 DK	nRF52840_xxAA	nRF52840_xxAA	0		PCA10112;nrf21540dk	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	nRF51 DK	nRF51422_xxAC	nRF51422_xxAC	0		PCA10028;nrf51dk	https://docs.nordicsemi.com/r/bundle/nrf5_sdk_mesh/page/md_doc_user_guide_mesh_compatibility.html
+Nordic Semiconductor	nRF52 DK	nRF52832_xxAA	nRF52832_xxAA	0		PCA10040;nrf52dk	https://docs.nordicsemi.com/r/bundle/ug_gsg_ses/page/ug/gsg/chips_and_sds.html
+Nordic Semiconductor	nRF52833 DK	nRF52833_xxAA	nRF52833_xxAA	0		PCA10100;nrf52833dk	https://docs.nordicsemi.com/r/bundle/nrf5_sdk_mesh/page/md_doc_user_guide_mesh_compatibility.html
+Nordic Semiconductor	nRF52840 DK	nRF52840_xxAA	nRF52840_xxAA	0		PCA10056;nrf52840dk	https://docs.nordicsemi.com/r/bundle/nrf5_sdk_mesh/page/md_doc_user_guide_mesh_compatibility.html
+Nordic Semiconductor	nRF5340 Audio DK	nRF5340_xxAA	nRF5340_xxAA	0;1000000		PCA10121;nrf5340_audio_dk	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	nRF5340 DK	nRF5340_xxAA	nRF5340_xxAA	0;1000000		PCA10095;nrf5340dk	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	nRF7002 DK	nRF5340_xxAA	nRF5340_xxAA	0;1000000		PCA10143;nrf7002dk	https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/board_names.html
+Nordic Semiconductor	nRF9160 DK (nRF52840)	nRF52840_xxAA	nRF52840_xxAA	0		PCA10090;nrf9160dk_nrf52840	https://docs.nordicsemi.com/r/bundle/ug_nrf9160_dk/page/ug/nrf91_dk/hw_description/hw_debug_in_trace.html
+Nordic Semiconductor	nRF9160 DK (nRF9160)	nRF9160_xxAA	nRF9160_xxAA	0		PCA10090;nrf9160dk	https://docs.nordicsemi.com/r/bundle/ug_nrf9160_dk/page/ug/nrf91_dk/hw_description/hw_debug_in_trace.html
+NSING	N32A455CEL7_STB	N32A455CEL7	N32A455CEL7	8000000		N32A455CEL7-STB	https://www.nationstech.com/product/general/n32a/n32a455
+NSING	N32A455REL7_STB	N32A455REL7	N32A455REL7	8000000		N32A455REL7-STB	https://www.nationstech.com/product/general/n32a/n32a455
+NSING	N32A455VEL7_EVB	N32A455VEL7	N32A455VEL7	8000000		N32A455VEL7-EVB	https://www.nationstech.com/product/general/n32a/n32a455
+NSING	N32G003F5Q7_STB	N32G003F5Q7	N32G003F5	8000000		N32G003F5Q7-STB	https://www.nationstech.com/product/general/n32g/n32g003
+NSING	N32G003F5S7_STB	N32G003F5S7	N32G003F5	8000000		N32G003F5S7-STB	https://www.nationstech.com/product/general/n32g/n32g003
+NSING	N32G030C8L7_STB	N32G030C8L7	N32G030C8	8000000		N32G030C8L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G030F6S7_STB	N32G030F6S7	N32G030F6	8000000		N32G030F6S7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G030F6U7_STB	N32G030F6U7	N32G030F6	8000000		N32G030F6U7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G030K6L7_STB	N32G030K6L7	N32G030K6	8000000		N32G030K6L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G030K6Q7_STB	N32G030K6Q7	N32G030K6	8000000		N32G030K6Q7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G030K8L7_STB	N32G030K8L7	N32G030K8	8000000		N32G030K8L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G031C8L7_STB	N32G031C8L7	N32G031C8	8000000		N32G031C8L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G031F6S7_STB	N32G031F6S7	N32G031F6	8000000		N32G031F6S7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G031K8Q7_STB	N32G031K8Q7	N32G031K8	8000000		N32G031K8Q7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032C8L7_STB	N32G032C8L7	N32G032C8L7	8000000		N32G032C8L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032F6S7_STB	N32G032F6S7	N32G032F6S7	8000000		N32G032F6S7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032F6U7_STB	N32G032F6U7	N32G032F6U7	8000000		N32G032F6U7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032K6L7_STB	N32G032K6L7	N32G032K6L7	8000000		N32G032K6L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032K6Q7_STB	N32G032K6Q7	N32G032K6Q7	8000000		N32G032K6Q7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032P6W7_STB	N32G032P6W7	N32G032P6W7	8000000		N32G032P6W7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G032R8L7_STB	N32G032R8L7	N32G032R8L7	8000000		N32G032R8L7-STB	https://www.nationstech.com/product/general/n32g/n32g03x
+NSING	N32G033K8Q7-1_STB	N32G033K8Q7-1	N32G033K8	8000000		N32G033_STB;N32G033K8Q7-1-STB	https://www.nsingtech.com/api/dowfilebefore&did=6503?l=en
+NSING	N32G052RBL7_STB	N32G052RBL7	N32G052RB	8000000		N32G052RBL7-STB	https://www.nationstech.com/product/general/n32g/n32g05x
+NSING	N32G401C8L7_STB	N32G401C8L7	N32G401C8L7	8000000		N32G401C8L7-STB	https://www.nationstech.com/product/general/n32g/n32g40x
+NSING	N32G412CBL7_STB	N32G412CBL7	N32G412CBL7	8000000		N32G412CBL7-STB	https://www.nationstech.com/product/general/n32g/n32g41x/n32g412
+NSING	N32G412RBL7_STB	N32G412RBL7	N32G412RBL7	8000000		N32G412RBL7-STB	https://www.nationstech.com/product/general/n32g/n32g41x/n32g412
+NSING	N32G415CBL7_STB	N32G415CBL7	N32G415CBL7	8000000		N32G415CBL7-STB	https://www.nationstech.com/product/general/n32g/n32g41x/n32g415
+NSING	N32G415RBL7_STB	N32G415RBL7	N32G415RBL7	8000000		N32G415RBL7-STB	https://www.nationstech.com/product/general/n32g/n32g41x/n32g415
+NSING	N32G430C8L7_STB	N32G430C8L7	N32G430C8L7	8000000		N32G430C8L7-STB	https://www.nationstech.com/product/general/n32g/n32g43x/n32g430
+NSING	N32G457QEL_EVB	N32G457QEL7	N32G457QEL7	8000000		N32G457QEL_EVB	https://www.nationstech.com/product/general/n32g/n32g45x/
+NSING	N32G45XVL-STB	N32G457VEL7	N32G457VEL7	8000000		N32G45XVL_STB	https://www.nationstech.com/product/general/n32g/n32g45x/
+NSING	N32H473CEL7_STB	N32H473CEL7	N32H473CE	8000000		N32H473CEL7-STB	https://www.nationstech.com/product/general/n32h/n32h47x
+NSING	N32H473CEU7_STB	N32H473CEU7	N32H473CE	8000000		N32H473CEU7-STB	https://www.nationstech.com/product/general/n32h/n32h47x
+NSING	N32H473QEL7_STB	N32H473QEL7	N32H473QEL7	8000000		N32H473QEL7-STB	https://www.nationstech.com/product/general/n32h/n32h47x/n32h473
+NSING	N32H473VEL7_STB	N32H473VEL7	N32H473VE	8000000		N32H473VEL7-STB	https://www.nationstech.com/product/general/n32h/n32h47x
+NSING	N32H474QEL7_STB	N32H474QEL7	N32H474QE	8000000		N32H474QEL7-STB	https://www.nationstech.com/product/general/n32h/n32h47x
+NSING	N32H474VEL7_STB	N32H474VEL7	N32H474VE	8000000		N32H474VEL7-STB	https://www.nationstech.com/product/general/n32h/n32h47x
+NSING	N32H481REL7K_STB	N32H481REL7K	N32H481RE	8000000			https://www.nationstech.com/product/general/n32h/n32h48x/n32h481
+NSING	N32H482ZEL7_EVB	N32H482ZEL7	N32H482ZE	8000000		N32H482ZEL7-EVB	https://www.nationstech.com/product/general/n32h/n32h48x/n32h482
+NSING	N32H482ZEL7_STB	N32H482ZEL7	N32H482ZE	8000000		N32H482ZEL7-STB	https://www.nationstech.com/product/general/n32h/n32h48x
+NSING	N32H487ZEL7_EVB	N32H487ZEL7	N32H487ZE	8000000		N32H487ZEL7-EVB	https://www.nationstech.com/product/general/n32h/n32h48x
+NSING	N32H487ZEL7_STB	N32H487ZEL7	N32H487ZE	8000000		N32H487ZEL7-STB	https://www.nationstech.com/product/general/n32h/n32h48x
+NSING	N32H488REL7K_STB	N32H488REL7K	N32H488REL7K	8000000		N32H488REL7K-STB	https://www.nationstech.com/product/general/n32h/n32h48x/n32h488
+NSING	N32H492ZGL7_EVB	N32H492ZGL7	N32H492xG	8000000		N32H492ZGL7-EVB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h492
+NSING	N32H492ZGL7_STB	N32H492ZGL7	N32H492xG	8000000		N32H492ZGL7-STB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h492
+NSING	N32H493MGB7_STB	N32H493MGB7	N32H493xG	8000000		N32H493MGB7-STB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h493
+NSING	N32H493NGB7_STB	N32H493NGB7	N32H493xG	8000000		N32H493NGB7-STB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h493
+NSING	N32H493RGB7_STB	N32H493RGB7	N32H493xG	8000000		N32H493RGB7-STB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h493
+NSING	N32H497ZGL7_EVB	N32H497ZGL7	N32H497xG	8000000		N32H497ZGL7-EVB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h497
+NSING	N32H497ZGL7_STB	N32H497ZGL7	N32H497xG	8000000		N32H497ZGL7-STB	https://www.nationstech.com/product/general/n32h/n32h49x/n32h497
+NSING	N32H760VIB7_STB	N32H760VIB7	N32H760xIx7	15000000		N32H760VIB7-STB	https://www.nationstech.com/product/general/n32h/n32h76x/n32h760
+NSING	N32H762IIL7_STB	N32H762IIL7	N32H762xIx7	15000000		N32H762IIL7-STB	https://www.nationstech.com/product/general/n32h/n32h76x/n32h762
+NSING	N32H765IIB7_STB	N32H765IIB7	N32H765xIx7	15000000		N32H765IIB7-STB	https://www.nationstech.com/product/general/n32h/n32h76x/n32h765
+NSING	N32H765IIL7_STB	N32H765IIL7	N32H765xIx7	15000000		N32H765IIL7-STB	https://www.nationstech.com/product/general/n32h/n32h76x/n32h765
+NSING	N32L436MBL_EVB	N32L436MBL7	N32L436MB	8000000		N32L436MBL-EVB	https://www.nsingtech.com/api/dowfilebefore&did=4278?l=en
+NSING	N32L43XCL_STB	N32L436CBL7	N32L436CB	8000000		N32L43XCL-STB	https://www.nsingtech.com/api/dowfilebefore&did=4274?l=en
+NSING	N32L43XKL_STB	N32L433KBL7	N32L433KB	8000000		N32L43XKL-STB	https://www.nsingtech.com/api/dowfilebefore&did=4275?l=en
+NSING	N32L43XML_STB	N32L436MBL7	N32L436MB	8000000		N32L43XML-STB	https://www.nsingtech.com/api/dowfilebefore&did=4276?l=en
+NSING	N32L43XRL_STB	N32L436RBL7	N32L436RB	8000000		N32L43XRL-STB	https://www.nsingtech.com/api/dowfilebefore&did=4277?l=en
+NSING	N32M012E8P7_STB	N32M012E8P7	N32M012E8P7	8000000		N32M012E8P7-STB	https://www.nationstech.com/api/dowfilebefore&did=7875
+NSING	N32M012G8P7_STB	N32M012G8P7	N32M012G8P7	8000000		N32M012G8P7-STB	https://www.nationstech.com/api/dowfilebefore&did=7874
+NSING	N32M012K8Q7_STB	N32M012K8Q7	N32M012K8Q7	8000000		N32M012K8Q7-STB	https://www.nationstech.com/api/dowfilebefore&did=7876
+NSING	N32M016H8Q7_STB	N32M016H8Q7	N32M016H8Q7	8000000		N32M016H8Q7-STB	https://www.nationstech.com/api/dowfilebefore&did=7259
+Renesas	ADK-RA8P1	R7KA8P1KFLCAC	R7KA8P1KF	2000000			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	AIK-RA4E1	R7FA4E10D2CFM	R7FA4E10D	0			https://www.renesas.com/aik-ra4e1
+Renesas	AIK-RA6M3	R7FA6M3AH3CFC	R7FA6M3AH	0			https://www.renesas.com/aik-ra6m3
+Renesas	AIK-RA8D1	R7FA8D1BHECBD	R7FA8D1BH	2000000			https://www.renesas.com/aik-ra8d1
+Renesas	BGK-RA6E2	R7FA6E2BB3CFM	R7FA6E2BB	0			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	CK-RA6M5	R7FA6M5BH3CFC	R7FA6M5BH	0			https://www.renesas.com/ck-ra6m5
+Renesas	CK-RA6M5 V2	R7FA6M5BH3CFC	R7FA6M5BH	0			https://www.renesas.com/ck-ra6m5
+Renesas	EK-RA2A1	R7FA2A1AB3CFM	R7FA2A1AB	0			https://www.renesas.com/ek-ra2a1
+Renesas	EK-RA2A2	R7FA2A2AD3CFP	R7FA2A2AD	0			https://www.renesas.com/ek-ra2a2
+Renesas	EK-RA2E1	R7FA2E1A92DFM	R7FA2E1A9	0			https://www.renesas.com/ek-ra2e1
+Renesas	EK-RA2E2	R7FA2E2A72DNK	R7FA2E2A7	0			https://www.renesas.com/ek-ra2e2
+Renesas	EK-RA2L1	R7FA2L1AB2DFP	R7FA2L1AB	0			https://www.renesas.com/ek-ra2l1
+Renesas	EK-RA2L2	R7FA2L2094CFM	R7FA2L209	0			https://www.renesas.com/ek-ra2l2
+Renesas	EK-RA4C1	R7FA4C1BD3CFP	R7FA4C1BD	0			https://www.renesas.com/ek-ra4c1
+Renesas	EK-RA4E2	R7FA4E2B93CFM	R7FA4E2B9	0			https://www.renesas.com/ek-ra4e2
+Renesas	EK-RA4L1	R7FA4L1BD4CFP	R7FA4L1BD	0			https://www.renesas.com/ek-ra4l1
+Renesas	EK-RA4M1	R7FA4M1AB3CFP	R7FA4M1AB	0			https://www.renesas.com/ek-ra4m1
+Renesas	EK-RA4M2	R7FA4M2AD3CFP	R7FA4M2AD	0			https://www.renesas.com/ek-ra4m2
+Renesas	EK-RA4M3	R7FA4M3AF3CFB	R7FA4M3AF	0			https://www.renesas.com/ek-ra4m3
+Renesas	EK-RA4W1	R7FA4W1AD2CNG	R7FA4W1AD	0			https://www.renesas.com/ek-ra4w1
+Renesas	EK-RA6E2	R7FA6E2BB3CFM	R7FA6E2BB	0			https://www.renesas.com/ek-ra6e2
+Renesas	EK-RA6M1	R7FA6M1AD3CFP	R7FA6M1AD	0			https://www.renesas.com/ek-ra6m1
+Renesas	EK-RA6M2	R7FA6M2AF3CFB	R7FA6M2AF	0			https://www.renesas.com/ek-ra6m2
+Renesas	EK-RA6M3	R7FA6M3AH3CFC	R7FA6M3AH	0			https://www.renesas.com/ek-ra6m3
+Renesas	EK-RA6M3G	R7FA6M3AH3CFC	R7FA6M3AH	0			https://www.renesas.com/ek-ra6m3g
+Renesas	EK-RA6M4	R7FA6M4AF3CFB	R7FA6M4AF	0			https://www.renesas.com/ek-ra6m4
+Renesas	EK-RA6M5	R7FA6M5BH3CFC	R7FA6M5BH	0			https://www.renesas.com/ek-ra6m5
+Renesas	EK-RA8D1	R7FA8D1BHECBD	R7FA8D1BH	2000000			https://www.renesas.com/ek-ra8d1
+Renesas	EK-RA8D2	R7KA8D2KFLCAC	R7KA8D2KF	2000000			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	EK-RA8E2	R7FA8E2AFDCBD	R7FA8E2AF	2000000			https://www.renesas.com/ek-ra8e2
+Renesas	EK-RA8M1	R7FA8M1AHECBD	R7FA8M1AH	2000000			https://www.renesas.com/ek-ra8m1
+Renesas	EK-RA8M2	R7KA8M2JFLCAC	R7KA8M2JF	2000000			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	EK-RA8M2 V2	R7KA8M2JFLCAC	R7KA8M2JF	2000000			https://www.renesas.com/ek-ra8m2
+Renesas	EK-RA8P1	R7KA8P1KFLCAC	R7KA8P1KF	2000000			https://www.renesas.com/ek-ra8p1
+Renesas	EK-RA8P1 V2	R7KA8P1KFLCAC	R7KA8P1KF	2000000			https://www.renesas.com/ek-ra8p1
+Renesas	EK-RA8T2	R7KA8T2LFECAC	R7KA8T2LF	2000000			https://www.renesas.com/ek-ra8t2
+Renesas	FPB-RA0E1	R7FA0E1073CFJ	R7FA0E107	0			https://www.renesas.com/fpb-ra0e1
+Renesas	FPB-RA0E2	R7FA0E2094CFM	R7FA0E209	0			https://www.renesas.com/fpb-ra0e2
+Renesas	FPB-RA0E3	R7FA0E3034ZSD	R7FA0E303	0			https://www.renesas.com/fpb-ra0e3
+Renesas	FPB-RA0L1	R7FA0L1074CFL	R7FA0L107	0			https://www.renesas.com/fpb-ra0l1
+Renesas	FPB-RA2E1	R7FA2E1A92DFM	R7FA2E1A9	0			https://www.renesas.com/fpb-ra2e1
+Renesas	FPB-RA2E2	R7FA2E2A72DNK	R7FA2E2A7	0			https://www.renesas.com/fpb-ra2e2
+Renesas	FPB-RA2E3	R7FA2E3073CFL	R7FA2E307	0			https://www.renesas.com/fpb-ra2e3
+Renesas	FPB-RA2T1	R7FA2T1074CFL	R7FA2T107	0			https://www.renesas.com/fpb-ra2t1
+Renesas	FPB-RA4E1	R7FA4E10D2CFM	R7FA4E10D	0			https://www.renesas.com/fpb-ra4e1
+Renesas	FPB-RA4E2	R7FA4E2B93CFM	R7FA4E2B9	0			https://www.renesas.com/fpb-ra4e2
+Renesas	FPB-RA4T1	R7FA4T1BB3CFM	R7FA4T1BB	0			https://www.renesas.com/fpb-ra4t1
+Renesas	FPB-RA6E1	R7FA6E10F2CFP	R7FA6E10F	0			https://www.renesas.com/fpb-ra6e1
+Renesas	FPB-RA6E2	R7FA6E2BB3CFM	R7FA6E2BB	0			https://www.renesas.com/fpb-ra6e2
+Renesas	FPB-RA6T3	R7FA6T3BB3CFM	R7FA6T3BB	0			https://www.renesas.com/fpb-ra6t3
+Renesas	FPB-RA8E1	R7FA8E1AFDCFB	R7FA8E1AF	2000000			https://www.renesas.com/fpb-ra8e1
+Renesas	MCK-RA4T1	R7FA4T1BB3CFM	R7FA4T1BB	0			https://www.renesas.com/mck-ra4t1
+Renesas	MCK-RA6T2	R7FA6T2BD3CFP	R7FA6T2BD	0			https://www.renesas.com/mck-ra6t2
+Renesas	MCK-RA6T3	R7FA6T3BB3CFM	R7FA6T3BB	0			https://www.renesas.com/mck-ra6t3
+Renesas	MCK-RA8T1	R7FA8T1AHECBD	R7FA8T1AH	2000000			https://www.renesas.com/mck-ra8t1
+Renesas	MCK-RA8T2	R7KA8T2LFECAC	R7KA8T2LF	2000000			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	RSSK-RA0L1	R7FA0L1074CFL	R7FA0L107	0			https://www.renesas.com/ja/products/microcontrollers-microprocessors/ra-cortex-m-mcus/rtk0eg0064c01001bj-capacitive-touch-evaluation-system-ra0l1#overview
+Renesas	RSSK-RA2L1	R7FA2L1AB2DFP	R7FA2L1AB	0			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	RSSK-RA4L1	R7FA4L1BD4CFP	R7FA4L1BD	0			https://github.com/renesas/fsp/releases/tag/v6.7.0
+Renesas	RSSK-RA6T1	R7FA6T1AD3CFP	R7FA6T1AD	0			https://www.renesas.com/motor-rssk-ra6t1
+Renesas	VK-RA8M1	R7FA8M1AHECFP	R7FA8M1AH	2000000			https://www.renesas.com/vk-ra8m1
+Renesas	VOICE-RA2L1	R7FA2L1AB3CFL	R7FA2L1AB	0			https://www.renesas.com/us/en/products/microcontrollers-microprocessors/ra-cortex-m-mcus/tw001-vuia2l1pocz-ra2l1-voice-user-reference-kit
+Renesas	VOICE-RA4E1	R7FA4E10D2CNE	R7FA4E10D	0			https://www.renesas.com/us/en/products/microcontrollers-microprocessors/ra-cortex-m-mcus/tw001-vuia4e1pocz-ra4e1-voice-user-reference-kit
+Renesas	VOICE-RA6E1	R7FA6E10F2CFM	R7FA6E10F	0			https://www.renesas.com/us/en/products/microcontrollers-microprocessors/ra-cortex-m-mcus/tw001-vuia6e1pocz-ra6e1-voice-user-reference-kit
+STMicroelectronics	B-G473E-ZEST1S	STM32G473QET6	STM32G473QETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N05_Discovery_B-G473E-ZEST1S_STM32G473QET_Board_AllConfig.ioc
+STMicroelectronics	B-G474E-DPOW1	STM32G474RE	STM32G474RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N02_Discovery_B-G474E-DPOW1_STM32G474RE_Board_AllConfig.ioc
+STMicroelectronics	B-L072Z-LRWAN1	STM32L072CZY6	STM32L072CZYx	8000000			https://www.st.com/resource/en/user_manual/um2115-discovery-kit-for-lorawan-sigfox-and-lpwan-protocols-with-stm32l0-stmicroelectronics.pdf
+STMicroelectronics	B-L462E-CELL1	STM32L462REY	STM32L462REYx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D55_Discovery_B-L462E-CELL1_STM32L462REY_Board_AllConfig.ioc
+STMicroelectronics	B-L475E-IOT01A1	STM32L475VGT6	STM32L475VGTx	8000000			https://www.st.com/en/applications/cloud-connectivity/ble-connected-nodes.html
+STMicroelectronics	B-L475E-IOT01A2	STM32L475VGT6	STM32L475VGTx	8000000			https://www.st.com/en/applications/cloud-connectivity/ble-connected-nodes.html
+STMicroelectronics	B-L4S5I-IOT01A	STM32L4S5V	STM32L4S5VITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D56_Discovery_B-L4S5I-IOT01A_STM32L4S5V_Board_AllConfig.ioc
+STMicroelectronics	B-U585I-IOT02A	STM32U585AII6Q	STM32U585AIIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D58_Discovery_B-U585I-IOT02A_STM32U585AI_Board_AllConfig.ioc
+STMicroelectronics	B-WB1M-WPAN1	STM32WB1MMCH6	STM32WB1MMCHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K01_Connectivity_Expansion_B-WB1M-WPAN1_STM32WB1MMCH_Board_AllConfig.ioc
+STMicroelectronics	B-WBA5M-WPAN	STM32WBA5MMGH6TR	STM32WBA5MMGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K03_Connectivity_Expansion_B-WBA5M-WPAN_STM32WBA5MMGH6TR_TrustZoneEnabled_Board_AllConfig.ioc
+STMicroelectronics	B-WBA6M-WPAN	STM32WBA6MOIH6	STM32WBA6MOIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K05_Connectivity_Expansion_B-WBA6M-WPAN_STM32WBA6MOIH6_Board_AllConfig.ioc
+STMicroelectronics	B-WL5M-SUBG1	STM32WL5MOCH6	STM32WL5MOCHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL0_Connectivity_Expansion_B-WL5M-SUBG1_STM32WL5MOCH_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-C031C6	STM32C031C6T3	STM32C031C6Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M44_Nucleo_NUCLEO-C031C6_STM32C031C6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-C051C8	STM32C051C8T6	STM32C051C8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M46_Nucleo_NUCLEO-C051C8_STM32C051C8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-C071RB	STM32C071RBT6	STM32C071RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M45_Nucleo_NUCLEO-C071RB_STM32C071RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-C092RC	STM32C092RCT6	STM32C092RCTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M47_Nucleo_NUCLEO-C092RC_STM32C092RC_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F030R8	STM32F030R8	STM32F030R8;STM32F030R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A00_Nucleo_NUCLEO-F030R8_STM32F030R8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F031K6	STM32F031K6	STM32F031K6;STM32F031K6Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A05_Nucleo_NUCLEO-F031K6_STM32F031K6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F042K6	STM32F042K6	STM32F042K6	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A04_Nucleo_NUCLEO-F042K6_STM32F042K6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F070RB	STM32F070RB	STM32F070RB;STM32F070RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A03_Nucleo_NUCLEO-F070RB_STM32F070RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F072RB	STM32F072RB	STM32F072RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A01_Nucleo_NUCLEO-F072RB_STM32F072RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F091RC	STM32F091RC	STM32F091RC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A02_Nucleo_NUCLEO-F091RC_STM32F091RC_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F103RB	STM32F103RB	STM32F103RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A10_Nucleo_NUCLEO-F103RB_STM32F103RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F103RB2	STM32F103RB	STM32F103RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A11_Nucleo_NUCLEO-F103RB2_STM32F103RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F207ZG	STM32F207ZGT6	STM32F207ZG;STM32F207ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A20_Nucleo_NUCLEO-F207ZG_STM32F207ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F302R8	STM32F302R8	STM32F302R8	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A30_Nucleo_NUCLEO-F302R8_STM32F302R8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F303K8	STM32F303K8	STM32F303K8	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A33_Nucleo_NUCLEO-F303K8_STM32F303K8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F303RE	STM32F303RE	STM32F303RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A32_Nucleo_NUCLEO-F303RE_STM32F303RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F303ZE	STM32F303ZE	STM32F303ZE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A34_Nucleo_NUCLEO-F303ZE_STM32F303ZE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F334R8	STM32F334R8	STM32F334R8	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A31_Nucleo_NUCLEO-F334R8_STM32F334R8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F401RE	STM32F401RET6	STM32F401RE;STM32F401RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A40_Nucleo_NUCLEO-F401RE_STM32F401RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F401RE2	STM32F401RE	STM32F401RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A48_Nucleo_NUCLEO-F401RE2_STM32F401RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F410RB	STM32F410RB	STM32F410RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A43_Nucleo_NUCLEO-F410RB_STM32F410RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F411RE	STM32F411RE	STM32F411RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A41_Nucleo_NUCLEO-F411RE_STM32F411RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F411RE2	STM32F411RE	STM32F411RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A49_Nucleo_NUCLEO-F411RE2_STM32F411RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F412ZG	STM32F412ZG	STM32F412ZG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A46_Nucleo_NUCLEO-F412ZG_STM32F412ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F413ZH	STM32F413ZH	STM32F413ZH	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A47_Nucleo_NUCLEO-F413ZH_STM32F413ZH_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F429ZI	STM32F429ZI	STM32F429ZI;STM32F429ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A44_Nucleo_NUCLEO-F429ZI_STM32F429ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F439ZI	STM32F439ZI	STM32F439ZI	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A44_Nucleo_NUCLEO-F439ZI_STM32F439ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F446RE	STM32F446RE	STM32F446RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A42_Nucleo_NUCLEO-F446RE_STM32F446RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F446RE2	STM32F446RE	STM32F446RE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A74_Nucleo_NUCLEO-F446RE2_STM32F446RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F446ZE	STM32F446ZE	STM32F446ZE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A45_Nucleo_NUCLEO-F446ZE_STM32F446ZE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F722ZE	STM32F722ZE	STM32F722ZE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A72_Nucleo_NUCLEO-F722ZE_STM32F722ZE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F746ZG	STM32F746ZGT6	STM32F746ZG;STM32F746ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A70_Nucleo_NUCLEO-F746ZG_STM32F746ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F756ZG	STM32F756ZGT6	STM32F756ZG;STM32F756ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A73_Nucleo_NUCLEO-F756ZG_STM32F756ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-F767ZI	STM32F767ZI	STM32F767ZI;STM32F767ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/A71_Nucleo_NUCLEO-F767ZI_STM32F767ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G031K8	STM32G031K8	STM32G031K8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M02_Nucleo_NUCLEO-G031K8_STM32G031K8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G070RB	STM32G070RB	STM32G070RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M00_Nucleo_NUCLEO-G070RB_STM32G070RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G071RB	STM32G071RB	STM32G071RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M01_Nucleo_NUCLEO-G071RB_STM32G071RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G0B1RE	STM32G0B1RET6	STM32G0B1RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M03_Nucleo_NUCLEO-G0B1RE_STM32G0B1RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G431KB	STM32G431KB	STM32G431KBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M40_Nucleo_NUCLEO-G431KB_STM32G431KB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G431RB	STM32G431RBT6	STM32G431RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M41_Nucleo_NUCLEO-G431RB_STM32G431RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G474RE	STM32G474RET6	STM32G474RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M42_Nucleo_NUCLEO-G474RE_STM32G474RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-G491RE	STM32G491RET6	STM32G491RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/M43_Nucleo_NUCLEO-G491RE_STM32G491RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H503RB	STM32H503RBT6	STM32H503RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G77_Nucleo_NUCLEO-H503RB_STM32H503RBT6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H533RE	STM32H533RET6	STM32H533RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G78_Nucleo_NUCLEO-H533RE_STM32H533RETx_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H553ZG	STM32H553ZGT6	STM32H553ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G81_Nucleo_NUCLEO-H553ZG_STM32H553ZGT6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H563ZI	STM32H563ZIT6	STM32H563ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G76_Nucleo_NUCLEO-H563ZI_STM32H563ZIT_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H5E5ZJ	STM32H5E5ZJT6	STM32H5E5ZJTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G80_Nucleo_NUCLEO-H5E5ZJ_STM32H5E5ZJT6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H723ZG	STM32H723ZGT	STM32H723ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G75_Nucleo_NUCLEO-H723ZG_STM32H723ZGT_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H743ZI	STM32H743ZIT6	STM32H743ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G70_Nucleo_NUCLEO-H743ZI_STM32H743ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H743ZI2	STM32H743ZIT	STM32H743ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G73_Nucleo_NUCLEO-H743ZI2_STM32H743ZIT_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H745ZI-Q	STM32H745ZIT3	STM32H745ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G71_Nucleo_NUCLEO-H745ZI-Q_STM32H745ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H753ZI	STM32H753ZIT6	STM32H753ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G73_Nucleo_NUCLEO-H753ZI_STM32H753ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H755ZI-Q	STM32H755ZI	STM32H755ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G72_Nucleo_NUCLEO-H755ZI-Q_STM32H755ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H7A3ZI-Q	STM32H7A3ZIT	STM32H7A3ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G74_Nucleo_NUCLEO-H7A3ZI-Q_STM32H7A3ZIT_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-H7S3L8	STM32H7S3L8H6	STM32H7S3L8Hx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/G79_Nucleo_NUCLEO-H7S3L8_STM32H7S3L8Hx_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L010RB	STM32L010RB	STM32L010RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B01_Nucleo_NUCLEO-L010RB_STM32L010RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L011K4	STM32L011K4	STM32L011K4Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B03_Nucleo_NUCLEO-L011K4_STM32L011K4_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L031K6	STM32L031K6	STM32L031K6Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B02_Nucleo_NUCLEO-L031K6_STM32L031K6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L053R8	STM32L053R8	STM32L053R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B00_Nucleo_NUCLEO-L053R8_STM32L053R8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L073RZ	STM32L073RZ	STM32L073RZTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B01_Nucleo_NUCLEO-L073RZ_STM32L073RZ_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L152RE	STM32L152RE	STM32L152RE;STM32L152RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B10_Nucleo_NUCLEO-L152RE_STM32L152RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L412KB	STM32L412KBU3	STM32L412KBUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B48_Nucleo_NUCLEO-L412KB_STM32L412KB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L412RB-P	STM32L412RBT6P	STM32L412RBTxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B49_Nucleo_NUCLEO-L412RB-P_STM32L412RB_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L432KC	STM32L432KC	STM32L432KCUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B41_Nucleo_NUCLEO-L432KC_STM32L432KC_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L433RC-P	STM32L433RC	STM32L433RCTxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B45_Nucleo_NUCLEO-L433RC-P_STM32L433RC_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L452RE	STM32L452RE	STM32L452RETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B42_Nucleo_NUCLEO-L452RE_STM32L452RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L452RE-P	STM32L452RE	STM32L452RETxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B46_Nucleo_NUCLEO-L452RE-P_STM32L452RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L476RG	STM32L476RG	STM32L476RGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B40_Nucleo_NUCLEO-L476RG_STM32L476RG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L476RG2	STM32L476RG	STM32L476RGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B60_Nucleo_NUCLEO-L476RG2_STM32L476RG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L496ZG	STM32L496ZG	STM32L496ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B43_Nucleo_NUCLEO-L496ZG_STM32L496ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L496ZG-P	STM32L496ZG	STM32L496ZGTxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B44_Nucleo_NUCLEO-L496ZG-P_STM32L496ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L4A6ZG	STM32L4A6ZG	STM32L4A6ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B53_Nucleo_NUCLEO-L4A6ZG_STM32L4A6ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L4P5ZG	STM32L4P5ZG	STM32L4P5ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B52_Nucleo_NUCLEO-L4P5ZG_STM32L4P5ZG_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L4R5ZI	STM32L4R5ZIT6	STM32L4R5ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B47_Nucleo_NUCLEO-L4R5ZI_STM32L4R5ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L4R5ZI-P	STM32L4R5ZI	STM32L4R5ZITxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B47_Nucleo_NUCLEO-L4R5ZI-P_STM32L4R5ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-L552ZE-Q	STM32L552ZET6Q	STM32L552ZETxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B51_Nucleo_NUCLEO-L552ZE-Q_STM32L552ZE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U031R8	STM32U031R8T6	STM32U031R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B57_Nucleo_NUCLEO-U031R8_STM32U031R8_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U083RC	STM32U083RCT6	STM32U083RCTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B58_Nucleo_NUCLEO-U083RC_STM32U083RC_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U345RC-Q	STM32U345RCT6Q	STM32U345RCTxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B62_Nucleo_NUCLEO-U345RC-Q_STM32U345RCT6Q_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U366RE-Q	STM32U366RET6Q	STM32U366RETxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B63_Nucleo_NUCLEO-U366RE-Q_STM32U366RET6Q_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U385RG-Q	STM32U385RGT6Q	STM32U385RGTxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B59_Nucleo_NUCLEO-U385RG-Q_STM32U385RGT6Q_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U3A6ZH-Q	STM32U3A6ZHT6Q	STM32U3A6ZHTxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B64_Nucleo_NUCLEO-U3A6ZH-Q_STM32U3A6ZHT6Q_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U3C5ZI-Q	STM32U3C5ZIT6Q	STM32U3C5ZITxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B61_Nucleo_NUCLEO-U3C5ZI-Q_STM32U3C5ZIxQ_TrustZoneEnabled_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U545RE-Q	STM32U545RET6Q	STM32U545RETxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B56_Nucleo_NUCLEO-U545RE-Q_STM32U545RE_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U575ZI-Q	STM32U575ZIT6Q	STM32U575ZITxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B54_Nucleo_NUCLEO-U575ZI-Q_STM32U575ZI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-U5A5ZJ-Q	STM32U5A5ZJT6Q	STM32U5A5ZJTxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/B55_Nucleo_NUCLEO-U5A5ZJ-Q_STM32U5A5ZJ_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WB05KZ	STM32WB05KZV6TR	STM32WB05KZVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB2_Nucleo_NUCLEO-WB05KZ_STM32WB05KZV6TR_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WB07CC	STM32WB07CCV6TR	STM32WB07CCVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB3_Nucleo_NUCLEO-WB07CC_STM32WB07CCV6TR_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WB09KE	STM32WB09KEV6TR	STM32WB09KEVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB4_Nucleo_NUCLEO-WB09KE_STM32WB09KEV6TR_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WB15CC	STM32WB15CCU6	STM32WB15CCUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/J03_Nucleo_NUCLEO-WB15CC_STM32WB15C_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WB55RG	STM32WB55RGV6	STM32WB55RGVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/J02_Nucleo_NUCLEO-WB55RG_STM32WB55R_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WBA25CE1	STM32WBA25CEU7	STM32WBA25CEUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB6_Nucleo_NUCLEO-WBA25CE1_STM32WBA25CEU7_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WBA52CG	STM32WBA52CGU6	STM32WBA52CGUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB0_Nucleo_NUCLEO-WBA52CG_STM32WBA52CGU_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WBA52CG	STM32WBA52CGU6T	STM32WBA52CGUx;STM32WBA52CGUxT	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB0_Nucleo_NUCLEO-WBA52CG_STM32WBA52CGU_TrustZoneEnabled_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WBA55CG	STM32WBA55CGU6T	STM32WBA55CGUx;STM32WBA55CGUxT	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB1_Nucleo_NUCLEO-WBA55CG_STM32WBA55CGU_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WBA65RI	STM32WBA65RIV7	STM32WBA65RIVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/JB5_Nucleo_NUCLEO-WBA65RI_STM32WBA65RIV7_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL33CC1	STM32WL33CCV6TR	STM32WL33CCVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL1_Nucleo_NUCLEO-WL33CC1_STM32WL33CCV6TR_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL33CC2	STM32WL33CCV6TR	STM32WL33CCVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL1_Nucleo_NUCLEO-WL33CC2_STM32WL33CCV6TR_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL3RKB1	STM32WL3RKBV6	STM32WL3RKBVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL2_Nucleo_NUCLEO-WL3RKB1_STM32WL3RKBV6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL3RKB2	STM32WL3RKBV6	STM32WL3RKBVx	10040000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL3_Nucleo_NUCLEO-WL3RKB2_STM32WL3RKBV6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL43RE1	STM32WL43REV6	STM32WL43REVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL4_Nucleo_NUCLEO-WL43RE1_STM32WL43REV6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL43RE2	STM32WL43REV6	STM32WL43REVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL5_Nucleo_NUCLEO-WL43RE2_STM32WL43REV6_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL55JC1	STM32WL55JCI6	STM32WL55JCIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL0_Nucleo_NUCLEO-WL55JC1_STM32WL55JCI_Board_AllConfig.ioc
+STMicroelectronics	NUCLEO-WL55JC2	STM32WL55JCI6	STM32WL55JCIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/PL0_Nucleo_NUCLEO-WL55JC2_STM32WL55JCI_Board_AllConfig.ioc
+STMicroelectronics	P-L496G-CELL01	STM32L496AG	STM32L496AGIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D60_Discovery_P-L496G-CELL01_STM32L496AG_Board_AllConfig.ioc
+STMicroelectronics	P-L496G-CELL02	STM32L496AG	STM32L496AGIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D59_Discovery_P-L496G-CELL02_STM32L496AG_Board_AllConfig.ioc
+STMicroelectronics	P-NUCLEO-WB55-NUCLEO	STM32WB55RGV6	STM32WB55RGVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/J00_Nucleo_P-NUCLEO-WB55-Nucleo_STM32WB55R_Board_AllConfig.ioc
+STMicroelectronics	P-NUCLEO-WB55-USBDONGLE	STM32WB55CGU6	STM32WB55CGUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/J00_Nucleo_P-NUCLEO-WB55-USBDongle_STM32WB55C_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-ASTRA1B	STM32WB5MMGH6TR	STM32WB5MMGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F56_Evaluation_Board_STEVAL-ASTRA1B_STM32WB5MMGHx_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-IDP005V1	STM32F469AIY	STM32F469AI;STM32F469AIYx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E41_Evaluation_Board_STEVAL-IDP005V1_STM32F469AIY_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-IDP005V2	STM32F469AIY	STM32F469AI;STM32F469AIYx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E41_Evaluation_Board_STEVAL-IDP005V2_STM32F469AIY_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-MKBOXPRO	STM32U585AII6Q	STM32U585AIIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F59_Evaluation_Board_STEVAL-MKBOXPRO_STM32U585AIIxQ_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-MKSBOX1V1	STM32L4R9ZIJ	STM32L4R9ZIJx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F41_Evaluation_Board_STEVAL-MKSBOX1V1_STM32L4R9ZIJ_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-PROTEUS1	STM32WB5MMGH6TR	STM32WB5MMGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F57_Evaluation_Board_STEVAL-PROTEUS1_STM32WB5MMGHx_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-SMARTAG2	STM32L4P5CGU6	STM32L4P5CGUx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F58_Evaluation_Board_STEVAL-SMARTAG2_STM32L4P5CGUx_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-STWINBX1	STM32U585AII6Q	STM32U585AIIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F55_Evaluation_Board_STEVAL-STWINBX1_STM32U585AIIxQ_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-STWINKT1	STM32L4R9ZIJ6	STM32L4R9ZIJx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F41_Evaluation_Board_STEVAL-STWINKT1_STM32L4R9ZIJ6_Board_AllConfig.ioc
+STMicroelectronics	STEVAL-STWINKT1B	STM32L4R9ZIJ6	STM32L4R9ZIJx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F53_Evaluation_Board_STEVAL-STWINKT1B_STM32L4R9ZIJ6_Board_AllConfig.ioc
+STMicroelectronics	STM320518-EVAL	STM32F051R8T6	STM32F051R8;STM32F051R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E74_Evaluation_Board_STM320518-EVAL_STM32F051R8T_Board_AllConfig.ioc
+STMicroelectronics	STM32072B-EVAL	STM32F072VB	STM32F072VB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E00_Evaluation_Board_STM32072B-EVAL_STM32F072VB_Board_AllConfig.ioc
+STMicroelectronics	STM32091C-EVAL	STM32F091VC	STM32F091VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E01_Evaluation_Board_STM32091C-EVAL_STM32F091VC_Board_AllConfig.ioc
+STMicroelectronics	STM32100B-EVAL	STM32F100VBT6	STM32F100VB	8000000			https://www.st.com/resource/en/data_brief/stm32100b-eval.pdf
+STMicroelectronics	STM32100E-EVAL	STM32F100ZE	STM32F100ZE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E12_Evaluation_Board_STM32100E-EVAL_STM32F100ZE_Board_AllConfig.ioc
+STMicroelectronics	STM3210B-EVAL	STM32F103VBT6	STM32F103VB	8000000			https://www.st.com/resource/en/user_manual/um0426-stm3210beval-evaluation-board-stmicroelectronics.pdf
+STMicroelectronics	STM3210C-EVAL	STM32F107VC	STM32F107VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E10_Evaluation_Board_STM3210C-EVAL_STM32F107VC_Board_AllConfig.ioc
+STMicroelectronics	STM3210E-EVAL	STM32F103ZGT6	STM32F103ZG	8000000		MB672	https://www.st.com/resource/en/data_brief/stm3210e-eval.pdf
+STMicroelectronics	STM3210E-EVAL (MB672 D-03 and earlier)	STM32F103ZET6	STM32F103ZE	8000000		MB672 D-03	https://www.st.com/resource/en/data_brief/stm3210e-eval.pdf
+STMicroelectronics	STM3220G-EVAL	STM32F207IG	STM32F207IG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E20_Evaluation_Board_STM3220G-EVAL_STM32F207IG_Board_AllConfig.ioc
+STMicroelectronics	STM3221G-EVAL	STM32F217IG	STM32F217IG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E21_Evaluation_Board_STM3221G-EVAL_STM32F217IG_Board_AllConfig.ioc
+STMicroelectronics	STM32303C-EVAL	STM32F303VC	STM32F303VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E30_Evaluation_Board_STM32303C-EVAL_STM32F303VC_Board_AllConfig.ioc
+STMicroelectronics	STM32303E-EVAL	STM32F303VE	STM32F303VE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E32_Evaluation_Board_STM32303E-EVAL_STM32F303VE_Board_AllConfig.ioc
+STMicroelectronics	STM32373C-EVAL	STM32F373VC	STM32F373VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E31_Evaluation_Board_STM32373C-EVAL_STM32F373VC_Board_AllConfig.ioc
+STMicroelectronics	STM3240G-EVAL	STM32F407IG	STM32F407IG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E40_Evaluation_Board_STM3240G-EVAL_STM32F407IG_Board_AllConfig.ioc
+STMicroelectronics	STM3241G-EVAL	STM32F417IG	STM32F417IG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E41_Evaluation_Board_STM3241G-EVAL_STM32F417IG_Board_AllConfig.ioc
+STMicroelectronics	STM32429I-EVAL1	STM32F429NIH	STM32F429NI;STM32F429NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E42_Evaluation_Board_STM32429I-EVAL1_STM32F429NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32439I-EVAL2	STM32F439NIH	STM32F439NI;STM32F439NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E43_Evaluation_Board_STM32439I-EVAL2_STM32F439NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32446E-EVAL	STM32F446ZET6	STM32F446ZE;STM32F446ZETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E44_Evaluation_Board_STM32446E-EVAL_STM32F446ZET6_Board_AllConfig.ioc
+STMicroelectronics	STM32469I-EVAL	STM32F469NIH	STM32F469NI;STM32F469NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E45_Evaluation_Board_STM32469I-EVAL_STM32F469NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32479I-EVAL	STM32F479NIH	STM32F479NI;STM32F479NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E46_Evaluation_Board_STM32479I-EVAL_STM32F479NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32746G-EVAL2	STM32F746NGH7	STM32F746NG;STM32F746NGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E70_Evaluation_Board_STM32746G-EVAL2_STM32F746NGH_Board_AllConfig.ioc
+STMicroelectronics	STM32756G-EVAL2	STM32F756NGH6	STM32F756NG;STM32F756NGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E71_Evaluation_Board_STM32756G-EVAL2_STM32F756NGH_Board_AllConfig.ioc
+STMicroelectronics	STM32C0116-DK	STM32C011F6U3	STM32C011F6Ux	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N04_Discovery_STM32C0116-DK_STM32C011F6U_Board_AllConfig.ioc
+STMicroelectronics	STM32C0316-DK	STM32C031C6T3	STM32C031C6Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N03_Discovery_STM32C0316-DK_STM32C031C6T_Board_AllConfig.ioc
+STMicroelectronics	STM32F0308-DISCO	STM32F030R8	STM32F030R8;STM32F030R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C01_Discovery_STM32F0308-DISCO_STM32F030R8_Board_AllConfig.ioc
+STMicroelectronics	STM32F072B-DISCO	STM32F072RB	STM32F072RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C02_Discovery_STM32F072B-DISCO_STM32F072RB_Board_AllConfig.ioc
+STMicroelectronics	STM32F0DISCOVERY	STM32F051R8	STM32F051R8;STM32F051R8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C00_Discovery_STM32F0DISCOVERY_STM32F051R8_Board_AllConfig.ioc
+STMicroelectronics	STM32F303C-DISC1	STM32F303VC	STM32F303VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C32_Discovery_STM32F303C-DISC1_STM32F303VC_Board_AllConfig.ioc
+STMicroelectronics	STM32F3348-DISCO	STM32F334C8	STM32F334C8	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C31_Discovery_STM32F3348-DISCO_STM32F334C8_Board_AllConfig.ioc
+STMicroelectronics	STM32F3DISCOVERY	STM32F303VC	STM32F303VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C30_Discovery_STM32F3DISCOVERY_STM32F303VC_Board_AllConfig.ioc
+STMicroelectronics	STM32F4-DISCO-AUDIOPACK	STM32F407VGTx	STM32F407VGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/J01_Discovery_STM32F4-DISCO-AudioPack_STM32F407V_Board_AllConfig.ioc
+STMicroelectronics	STM32F401C-DISCO	STM32F401VC	STM32F401VC	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C41_Discovery_STM32F401C-DISCO_STM32F401VC_Board_AllConfig.ioc
+STMicroelectronics	STM32F407G-DISC1	STM32F407VG	STM32F407VG	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C47_Discovery_STM32F407G-DISC1_STM32F407VG_Board_AllConfig.ioc
+STMicroelectronics	STM32F411E-DISCO	STM32F411VE	STM32F411VE	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C43_Discovery_STM32F411E-DISCO_STM32F411VE_Board_AllConfig.ioc
+STMicroelectronics	STM32F412G-DISCO	STM32F412ZGT	STM32F412ZG;STM32F412ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C45_Discovery_STM32F412G-DISCO_STM32F412ZGT_Board_AllConfig.ioc
+STMicroelectronics	STM32F413H-DISCO	STM32F413ZHT3	STM32F413ZH;STM32F413ZHTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C48_Discovery_STM32F413H-DISCO_STM32F413ZH_Board_AllConfig.ioc
+STMicroelectronics	STM32F429I-DISC1	STM32F429ZI	STM32F429ZI;STM32F429ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C46_Discovery_STM32F429I-DISC1_STM32F429ZI_Board_AllConfig.ioc
+STMicroelectronics	STM32F429I-DISCO	STM32F429ZI	STM32F429ZI;STM32F429ZITx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C42_Discovery_STM32F429I-DISCO_STM32F429ZI_Board_AllConfig.ioc
+STMicroelectronics	STM32F469I-DISCO	STM32F469NIH	STM32F469NI;STM32F469NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C44_Discovery_STM32F469I-DISCO_STM32F469NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32F723E-DISCO	STM32F723IEK	STM32F723IE;STM32F723IEKx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C73_Discovery_STM32F723E-DISCO_STM32F723IEK_Board_AllConfig.ioc
+STMicroelectronics	STM32F7308-DK	STM32F730I8K	STM32F730I8;STM32F730I8Kx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C74_Discovery_STM32F7308-DK_STM32F730I8K_Board_AllConfig.ioc
+STMicroelectronics	STM32F746G-DISCO	STM32F746NGH	STM32F746NG;STM32F746NGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C70_Discovery_STM32F746G-DISCO_STM32F746NGH_Board_AllConfig.ioc
+STMicroelectronics	STM32F7508-DK	STM32F750N8H6	STM32F750N8;STM32F750N8Hx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C75_Discovery_STM32F7508-DK_STM32F750N8H_Board_AllConfig.ioc
+STMicroelectronics	STM32F769I-DISC1	STM32F769NIH	STM32F769NI;STM32F769NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C72_Discovery_STM32F769I-DISC1_STM32F769NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32F769I-DISCO	STM32F769NIH	STM32F769NI;STM32F769NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C71_Discovery_STM32F769I-DISCO_STM32F769NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32F769I-EVAL	STM32F769NIH	STM32F769NI;STM32F769NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E72_Evaluation_Board_STM32F769I-EVAL_STM32F769NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32F779I-EVAL	STM32F779NIH	STM32F779NI;STM32F779NIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/E73_Evaluation_Board_STM32F779I-EVAL_STM32F779NIH_Board_AllConfig.ioc
+STMicroelectronics	STM32G0316-DISCO	STM32G031J6M	STM32G031J6Mx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N01_Discovery_STM32G0316-DISCO_STM32G031J6M_Board_AllConfig.ioc
+STMicroelectronics	STM32G071B-DISCO	STM32G071RBT	STM32G071RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/N00_Discovery_STM32G071B-DISCO_STM32G071RBT_Board_AllConfig.ioc
+STMicroelectronics	STM32G081B-EVAL	STM32G081RB	STM32G081RBTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/O00_Evaluation_Board_STM32G081B-EVAL_STM32G081RB_Board_AllConfig.ioc
+STMicroelectronics	STM32G0C1E-EV	STM32G0C1VE	STM32G0C1VETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/O04_Evaluation_Board_STM32G0C1E-EV_STM32G0C1VE_Board_AllConfig.ioc
+STMicroelectronics	STM32G474E-EVAL	STM32G474QET	STM32G474QETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/O01_Evaluation_Board_STM32G474E-EVAL_STM32G474QET_Board_AllConfig.ioc
+STMicroelectronics	STM32G474E-EVAL1	STM32G474QET	STM32G474QETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/O02_Evaluation_Board_STM32G474E-EVAL1_STM32G474QET_Board_AllConfig.ioc
+STMicroelectronics	STM32G484E-EVAL	STM32G484QET	STM32G484QETx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/O03_Evaluation_Board_STM32G484E-EVAL_STM32G484QET_Board_AllConfig.ioc
+STMicroelectronics	STM32H573I-DK	STM32H573IIK3Q	STM32H573IIKxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H77_Discovery_STM32H573I-DK_STM32H573IIK3Q_Board_AllConfig.ioc
+STMicroelectronics	STM32H5F5J-DK	STM32H5F5LJH7Q	STM32H5F5LJHxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H79_Discovery_STM32H5F5J-DK_STM32H5F5LJH7Q_Board_AllConfig.ioc
+STMicroelectronics	STM32H735G-DK	STM32H735IGK6	STM32H735IGKx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H76_Discovery_STM32H735G-DK_STM32H735IGK_Board_AllConfig.ioc
+STMicroelectronics	STM32H743I-DISCO	STM32H743XIH	STM32H743XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H70_Discovery_STM32H743I-DISCO_STM32H743XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H743I-EVAL	STM32H743XIH6	STM32H743XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I70_Evaluation_Board_STM32H743I-EVAL_STM32H743XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H743I-EVAL2	STM32H743XIH6	STM32H743XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I72_Evaluation_Board_STM32H743I-EVAL2_STM32H743XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H745I-DISCO	STM32H745XIH	STM32H745XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H74_Discovery_STM32H745I-DISCO_STM32H745XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H747I-DISC1	STM32H747XIH	STM32H747XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H73_Discovery_STM32H747I-DISC1_STM32H747XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H747I-DISCO	STM32H747XIH	STM32H747XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H72_Discovery_STM32H747I-DISCO_STM32H747XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H747I-EVAL	STM32H747XIH6	STM32H747XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I74_Evaluation_Board_STM32H747I-EVAL_STM32H747XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H750B-DK	STM32H750XBH6	STM32H750XBHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H71_Discovery_STM32H750B-DK_STM32H750XBH_Board_AllConfig.ioc
+STMicroelectronics	STM32H753I-EVAL	STM32H753XIH6	STM32H753XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I71_Evaluation_Board_STM32H753I-EVAL_STM32H753XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H753I-EVAL2	STM32H753XIH6	STM32H753XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I73_Evaluation_Board_STM32H753I-EVAL2_STM32H753XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H757I-EVAL	STM32H757XIH6	STM32H757XIHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I75_Evaluation_Board_STM32H757I-EVAL_STM32H757XIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H7B3I-DK	STM32H7B3LIH	STM32H7B3LIHxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H75_Discovery_STM32H7B3I-DK_STM32H7B3LIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H7B3I-EVAL	STM32H7B3LIH	STM32H7B3LIHxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/I76_Evaluation_Board_STM32H7B3I-EVAL_STM32H7B3LIH_Board_AllConfig.ioc
+STMicroelectronics	STM32H7S78-DK	STM32H7S7L8H6H	STM32H7S7L8HxH	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/H78_Discovery_STM32H7S78-DK_STM32H7S7L8H6H_Board_AllConfig.ioc
+STMicroelectronics	STM32L-DISCOVERY	STM32L152RB	STM32L152RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D12_Discovery_STM32L-DISCOVERY_STM32L152RB_Board_AllConfig.ioc
+STMicroelectronics	STM32L0538-DISCO	STM32L053C8	STM32L053C8Tx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D00_Discovery_STM32L0538-DISCO_STM32L053C8_Board_AllConfig.ioc
+STMicroelectronics	STM32L073Z-EVAL	STM32L073VZ	STM32L073VZTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F42_Evaluation_Board_STM32L073Z-EVAL_STM32L073VZ_Board_AllConfig.ioc
+STMicroelectronics	STM32L100C-DISCO	STM32L100RC	STM32L100RC;STM32L100RCTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D10_Discovery_STM32L100C-DISCO_STM32L100RC_Board_AllConfig.ioc
+STMicroelectronics	STM32L152C-DISCO	STM32L152RC	STM32L152RC;STM32L152RCTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D11_Discovery_STM32L152C-DISCO_STM32L152RC_Board_AllConfig.ioc
+STMicroelectronics	STM32L152D-EVAL	STM32L152ZD	STM32L152ZD;STM32L152ZDTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F40_Evaluation_Board_STM32L152D-EVAL_STM32L152ZD_Board_AllConfig.ioc
+STMicroelectronics	STM32L476G-DISCO	STM32L476VG	STM32L476VGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D40_Discovery_STM32L476G-DISCO_STM32L476VG_Board_AllConfig.ioc
+STMicroelectronics	STM32L476G-EVAL	STM32L476ZG	STM32L476ZGTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F41_Evaluation_Board_STM32L476G-EVAL_STM32L476ZG_Board_AllConfig.ioc
+STMicroelectronics	STM32L496G-DISCO	STM32L496AG	STM32L496AGIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D41_Discovery_STM32L496G-DISCO_STM32L496AG_Board_AllConfig.ioc
+STMicroelectronics	STM32L4P5G-DK	STM32L4P5A	STM32L4P5AGIxP	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D54_Discovery_STM32L4P5G-DK_STM32L4P5A_Board_AllConfig.ioc
+STMicroelectronics	STM32L4R9I-DISCO	STM32L4R9AII6	STM32L4R9AIIx	8000000			https://www.st.com/en/evaluation-tools/32l4r9idiscovery.html
+STMicroelectronics	STM32L4R9I-EVAL	STM32L4R9AII6	STM32L4R9AIIx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F43_Evaluation_Board_STM32L4R9I-EVAL_STM32L4R9AI_Board_AllConfig.ioc
+STMicroelectronics	STM32L552E-EV	STM32L552ZET6Q	STM32L552ZETxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F52_Evaluation_Board_STM32L552E-EV_STM32L552ZE_Board_AllConfig.ioc
+STMicroelectronics	STM32L562E-DK	STM32L562QEI6Q	STM32L562QEIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D53_Discovery_STM32L562E-DK_STM32L562QE_Board_AllConfig.ioc
+STMicroelectronics	STM32U083C-DK	STM32U083MCT6	STM32U083MCTx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D64_Discovery_STM32U083C-DK_STM32U083MC_Board_AllConfig.ioc
+STMicroelectronics	STM32U366E-DK	STM32U366VET6Q	STM32U366VETxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D65_Discovery_STM32U366E-DK_STM32U366VET6Q_Board_AllConfig.ioc
+STMicroelectronics	STM32U3A6H-DK	STM32U3A6QHI6Q	STM32U3A6QHIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D66_Discovery_STM32U3A6H-DK_STM32U3A6QHI6Q_Board_AllConfig.ioc
+STMicroelectronics	STM32U575I-EV	STM32U575AII6Q	STM32U575AIIxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/F54_Evaluation_Board_STM32U575I-EV_STM32U575AI_Board_AllConfig.ioc
+STMicroelectronics	STM32U5A9J-DK	STM32U5A9NJH6Q	STM32U5A9NJHxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D61_Discovery_STM32U5A9J-DK_STM32U5A9NJH_Board_AllConfig.ioc
+STMicroelectronics	STM32U5G9J-DK1	STM32U5G9NJH6Q	STM32U5G9NJHxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D62_Discovery_STM32U5G9J-DK1_STM32U5G9NJH_Board_AllConfig.ioc
+STMicroelectronics	STM32U5G9J-DK2	STM32U5G9ZJT6Q	STM32U5G9ZJTxQ	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/D63_Discovery_STM32U5G9J-DK2_STM32U5G9ZJT_Board_AllConfig.ioc
+STMicroelectronics	STM32VLDISCOVERY	STM32F100RB	STM32F100RB	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/C10_Discovery_STM32VLDISCOVERY_STM32F100RB_Board_AllConfig.ioc
+STMicroelectronics	STM32WB5MM-DK	STM32WB5MMGH6TR	STM32WB5MMGHx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K00_Discovery_STM32WB5MM-DK_STM32WB5MMG_Board_AllConfig.ioc
+STMicroelectronics	STM32WBA55G-DK1	STM32WBA55CGU6T	STM32WBA55CGUxT	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K02_Discovery_STM32WBA55G-DK1_STM32WBA55G_Board_AllConfig.ioc
+STMicroelectronics	STM32WBA65I-DK1	STM32WBA65RIV7	STM32WBA65RIVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K04_Discovery_STM32WBA65I-DK1_STM32WBA65RIV7_Board_AllConfig.ioc
+STMicroelectronics	STM32WL43E-DK	STM32WL43REV6	STM32WL43REVx	8000000			https://github.com/STMicroelectronics/STM32_open_pin_data/blob/45c04599e2e0a788c5ed9b6218dc5a28a36041f7/boards/K06_Discovery_STM32WL43E-DK_STM32WL43REV6_Board_AllConfig.ioc
+XHSC	EV_F334_LQ64 (64 KiB)	HC32F334K8TI	HC32F334K8TI	0	HC32F334x8	EVB-HC32F334-64K	https://oss-nc-beijing-2.cecloudcs.com/doc-um/UM_HC32F334%E7%B3%BB%E5%88%97%E7%9A%84EVB%E7%94%A8%E6%88%B7%E6%89%8B%E5%86%8C_Rev1.00.pdf
+XHSC	EV_F334_LQ64_Rev1.0	HC32F334KATI	HC32F334KATI	0	HC32F334xA	EVB-HC32F334-128K	https://oss-nc-beijing-2.cecloudcs.com/doc-hc/HC32F334_IDE_Rev1.1.0.zip
+XHSC	EV_F460_LQ100	HC32F460PETB	HC32F460PETB	0	HC32F460xE	EVB-HC32F460	https://www.xhsc.com.cn/product/1246.html
+XHSC	EV_F467_LQ144_Rev1.0	HC32F467RGTI	HC32F467RGTI	0		HC32F467-XHSC-EV	https://www.xhsc.com.cn/product/1219.html
+XHSC	EV_F4A0_LQ176	HC32F4A0SITB	HC32F4A0SITB	0	HC32F4A0xI	EVB-HC32F4A0	https://www.xhsc.com.cn/product/1220.html
+XHSC	EV_F4A8_LQ176_Rev1.0	HC32F4A8SITB	HC32F4A8SITB	0		HC32F4A8-XHSC-EV	https://www.xhsc.com.cn/product/1268.html
+XHSC	HC32F448-XHSC-EV	HC32F448MCTI	HC32F448MCTI	0	HC32F448xC		https://github.com/hdscmcu/sdk-bsp-hc32f448-xhsc-ev/blob/918801584cd8e78be7685ebe33a70568d61bf57e/project_0/project.uvprojx
+XHSC	HC32F472-XHSC-EV	HC32F472PETI	HC32F472PETI	0	HC32F472xE		https://github.com/hdscmcu/sdk-bsp-hc32f472-xhsc-ev/blob/a21ae3f162e48a00c1c94e598da7c6b3b2a192fd/project_0/project.uvprojx
+XHSC	HC32F4A2-XHSC-EV	HC32F4A2SITB	HC32F4A2SITB	0		EV_F4A2 LQ176	https://github.com/hdscmcu/sdk-bsp-hc32f4a2-xhsc-ev/blob/0d8f87ddd0118f2a77d236910fd0a5b91885c92e/project_0/project.uvprojx
+XHSC	SK_F467_LQ100_Rev1.1	HC32F467PGTI	HC32F467PGTI	0			https://www.xhsc.com.cn/product/1219.html
+Microchip	SAM C21 Xplained Pro	ATSAMC21J18A	ATSAMC21J18A	0		ATSAMC21-XPRO;Atmel	https://www.microchip.com/en-us/development-tool/ATSAMC21-XPRO
+Microchip	SAM D21 Xplained Pro	ATSAMD21J18A	ATSAMD21J18A	0		ATSAMD21-XPRO;Atmel	https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42220-SAMD21-Xplained-Pro_User-Guide.pdf
+Microchip	SAM E54 Xplained Pro	ATSAME54P20A	ATSAME54P20A	0		ATSAME54-XPRO;Atmel	https://www.microchip.com/en-us/development-tool/atsame54-xpro
+Microchip	SAM L21 Xplained Pro	ATSAML21J18B	ATSAML21J18B	0		ATSAML21-XPRO;Atmel	https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42405-SAML21-Xplained-Pro_User-Guide.pdf
+Microchip	SAM R21 Xplained Pro	ATSAMR21G18A	ATSAMR21G18A	0		ATSAMR21-XPRO;Atmel	https://www.microchip.com/en-us/development-tool/ATSAMR21-XPRO
+Nordic Semiconductor	BBC micro:bit v2.0	nRF52833_xxAA	nRF52833_xxAA	0		microbit v2;micro:bit v2	https://tech.microbit.org/hardware/2-0-revision/
+Nuvoton	NuMaker-PFM-M467	M467HJHAE	M467HJHAE	0		NuMaker PFM M467	https://docs.zephyrproject.org/latest/boards/nuvoton/numaker_pfm_m467/doc/index.html
+STMicroelectronics	Blue Pill F103C8	STM32F103C8T6	STM32F103C8	8000000		BluePill;bluepill_f103c8	https://docs.platformio.org/en/stable/boards/ststm32/bluepill_f103c8.html
+STMicroelectronics	WeAct Black Pill F401CC	STM32F401CCU6	STM32F401CCUx	8000000		BlackPill;MiniF4;WeActStudio	https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1
+STMicroelectronics	WeAct Black Pill F401CE	STM32F401CEU6	STM32F401CEUx	8000000		BlackPill;MiniF4;WeActStudio	https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1
+STMicroelectronics	WeAct Black Pill F411CE	STM32F411CEU6	STM32F411CEUx	8000000		BlackPill;MiniF4;WeActStudio	https://github.com/WeActStudio/WeActStudio.MiniSTM32F4x1
+Silicon Labs	EFM32TG-STK3300	EFM32TG840F32	EFM32TG840F32	0		Tiny Gecko	https://www.silabs.com/documents/public/user-guides/ug420-efm32tg-stk3300.pdf
+Silicon Labs	EFM32ZG-STK3200	EFM32ZG222F32	EFM32ZG222F32	0		Zero Gecko	https://www.silabs.com/documents/public/user-guides/efm32zg-stk3200-ug.pdf
+Silicon Labs	SLSTK3402A	EFM32PG12B500F1024GL125	EFM32PG12B500F1024GL125	0		Pearl Gecko PG12	https://www.silabs.com/development-tools/mcu/32-bit/efm32pg12-starter-kit
+Texas Instruments	EK-TM4C123GXL	TM4C123GH6PM	TM4C123GH6PM	0		Tiva C LaunchPad;TI LaunchPad	https://www.ti.com/tool/EK-TM4C123GXL
+ArteryTek	AT-START-F437	AT32F437ZMT7	AT32F437ZMT7	8000000			https://www.arterychip.com/download/APNOTE/AN0081_AT32F435_437_Security_Library_Application_Note_EN_V2.0.0.pdf#page=15
+ArteryTek	AT-START-F421	AT32F421C8T7	AT32F421C8T7	8000000			https://www.arterychip.com/download/APNOTE/AN0071_AT32F421_Security_Library_Application_Note_EN_V2.0.1.pdf#page=16
+ArteryTek	AT-START-F403A	AT32F403AVGT7	AT32F403AVGT7	8000000			https://www.arterychip.com/download/APNOTE/AN0040_AT32F403A_407_Security_Library_Application_Note_EN_V2.0.2.pdf#page=14
+ArteryTek	AT-START-F415	AT32F415RCT7-7	AT32F415RCT7-7	8000000			https://ptelectronics.ru/wp-content/uploads/AT_START_F415_User_Manual.pdf#page=17

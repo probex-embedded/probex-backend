@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Adapted from https://www.nxp.com/docs/en/reference-manual/MCXW71SRM.pdf#page=181
+// MSCM SID fields: MCUXpresso SDK MCXW/periph2/PERI_MSCM.h.
+
+int SetupTarget(void) {
+    U32 ap = PROBEX_ARM_APRead(0, 0xFC);
+    if (ap == 0 || ap == 0xFFFFFFFF) {
+        PROBEX_SYS_Report("MCX W71 CPU0 MEM-AP is unavailable. Check target debug authorization.");
+        return -1;
+    }
+    if (PROBEX_ARM_APRead(2, 0xFC) != 0x002A0000 ||
+        (PROBEX_MEM_ReadU32(0x40014820) & 0x0F0FE000) != 0x020FE000) {
+        PROBEX_SYS_Report("Expected an MCX W71 with 1 MiB application Flash.");
+        return -1;
+    }
+    return 0;
+}
