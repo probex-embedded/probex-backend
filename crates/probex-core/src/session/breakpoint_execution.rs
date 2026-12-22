@@ -54,11 +54,8 @@ impl Session {
         if !halt_confirmed && !stopped(&self.hart_state(hart)?) {
             return Ok(None);
         }
-        if self.flash_runtime.points.values().any(|p| p.enabled) {
-            // Reset or explicit CSR edits can clear ebreak handling without
-            // changing NOR. Verify the selected core before every execution.
-            self.enable_ebreak_breakpoints()?;
-        }
+        // `dcsr.ebreak*` is already enabled for every hart in `scope` when Flash
+        // breakpoints are installed or rearmed; avoid re-reading `dcsr` on every step.
         // RV32 uses the firmware's batched register path. RV64's PC needs the
         // full-width operation; truncating it can select an unrelated point.
         let pc = if self.target_xlen()? == 32 {

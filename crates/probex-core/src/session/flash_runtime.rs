@@ -113,6 +113,7 @@ pub(super) struct RuntimeState {
     pub points: std::collections::BTreeMap<u32, super::flash_breakpoints::FlashPoint>,
     pub harts: Vec<u32>,
     pub execution_uncertain: bool,
+    pub andes_perf: bool,
 }
 
 impl RuntimeState {
@@ -130,10 +131,44 @@ struct LoaderLoan {
     last_observed_target_may_be_running: Option<bool>,
 }
 
+/// Common interface shared by `TinyFlash` (4 KiB BootROM fallback) and
+/// `UnifiedFlash` (single-loan sector-sized Read/Erase/Program, avoiding SBA
+/// cache-coherency issues and 256-byte BootROM chunking).
+pub(super) trait PatchBackend {
+    fn flash_base(&self) -> u32;
+    fn capacity(&self) -> u32;
+    fn sector_size(&self) -> u32;
+    fn in_flight(&self) -> bool;
+    fn read(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        length: usize,
+    ) -> Result<Vec<u8>, ProberError>;
+    fn write_sector(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        bytes: &[u8],
+    ) -> Result<(), ProberError>;
+}
+
 pub(super) struct TinyFlash {
     pub config: FlashRuntimeConfig,
     base: u32,
     sequence: u32,
+    pub in_flight: bool,
+}
+
+pub(super) struct UnifiedFlash {
+    loader: super::flashloader::Loader,
+    hart: u32,
+    workspace: u32,
+    workspace_size: u32,
+    pub flash_base: u32,
+    pub capacity: u32,
+    pub page_size: u32,
+    pub sector_size: u32,
     pub in_flight: bool,
 }
 
@@ -255,6 +290,96 @@ impl Session {
         Ok(())
     }
 
+    /// Prefer the unified flashloader (`Read`/`Erase`/`Program`) when available:
+    /// one RAM loan and sector-sized BootROM-backed transfers with exact
+    /// readback verification (no SBA cache-coherency hazard).
+    /// Falls back to `TinyFlash` when a loader lacks those entries.
+    pub(super) fn with_flash_patch_backend<T>(
+        &mut self,
+        harts: &[u32],
+        body: impl FnOnce(&mut Self, &mut dyn PatchBackend) -> Result<T, ProberError>,
+    ) -> Result<T, ProberError> {
+        let use_unified = self.flash_loader.as_ref().is_some_and(|loader| {
+            use super::flashloader::Entry;
+            let m = loader.manifest();
+            m.code_flash.is_none()
+                && m.workspace_size >= 64
+                && m.has_entry(Entry::GetInfo)
+                && m.has_entry(Entry::Read)
+                && m.has_entry(Entry::Erase)
+                && m.has_entry(Entry::Program)
+        });
+        if !use_unified {
+            return self.with_tiny_flash(harts, |session, runtime| body(session, runtime));
+        }
+        self.check_flash_execution()?;
+        let required = crate::protocol::CAP_MEMORY_METHOD | crate::CAP_PROGBUF_MEMORY;
+        if self
+            .interface_info
+            .as_ref()
+            .is_none_or(|info| info.capabilities & required != required)
+        {
+            return Err(error(
+                "Probe X firmware must support explicit ProgBuf RAM access for Flash breakpoints",
+            ));
+        }
+        let selected = self.selected_hart;
+        if harts.is_empty() || !harts.contains(&selected) {
+            return Err(error("selected hart missing from halt scope"));
+        }
+        // Halt every declared hart before borrowing RAM for the shared XPI write.
+        for &peer in harts {
+            let state = self.hart_state(peer)?;
+            if state.unavailable || state.nonexistent || state.halted == state.running {
+                self.ensure_hart(selected)?;
+                return Err(error(format!("hart {peer} is not ready")));
+            }
+        }
+        for &peer in harts {
+            if !stopped(&self.halt(peer)?) {
+                return Err(error(format!("hart {peer} did not halt")));
+            }
+        }
+        self.ensure_hart(selected)?;
+        let outcome = self.with_flash_loader(|session, loader, hart| {
+            let manifest = loader.manifest();
+            let workspace = manifest.workspace_address()?;
+            let (geometry, flash_end) = session.checked_flash_geometry(loader, hart, false)?;
+            let capacity = (flash_end - u64::from(manifest.flash_base)) as u32;
+            if geometry.sector_size == 0
+                || !geometry.sector_size.is_power_of_two()
+                || capacity == 0
+                || capacity % geometry.sector_size != 0
+                || manifest.flash_base.checked_add(capacity).is_none()
+            {
+                return Err(error("invalid unified Flash geometry for breakpoints"));
+            }
+            let mut backend = UnifiedFlash {
+                loader: loader.clone(),
+                hart,
+                workspace,
+                workspace_size: manifest.workspace_size,
+                flash_base: manifest.flash_base,
+                capacity,
+                page_size: geometry.page_size.max(4),
+                sector_size: geometry.sector_size,
+                in_flight: false,
+            };
+            body(session, &mut backend)
+        });
+        // Every core can hold stale I-cache lines from the patched sector.
+        if !self.flash_runtime.recovery_pending() {
+            self.flash_runtime.execution_uncertain = true;
+            for &peer in harts {
+                self.ensure_hart(peer)?;
+                self.fence_i(4)?;
+            }
+            self.ensure_hart(selected)?;
+            self.flash_runtime.execution_uncertain = false;
+        }
+        outcome
+    }
+
     /// All declared harts remain halted. The caller commits point ownership
     /// before deciding which previously running harts may run again.
     pub(super) fn with_tiny_flash<T>(
@@ -300,7 +425,12 @@ impl Session {
         let config = match self.prepare_flash_runtime() {
             Ok(config) => config,
             Err(error) => {
-                self.flash_runtime.execution_uncertain = true;
+                // Only mark execution uncertain if the loader retained a loan
+                // or journal (target execution/cleanup may be incomplete).
+                // Preflight failures before borrowing RAM must not lock the store.
+                if self.flash_runtime.recovery_pending() {
+                    self.flash_runtime.execution_uncertain = true;
+                }
                 return Err(error);
             }
         };
@@ -551,6 +681,169 @@ impl TinyFlash {
                 page.len() as u32,
             )?;
         }
+        if self.read(session, address, bytes.len())? != bytes {
+            return Err(error(format!("sector {address:#x} readback mismatch")));
+        }
+        Ok(())
+    }
+}
+
+impl PatchBackend for TinyFlash {
+    fn flash_base(&self) -> u32 {
+        self.config.flash_base
+    }
+    fn capacity(&self) -> u32 {
+        self.config.capacity
+    }
+    fn sector_size(&self) -> u32 {
+        self.config.sector_size
+    }
+    fn in_flight(&self) -> bool {
+        self.in_flight
+    }
+    fn read(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        length: usize,
+    ) -> Result<Vec<u8>, ProberError> {
+        TinyFlash::read(self, session, address, length)
+    }
+    fn write_sector(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        bytes: &[u8],
+    ) -> Result<(), ProberError> {
+        TinyFlash::write_sector(self, session, address, bytes)
+    }
+}
+
+impl PatchBackend for UnifiedFlash {
+    fn flash_base(&self) -> u32 {
+        self.flash_base
+    }
+    fn capacity(&self) -> u32 {
+        self.capacity
+    }
+    fn sector_size(&self) -> u32 {
+        self.sector_size
+    }
+    fn in_flight(&self) -> bool {
+        self.in_flight
+    }
+    fn read(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        length: usize,
+    ) -> Result<Vec<u8>, ProberError> {
+        if address & 3 != 0 || length % 4 != 0 {
+            return Err(error("read must be word aligned"));
+        }
+        let offset_base = address
+            .checked_sub(self.flash_base)
+            .ok_or_else(|| error("address below Flash"))?;
+        if offset_base
+            .checked_add(length as u32)
+            .is_none_or(|e| e > self.capacity)
+        {
+            return Err(error("read outside Flash geometry"));
+        }
+        let chunk_cap = ((self.workspace_size as usize) & !3).max(4);
+        let mut data = Vec::with_capacity(length);
+        while data.len() < length {
+            let count = (length - data.len()).min(chunk_cap);
+            self.in_flight = true;
+            let status = self.loader.call(
+                session,
+                self.hart,
+                super::flashloader::Entry::Read,
+                &[
+                    self.workspace,
+                    offset_base + data.len() as u32,
+                    count as u32,
+                ],
+            )?;
+            self.in_flight = false;
+            if status != 0 {
+                return Err(error(format!(
+                    "unified Flash read failed at {:#x}: {status:#x}",
+                    address + data.len() as u32
+                )));
+            }
+            data.extend(session.read_flashloader_ram(u64::from(self.workspace), 4, count)?);
+        }
+        Ok(data)
+    }
+    fn write_sector(
+        &mut self,
+        session: &mut Session,
+        address: u32,
+        bytes: &[u8],
+    ) -> Result<(), ProberError> {
+        if bytes.len() != self.sector_size as usize || address % self.sector_size != 0 {
+            return Err(error("sector write requires one aligned complete sector"));
+        }
+        let offset = address
+            .checked_sub(self.flash_base)
+            .ok_or_else(|| error("address below Flash"))?;
+        if offset
+            .checked_add(bytes.len() as u32)
+            .is_none_or(|e| e > self.capacity)
+        {
+            return Err(error("sector write outside Flash geometry"));
+        }
+        self.in_flight = true;
+        let status = self.loader.call(
+            session,
+            self.hart,
+            super::flashloader::Entry::Erase,
+            &[offset, bytes.len() as u32],
+        )?;
+        self.in_flight = false;
+        if status != 0 {
+            return Err(error(format!(
+                "unified Flash erase failed at {address:#x}: {status:#x}"
+            )));
+        }
+        // Program in workspace-sized aligned chunks (one call for a typical 4 KiB sector).
+        let page = self.page_size as usize;
+        let raw_cap = (self.workspace_size as usize).min(bytes.len());
+        let chunk = if raw_cap >= page {
+            raw_cap / page * page
+        } else {
+            raw_cap & !3
+        };
+        if chunk == 0 {
+            return Err(error("unified loader workspace too small to program"));
+        }
+        for (index, part) in bytes.chunks(chunk).enumerate() {
+            if part.iter().all(|&b| b == 0xff) {
+                continue;
+            }
+            session.write_flashloader_ram(u64::from(self.workspace), 4, part)?;
+            self.in_flight = true;
+            let status = self.loader.call(
+                session,
+                self.hart,
+                super::flashloader::Entry::Program,
+                &[
+                    offset + (index * chunk) as u32,
+                    self.workspace,
+                    part.len() as u32,
+                ],
+            )?;
+            self.in_flight = false;
+            if status != 0 {
+                return Err(error(format!(
+                    "unified Flash program failed at {:#x}: {status:#x}",
+                    address + (index * chunk) as u32
+                )));
+            }
+        }
+        // Exact byte-for-byte readback via BootROM-backed Entry::Read
+        // (cache-coherent and avoids SBA cache-coherency hazards).
         if self.read(session, address, bytes.len())? != bytes {
             return Err(error(format!("sector {address:#x} readback mismatch")));
         }

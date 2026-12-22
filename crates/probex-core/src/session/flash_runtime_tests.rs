@@ -436,6 +436,7 @@ fn displaced_irq_csr_and_amo_keep_real_results_and_restore_debug_scratch() {
             let mut target = target.lock().unwrap();
             target.flash[..4].copy_from_slice(&[0x73, 0, 0x10, 0]);
             target.registers.insert(0x300, 0x1888);
+            target.registers.insert(0x7b1, 0x80000000);
             target.registers.insert(0x100a, 7);
             target.registers.insert(0x100b, 0x100);
             target.ram[0x100..0x104].copy_from_slice(&41u32.to_le_bytes());
@@ -483,6 +484,7 @@ fn unrelated_watchpoint_stays_armed_while_matching_or_changed_slots_block_memory
             let mut target = target.lock().unwrap();
             target.flash[..4].copy_from_slice(&[0x73, 0, 0x10, 0]);
             target.registers.insert(0x300, 0x1888);
+            target.registers.insert(0x7b1, 0x80000000);
             target.registers.insert(0x100a, 7);
             target.registers.insert(0x100b, 0x100);
             target.ram[0x100..0x104].copy_from_slice(&41u32.to_le_bytes());
@@ -545,4 +547,508 @@ fn displaced_instruction_refuses_foreign_autoexec_before_execution() {
     let target = target.lock().unwrap();
     assert_eq!(target.progbuf_executions, 0);
     assert_eq!(target.dmi[&0x18], 0x00010001);
+}
+
+#[test]
+fn edit_flash_bounds_rejects_out_of_window_before_borrowing_ram() {
+    let (mut session, target, _) = model();
+    let mut manifest_json: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../flashloader/unified/manifests/hpm5151.json"
+    ))
+    .unwrap();
+    manifest_json["xpi_nor"]["window_size"] = serde_json::json!(4096);
+    let loader =
+        super::super::flashloader::Loader::with_bundled_image(&manifest_json.to_string()).unwrap();
+    session.set_flash_loader(loader).unwrap();
+    for bad in [0xf0000000u32, 0x80001000] {
+        assert!(session.check_flash_edit_bounds(bad).is_err(), "{bad:#x}");
+        assert!(session.set_flash_breakpoints(&[bad], &[0]).is_err());
+    }
+    assert!(session.check_flash_edit_bounds(0x80000ffe).is_ok());
+    assert_eq!(target.lock().unwrap().erases, 0);
+    assert!(!session.flash_runtime.execution_uncertain);
+}
+
+#[test]
+fn step_guards_check_dpc_x0_dcsr_irq_and_mid_patch_target() {
+    let cases: &[(&str, u16, u64, u64, u64, u64, u64)] = &[
+        ("dpc_mismatch", 0x7b1, 0x80000004, 0x8003, 0, 0, 0),
+        ("dcsr_step", 0x7b0, 0x8007, 0x8007, 0, 0, 0),
+        ("dcsr_nmip", 0x7b0, 0x800b, 0x800b, 0, 0, 0),
+        ("dcsr_stepie", 0x7b0, 0x8803, 0x8803, 0, 0, 0),
+        ("pending_enabled_irq", 0x300, 0x8, 0x8003, 0x8, 0x80, 0x80),
+    ];
+    assert_eq!(Session::needed_gprs(&[0x85, 0x00]), Some(vec![1])); // c.addi ra, 1 -> only x1
+    assert_eq!(
+        Session::needed_gprs(&0x0000006fu32.to_le_bytes()),
+        Some(vec![])
+    ); // jal x0, +0 -> zero GPRs!
+    for &(name, reg, val, dcsr, mstatus, mie, mip) in cases {
+        let (mut session, target, _) = model();
+        {
+            let mut target = target.lock().unwrap();
+            target.flash[..2].copy_from_slice(&[0x02, 0x90]);
+            target.registers.insert(0x7b1, 0x80000000);
+            target.registers.insert(0x7b0, dcsr);
+            target.registers.insert(0x300, mstatus);
+            target.registers.insert(0x304, mie);
+            target.registers.insert(0x344, mip);
+            if reg == 0x1000 || reg == 0x7b1 {
+                target.registers.insert(reg, val);
+            }
+        }
+        session.flash_runtime.points.insert(
+            0x80000000,
+            super::super::flash_breakpoints::FlashPoint {
+                original: vec![0x85, 0x00], // c.addi ra, 1
+                enabled: true,
+            },
+        );
+        assert!(
+            session.step_flash_breakpoint(0, 0x80000000).is_err(),
+            "{name} must be rejected"
+        );
+        assert!(!session.flash_runtime.execution_uncertain);
+    }
+
+    // Jumping into the middle of an active 32-bit patch must fail.
+    let (mut session, target, _) = model();
+    {
+        let mut target = target.lock().unwrap();
+        target.flash[..4].copy_from_slice(&[0x73, 0, 0x10, 0]);
+        target.registers.insert(0x7b1, 0x80000000);
+    }
+    session.flash_runtime.points.insert(
+        0x80000000,
+        super::super::flash_breakpoints::FlashPoint {
+            original: 0x0020006fu32.to_le_bytes().to_vec(), // jal x0, +2 -> 0x80000002
+            enabled: true,
+        },
+    );
+    assert!(session
+        .step_flash_breakpoint(0, 0x80000000)
+        .unwrap_err()
+        .to_string()
+        .contains("inside an active 32-bit Flash breakpoint"));
+    assert!(!session.flash_runtime.execution_uncertain);
+}
+
+#[test]
+fn andes_perf_opcodes_require_opt_in() {
+    let (mut session, target, _) = model();
+    let addi_gp = 0x0000110bu32; // XAndesPerf GP-relative add -> x2 = gp + 0
+    let bbc = 0x0055f45bu32; // XAndesPerf branch
+    for word in [addi_gp, bbc] {
+        {
+            let mut target = target.lock().unwrap();
+            target.flash[..4].copy_from_slice(&[0x73, 0, 0x10, 0]);
+            target.registers.insert(0x7b1, 0x80000000);
+            target.registers.insert(0x1003, 0x2000); // gp
+            target.registers.insert(0x100b, 0); // rs1 = 0
+        }
+        session.flash_runtime.points.clear();
+        session.flash_runtime.points.insert(
+            0x80000000,
+            super::super::flash_breakpoints::FlashPoint {
+                original: word.to_le_bytes().to_vec(),
+                enabled: true,
+            },
+        );
+        session.set_flash_andes_perf(false);
+        assert!(session
+            .validate_flash_instruction(0x80000000, &word.to_le_bytes())
+            .is_err());
+        assert!(session.step_flash_breakpoint(0, 0x80000000).is_err());
+
+        session.set_flash_andes_perf(true);
+        session
+            .validate_flash_instruction(0x80000000, &word.to_le_bytes())
+            .unwrap();
+        session.step_flash_breakpoint(0, 0x80000000).unwrap();
+        assert!(!session.flash_runtime.execution_uncertain);
+    }
+}
+
+#[test]
+fn prepare_flash_runtime_preflight_failure_does_not_taint_execution_uncertain() {
+    struct FailPreLoan {
+        halts: u32,
+    }
+    impl TunnelTransport for FailPreLoan {
+        fn exchange(&mut self, _: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            let halted = [0x00, 0x00, 0, 0, 0, 0, 0x03, 0, 0, 0, 0x01];
+            match p[0] {
+                0x1e | 0x07 => Ok(halted.to_vec()),
+                0x08 => {
+                    self.halts += 1;
+                    if self.halts == 1 {
+                        Ok(halted.to_vec()) // outer with_tiny_flash halt succeeds
+                    } else {
+                        Err(TransportError::Protocol("halt rejected before loan".into()))
+                    }
+                }
+                other => Err(TransportError::Protocol(format!("unexpected preflight op {other:#x}"))),
+            }
+        }
+        fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            _: u8,
+            _: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn max_payload(&self) -> usize {
+            8192
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+    let mut session = Session::new(Box::new(FailPreLoan { halts: 0 }));
+    session.interface_info = Some(crate::protocol::InterfaceInfo {
+        major: 1,
+        minor: 28,
+        transport: 1,
+        generation: 0,
+        capabilities: crate::protocol::CAP_MEMORY_METHOD
+            | crate::CAP_PROGBUF_MEMORY
+            | crate::protocol::CAP_MEMORY_SBA_ONLY,
+        capabilities_ext: [0; 3],
+        busy_response_count: None,
+        idcode: 0,
+        dtmcs: 0,
+        adaptive_extra_idle: 0,
+        busy_retry_limit: 0,
+    });
+    session.xlen = Some(32);
+    session.configured_transport = Some((1, 25_000_000));
+    let loader = super::super::flashloader::Loader::with_bundled_image(include_str!(
+        "../../../../flashloader/unified/manifests/hpm5151.json"
+    ))
+    .unwrap();
+    session.set_flash_loader(loader).unwrap();
+    let err = session
+        .with_tiny_flash(&[0], |_, _| Ok(()))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("halt rejected before loan"), "{err}");
+    assert!(!session.flash_runtime.recovery_pending());
+    assert!(!session.flash_runtime.execution_uncertain);
+}
+
+#[test]
+fn halted_patch_read_prefers_progbuf_over_sba_when_advertised() {
+    struct ProgbufOnly {
+        progbuf_reads: usize,
+        sba_reads: usize,
+        flash: Vec<u8>,
+    }
+    impl TunnelTransport for ProgbufOnly {
+        fn exchange(&mut self, _: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            match p[0] {
+                0x1e => {
+                    self.progbuf_reads += 1;
+                    let length =
+                        p[1] as usize * u16::from_le_bytes(p[2..4].try_into().unwrap()) as usize;
+                    let address =
+                        u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize - 0x80000000;
+                    let mut reply = vec![p[0], 0];
+                    reply.extend_from_slice(&self.flash[address..address + length]);
+                    Ok(reply)
+                }
+                0x27 => {
+                    self.sba_reads += 1;
+                    Err(TransportError::Protocol(
+                        "unexpected SBA read when ProgBuf is advertised".into(),
+                    ))
+                }
+                other => Err(TransportError::Protocol(format!("unexpected op {other:#x}"))),
+            }
+        }
+        fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            _: u8,
+            _: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn max_payload(&self) -> usize {
+            8192
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+    let state = Arc::new(Mutex::new(ProgbufOnly {
+        progbuf_reads: 0,
+        sba_reads: 0,
+        flash: vec![0x02, 0x90, 0x00, 0x00],
+    }));
+    struct Shared(Arc<Mutex<ProgbufOnly>>);
+    impl TunnelTransport for Shared {
+        fn exchange(&mut self, t: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            self.0.lock().unwrap().exchange(t, p)
+        }
+        fn exchange_stream(&mut self, t: u8, p: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            self.0.lock().unwrap().exchange_stream(t, p)
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            t: u8,
+            p: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            self.0
+                .lock()
+                .unwrap()
+                .exchange_deferred_response_with_status(t, p)
+        }
+        fn max_payload(&self) -> usize {
+            8192
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+    let mut session = Session::new(Box::new(Shared(state.clone())));
+    session.interface_info = Some(crate::protocol::InterfaceInfo {
+        major: 1,
+        minor: 28,
+        transport: 1,
+        generation: 0,
+        capabilities: crate::protocol::CAP_MEMORY_METHOD
+            | crate::CAP_PROGBUF_MEMORY
+            | crate::protocol::CAP_MEMORY_SBA_ONLY,
+        capabilities_ext: [0; 3],
+        busy_response_count: None,
+        idcode: 0,
+        dtmcs: 0,
+        adaptive_extra_idle: 0,
+        busy_retry_limit: 0,
+    });
+    session.configured_transport = Some((1, 25_000_000));
+    assert_eq!(
+        session.flash_code_read_method(true),
+        probex_proto::MemoryReadMethod::ProgramBuffer
+    );
+    assert_eq!(
+        session.read_flash_patch(0x80000000, 2).unwrap(),
+        vec![0x02, 0x90]
+    );
+    assert_eq!(state.lock().unwrap().progbuf_reads, 1);
+    assert_eq!(state.lock().unwrap().sba_reads, 0);
+}
+
+#[test]
+fn unified_flash_backend_verifies_readback_and_detects_mismatch() {
+    use super::super::flashloader::Entry;
+    let loader = super::super::flashloader::Loader::with_bundled_image(include_str!(
+        "../../../../flashloader/unified/manifests/hpm5151.json"
+    ))
+    .unwrap();
+    let workspace = loader.manifest().workspace_address().unwrap();
+    let workspace_size = loader.manifest().workspace_size;
+    let erase_off = loader.plan(Entry::Erase, &[]).unwrap().entry_address;
+    let program_off = loader.plan(Entry::Program, &[]).unwrap().entry_address;
+    let read_off = loader.plan(Entry::Read, &[]).unwrap().entry_address;
+
+    struct UnifiedMock {
+        ram: Vec<u8>,
+        flash: Vec<u8>,
+        regs: std::collections::BTreeMap<u16, u64>,
+        calls: Vec<u32>,
+        corrupt_read: bool,
+        erase_off: u32,
+        program_off: u32,
+        read_off: u32,
+        workspace: usize,
+    }
+    impl TunnelTransport for UnifiedMock {
+        fn exchange(&mut self, _: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            let mut reply = vec![p[0], 0];
+            match p[0] {
+                0x10 => {
+                    let r = u16::from_le_bytes([p[2], p[3]]);
+                    reply.push(p[1]);
+                    reply.extend_from_slice(&self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..p[1] as usize]);
+                }
+                0x11 => {
+                    let r = u16::from_le_bytes([p[2], p[3]]);
+                    let mut bytes = [0u8; 8];
+                    bytes[..p[1] as usize].copy_from_slice(&p[4..]);
+                    self.regs.insert(r, u64::from_le_bytes(bytes));
+                }
+                0x1c => {
+                    let count = u16::from_le_bytes([p[1], p[2]]) as usize;
+                    reply.extend_from_slice(&p[1..3]);
+                    let mut off = 3;
+                    for _ in 0..count {
+                        let w = p[off] as usize;
+                        let r = u16::from_le_bytes([p[off + 1], p[off + 2]]);
+                        off += 3;
+                        reply.extend([0, w as u8]);
+                        reply.extend_from_slice(&self.regs.get(&r).copied().unwrap_or(0).to_le_bytes()[..w]);
+                    }
+                }
+                0x1d => {
+                    let count = u16::from_le_bytes([p[1], p[2]]) as usize;
+                    reply.extend_from_slice(&p[1..3]);
+                    reply.extend(vec![0; count]);
+                    let mut off = 3;
+                    for _ in 0..count {
+                        let w = p[off] as usize;
+                        let r = u16::from_le_bytes([p[off + 1], p[off + 2]]);
+                        let mut bytes = [0u8; 8];
+                        bytes[..w].copy_from_slice(&p[off + 3..off + 3 + w]);
+                        self.regs.insert(r, u64::from_le_bytes(bytes));
+                        off += 3 + w;
+                    }
+                }
+                0x12 | 0x1e => {
+                    let len = p[1] as usize * u16::from_le_bytes([p[2], p[3]]) as usize;
+                    let addr = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                    reply.extend_from_slice(&self.ram[addr..addr + len]);
+                }
+                0x13 | 0x1f => {
+                    let addr = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                    self.ram[addr..addr + p[12..].len()].copy_from_slice(&p[12..]);
+                }
+                0x07 | 0x08 => {
+                    reply.extend([0, 0, 0, 0, 0x03, 0, 0, 0, 0x01]);
+                }
+                0x09 => {
+                    let pc = self.regs[&0x7b1] as u32;
+                    let a1 = self.regs.get(&0x100b).copied().unwrap_or(0) as usize;
+                    let a2 = self.regs.get(&0x100c).copied().unwrap_or(0) as usize;
+                    let a3 = self.regs.get(&0x100d).copied().unwrap_or(0) as usize;
+                    self.calls.push(pc);
+                    if pc == self.erase_off {
+                        self.flash[a1..a1 + a2].fill(0xff);
+                    } else if pc == self.program_off {
+                        let buf = self.ram[a2..a2 + a3].to_vec();
+                        for (dst, src) in self.flash[a1..a1 + a3].iter_mut().zip(buf) {
+                            *dst &= src;
+                        }
+                    } else if pc == self.read_off {
+                        // read(flash_base, dst_buf, offset, size)
+                        self.ram[a1..a1 + a3].copy_from_slice(&self.flash[a2..a2 + a3]);
+                        if self.corrupt_read {
+                            self.ram[a1] ^= 1;
+                        }
+                    } else {
+                        return Err(TransportError::Protocol(format!(
+                            "unexpected entry {pc:#x} (workspace={:#x})",
+                            self.workspace
+                        )));
+                    }
+                    self.regs.insert(0x100a, 0);
+                    let ra = self.regs[&0x1001];
+                    self.regs.insert(0x7b1, ra);
+                    self.regs.insert(0x7b0, 0x8043);
+                }
+                other => return Err(TransportError::Protocol(format!("unexpected op {other:#x}"))),
+            }
+            Ok(reply)
+        }
+        fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            _: u8,
+            _: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            Err(TransportError::Protocol("unsupported".into()))
+        }
+        fn max_payload(&self) -> usize {
+            8192
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    struct Shared(Arc<Mutex<UnifiedMock>>);
+    impl TunnelTransport for Shared {
+        fn exchange(&mut self, t: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            self.0.lock().unwrap().exchange(t, p)
+        }
+        fn exchange_stream(&mut self, t: u8, p: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            self.0.lock().unwrap().exchange_stream(t, p)
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            t: u8,
+            p: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            self.0
+                .lock()
+                .unwrap()
+                .exchange_deferred_response_with_status(t, p)
+        }
+        fn max_payload(&self) -> usize {
+            8192
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    let mock = Arc::new(Mutex::new(UnifiedMock {
+        ram: vec![0u8; 0x8000],
+        flash: vec![0u8; 8192],
+        regs: std::collections::BTreeMap::new(),
+        calls: Vec::new(),
+        corrupt_read: false,
+        erase_off,
+        program_off,
+        read_off,
+        workspace: workspace as usize,
+    }));
+    let mut session = Session::new(Box::new(Shared(mock.clone())));
+    session.interface_info = Some(crate::protocol::InterfaceInfo {
+        major: 1,
+        minor: 28,
+        transport: 1,
+        generation: 0,
+        capabilities: crate::protocol::CAP_MEMORY_METHOD | crate::CAP_PROGBUF_MEMORY,
+        capabilities_ext: [0; 3],
+        busy_response_count: None,
+        idcode: 0,
+        dtmcs: 0,
+        adaptive_extra_idle: 0,
+        busy_retry_limit: 0,
+    });
+    session.xlen = Some(32);
+    session.configured_transport = Some((1, 25_000_000));
+    let mut backend = UnifiedFlash {
+        loader,
+        hart: 0,
+        workspace,
+        workspace_size,
+        flash_base: 0x80000000,
+        capacity: 8192,
+        page_size: 256,
+        sector_size: 4096,
+        in_flight: false,
+    };
+    let sector: Vec<u8> = (0..4096).map(|n| (n % 251) as u8).collect();
+    backend
+        .write_sector(&mut session, 0x80000000, &sector)
+        .unwrap();
+    assert_eq!(mock.lock().unwrap().flash[..4096], sector);
+    // Exactly 1 Erase + 1 Program + 1 Read call (zero 256B loops, zero SBA, zero CRC).
+    assert_eq!(
+        mock.lock().unwrap().calls,
+        vec![erase_off, program_off, read_off]
+    );
+    assert!(!backend.in_flight);
+
+    mock.lock().unwrap().corrupt_read = true;
+    let err = backend
+        .write_sector(&mut session, 0x80000000, &sector)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("readback mismatch"), "{err}");
+    assert!(!backend.in_flight);
 }

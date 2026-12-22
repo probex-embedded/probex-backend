@@ -143,6 +143,22 @@ pub struct Step {
     pub writes: Vec<(u8, u32)>,
 }
 
+/// One aligned 32-bit memory store planned by [`Stop::plan_with_memory`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemWrite {
+    pub address: u32,
+    pub value: u32,
+}
+
+/// Register and memory writes planned for a common Cortex-M instruction
+/// (including function-prologue/epilogue `push`/`pop` and SP/PC-relative loads/stores).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemStep {
+    pub after: [u32; 17],
+    pub reg_writes: Vec<(u8, u32)>,
+    pub mem_writes: Vec<MemWrite>,
+}
+
 fn nz(flags: u32, x: u32) -> u32 {
     (flags & !(N | Z)) | (x & N) | if x == 0 { Z } else { 0 }
 }
@@ -403,6 +419,160 @@ impl Stop {
         writes.push((15, next));
         Some(Step { after: r, writes })
     }
+
+    /// Plans register and aligned 32-bit memory effects for common 16-bit Thumb
+    /// function-prologue/epilogue instructions (`push`, `pop`, `sub/add sp`,
+    /// `add rd, sp`, `ldr [pc,#imm]`, `ldr/str [sp,#imm]`), falling back to
+    /// [`Stop::plan`] for pure register instructions.
+    ///
+    /// Callers must apply `mem_writes` first and `reg_writes` second (`PC` last).
+    /// Returns `None` on ARMv8-M targets where `MSPLIM`/`PSPLIM` could fault on
+    /// stack adjustments, or whenever core/exception/alignment checks fail.
+    pub fn plan_with_memory(
+        &self,
+        mut read_word: impl FnMut(u32) -> Option<u32>,
+    ) -> Option<MemStep> {
+        if let Some(step) = self.plan() {
+            return Some(MemStep {
+                after: step.after,
+                reg_writes: step.writes,
+                mem_writes: Vec::new(),
+            });
+        }
+        let pc = self.pc;
+        let mut r = self.regs;
+        let f = r[16];
+        if !self.core.register_context(f, self.dhcsr, self.ccr)
+            || self.core.v8_profile().is_some()
+            || pc & 1 != 0
+            || pc >= 0x4000_0000
+            || r[15] != pc
+            || self.dfsr != 2
+            || self.icsr & 0x945f_f1ff != 0
+        {
+            return None;
+        }
+        let h = u32::from(self.instruction);
+        let mut next = pc + 2;
+        let mut mem_writes = Vec::new();
+        let mut dirty_regs = [false; 17];
+        match h {
+            // ADD/SUB SP, #imm7<<2
+            0xb000..=0xb0ff => {
+                let imm = (h & 0x7f) << 2;
+                let sp = if h & 0x80 != 0 {
+                    r[13].checked_sub(imm)?
+                } else {
+                    r[13].checked_add(imm)?
+                };
+                if sp & 3 != 0 {
+                    return None;
+                }
+                r[13] = sp;
+                dirty_regs[13] = true;
+            }
+            // ADD Rd, SP, #imm8<<2
+            0xa800..=0xafff => {
+                let rd = ((h >> 8) & 7) as usize;
+                let imm = (h & 0xff) << 2;
+                r[rd] = r[13].wrapping_add(imm);
+                dirty_regs[rd] = true;
+            }
+            // LDR Rt, [PC, #imm8<<2]
+            0x4800..=0x4fff => {
+                let rt = ((h >> 8) & 7) as usize;
+                let addr = ((pc + 4) & !3).checked_add((h & 0xff) << 2)?;
+                r[rt] = read_word(addr)?;
+                dirty_regs[rt] = true;
+            }
+            // STR Rt, [SP, #imm8<<2]
+            0x9000..=0x97ff => {
+                let rt = ((h >> 8) & 7) as usize;
+                let addr = r[13].checked_add((h & 0xff) << 2)?;
+                if addr & 3 != 0 {
+                    return None;
+                }
+                mem_writes.push(MemWrite {
+                    address: addr,
+                    value: r[rt],
+                });
+            }
+            // LDR Rt, [SP, #imm8<<2]
+            0x9800..=0x9fff => {
+                let rt = ((h >> 8) & 7) as usize;
+                let addr = r[13].checked_add((h & 0xff) << 2)?;
+                if addr & 3 != 0 {
+                    return None;
+                }
+                r[rt] = read_word(addr)?;
+                dirty_regs[rt] = true;
+            }
+            // PUSH {reglist, lr}
+            0xb400..=0xb5ff => {
+                let mask = (h & 0xff) | if h & 0x100 != 0 { 1 << 14 } else { 0 };
+                let count = mask.count_ones();
+                if count == 0 || r[13] & 3 != 0 {
+                    return None;
+                }
+                let new_sp = r[13].checked_sub(count * 4)?;
+                let mut addr = new_sp;
+                for reg in 0..=14usize {
+                    if mask & (1 << reg) != 0 {
+                        mem_writes.push(MemWrite {
+                            address: addr,
+                            value: r[reg],
+                        });
+                        addr += 4;
+                    }
+                }
+                r[13] = new_sp;
+                dirty_regs[13] = true;
+            }
+            // POP {reglist, pc}
+            0xbc00..=0xbdff => {
+                let mask = (h & 0xff) | if h & 0x100 != 0 { 1 << 15 } else { 0 };
+                let count = mask.count_ones();
+                if count == 0 || r[13] & 3 != 0 {
+                    return None;
+                }
+                let mut addr = r[13];
+                let new_sp = addr.checked_add(count * 4)?;
+                for reg in 0..=15usize {
+                    if mask & (1 << reg) != 0 {
+                        let val = read_word(addr)?;
+                        if reg == 15 {
+                            if val & 1 == 0 {
+                                // Interworking to ARM state is invalid on Cortex-M.
+                                return None;
+                            }
+                            next = val & !1;
+                        } else {
+                            r[reg] = val;
+                            dirty_regs[reg] = true;
+                        }
+                        addr += 4;
+                    }
+                }
+                r[13] = new_sp;
+                dirty_regs[13] = true;
+            }
+            _ => return None,
+        }
+        if next >= 0x4000_0000 {
+            return None;
+        }
+        r[15] = next;
+        let mut reg_writes: Vec<(u8, u32)> = (0..15)
+            .filter(|&i| dirty_regs[i] && r[i] != self.regs[i])
+            .map(|i| (i as u8, r[i]))
+            .collect();
+        reg_writes.push((15, next));
+        Some(MemStep {
+            after: r,
+            reg_writes,
+            mem_writes,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -570,5 +740,83 @@ mod tests {
             };
             assert!(s.plan().is_none());
         }
+    }
+
+    #[test]
+    fn prologue_and_epilogue_memory_instructions_plan_without_flash_erase() {
+        // PUSH {r4, r5, lr} (0xb530)
+        let mut s = stop(0xb530);
+        s.regs[4] = 0x1111;
+        s.regs[5] = 0x2222;
+        s.regs[13] = 0x2000_1000;
+        s.regs[14] = 0x0800_0201;
+        let step = s.plan_with_memory(|_| None).unwrap();
+        assert_eq!(step.after[13], 0x2000_0ff4);
+        assert_eq!(
+            step.mem_writes,
+            vec![
+                MemWrite { address: 0x2000_0ff4, value: 0x1111 },
+                MemWrite { address: 0x2000_0ff8, value: 0x2222 },
+                MemWrite { address: 0x2000_0ffc, value: 0x0800_0201 },
+            ]
+        );
+        assert_eq!(step.reg_writes, vec![(13, 0x2000_0ff4), (15, s.pc + 2)]);
+
+        // POP {r4, pc} (0xbd10)
+        let mut p = stop(0xbd10);
+        p.regs[13] = 0x2000_0ff8;
+        let popped = p
+            .plan_with_memory(|addr| match addr {
+                0x2000_0ff8 => Some(0xaaaa),
+                0x2000_0ffc => Some(0x0800_0301),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(popped.after[4], 0xaaaa);
+        assert_eq!(popped.after[13], 0x2000_1000);
+        assert_eq!(popped.after[15], 0x0800_0300);
+        assert_eq!(popped.reg_writes.last(), Some(&(15, 0x0800_0300)));
+
+        // SUB SP, #16 (0xb084) / ADD SP, #16 (0xb004) / ADD R0, SP, #8 (0xa802)
+        let mut sub_sp = stop(0xb084);
+        sub_sp.regs[13] = 0x2000_1000;
+        assert_eq!(sub_sp.plan_with_memory(|_| None).unwrap().after[13], 0x2000_0ff0);
+        let mut add_sp = stop(0xb004);
+        add_sp.regs[13] = 0x2000_0ff0;
+        assert_eq!(add_sp.plan_with_memory(|_| None).unwrap().after[13], 0x2000_1000);
+        let mut add_r0 = stop(0xa802);
+        add_r0.regs[13] = 0x2000_0ff0;
+        assert_eq!(add_r0.plan_with_memory(|_| None).unwrap().after[0], 0x2000_0ff8);
+
+        // LDR R1, [PC, #4] (0x4901) / STR R1, [SP, #4] (0x9101) / LDR R2, [SP, #4] (0x9a01)
+        let ldr_pc = stop(0x4901);
+        assert_eq!(
+            ldr_pc
+                .plan_with_memory(|addr| (addr == 0x0800_0108).then_some(0xdead_beef))
+                .unwrap()
+                .after[1],
+            0xdead_beef
+        );
+        let mut str_sp = stop(0x9101);
+        str_sp.regs[1] = 0x1234_5678;
+        str_sp.regs[13] = 0x2000_0ff0;
+        assert_eq!(
+            str_sp.plan_with_memory(|_| None).unwrap().mem_writes,
+            vec![MemWrite { address: 0x2000_0ff4, value: 0x1234_5678 }]
+        );
+        let mut ldr_sp = stop(0x9a01);
+        ldr_sp.regs[13] = 0x2000_0ff0;
+        assert_eq!(
+            ldr_sp
+                .plan_with_memory(|addr| (addr == 0x2000_0ff4).then_some(0x5678))
+                .unwrap()
+                .after[2],
+            0x5678
+        );
+
+        // ARMv8-M (M33) refuses stack-limit-sensitive instructions.
+        let mut m33 = stop(0xb530);
+        m33.core = Core { cpuid: 0x410fd210, pfr1: Some(0x200) };
+        assert!(m33.plan_with_memory(|_| Some(0)).is_none());
     }
 }

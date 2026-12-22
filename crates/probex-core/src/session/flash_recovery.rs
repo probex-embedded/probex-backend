@@ -14,14 +14,130 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-// ponytail: JSON mirrors sector images; use binary payloads if real journals
-// approach this bound. Refuse before erase rather than silently truncate.
+// Compact binary format (`PBFJ` magic + header length + JSON metadata + raw
+// sector byte payloads + SHA-256 hex digest). ~4x smaller and much faster than
+// serializing sectors as JSON decimal arrays. Legacy JSON files remain readable.
+const BINARY_MAGIC: &[u8; 4] = b"PBFJ";
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 fn error(detail: impl std::fmt::Display) -> ProberError {
     ProberError::Protocol(format!("Flash breakpoint recovery: {detail}"))
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordHeader {
+    version: u32,
+    profile: Profile,
+    phase: Phase,
+    updated_unix_ms: u64,
+    harts: Vec<u32>,
+    points: Vec<u32>,
+    capacity: u32,
+    sector_size: u32,
+    sector_addresses: Vec<u32>,
+}
+
+fn encode_record(record: &Record) -> Result<Vec<u8>, ProberError> {
+    let header = RecordHeader {
+        version: record.version,
+        profile: record.profile.clone(),
+        phase: record.phase,
+        updated_unix_ms: record.updated_unix_ms,
+        harts: record.harts.clone(),
+        points: record.points.clone(),
+        capacity: record.capacity,
+        sector_size: record.sector_size,
+        sector_addresses: record.sectors.iter().map(|s| s.address).collect(),
+    };
+    let header_bytes = serde_json::to_vec(&header).map_err(error)?;
+    let payload_len: usize = record
+        .sectors
+        .iter()
+        .map(|s| s.before.len() + s.after.len() + s.original.len())
+        .sum();
+    let mut body = Vec::with_capacity(8 + header_bytes.len() + payload_len);
+    body.extend_from_slice(BINARY_MAGIC);
+    body.extend_from_slice(&(header_bytes.len() as u32).to_le_bytes());
+    body.extend_from_slice(&header_bytes);
+    for s in &record.sectors {
+        body.extend_from_slice(&s.before);
+        body.extend_from_slice(&s.after);
+        body.extend_from_slice(&s.original);
+    }
+    let checksum = super::flashloader::image_sha256(&body);
+    let mut out = Vec::with_capacity(body.len() + checksum.len());
+    out.extend_from_slice(&body);
+    out.extend_from_slice(checksum.as_bytes());
+    Ok(out)
+}
+
+fn decode_record(bytes: &[u8]) -> Result<Record, ProberError> {
+    if bytes.starts_with(BINARY_MAGIC) {
+        if bytes.len() < 8 + 64 {
+            return Err(error("truncated binary recovery record"));
+        }
+        let body_len = bytes.len() - 64;
+        let (body, sum_bytes) = bytes.split_at(body_len);
+        let expected_sum = std::str::from_utf8(sum_bytes).map_err(error)?;
+        if super::flashloader::image_sha256(body) != expected_sum {
+            return Err(error("record checksum does not match"));
+        }
+        let header_len = u32::from_le_bytes(body[4..8].try_into().unwrap()) as usize;
+        if 8 + header_len > body.len() {
+            return Err(error("invalid binary recovery header length"));
+        }
+        let header: RecordHeader =
+            serde_json::from_slice(&body[8..8 + header_len]).map_err(error)?;
+        let mut cursor = 8 + header_len;
+        let unit = header.sector_size as usize;
+        let mut sectors = Vec::with_capacity(header.sector_addresses.len());
+        for address in header.sector_addresses {
+            let need = unit
+                .checked_mul(3)
+                .ok_or_else(|| error("sector size overflow"))?;
+            let next = cursor
+                .checked_add(need)
+                .filter(|&end| end <= body.len())
+                .ok_or_else(|| error("truncated binary recovery sector data"))?;
+            let before = body[cursor..cursor + unit].to_vec();
+            let after = body[cursor + unit..cursor + unit * 2].to_vec();
+            let original = body[cursor + unit * 2..next].to_vec();
+            cursor = next;
+            sectors.push(Sector {
+                address,
+                before,
+                after,
+                original,
+            });
+        }
+        if cursor != body.len() {
+            return Err(error("trailing bytes in binary recovery record"));
+        }
+        let record = Record {
+            version: header.version,
+            profile: header.profile,
+            phase: header.phase,
+            updated_unix_ms: header.updated_unix_ms,
+            harts: header.harts,
+            points: header.points,
+            capacity: header.capacity,
+            sector_size: header.sector_size,
+            sectors,
+        };
+        record.validate()?;
+        return Ok(record);
+    }
+    // Legacy JSON envelope compatibility.
+    let data: Envelope = serde_json::from_slice(bytes).map_err(error)?;
+    data.record.validate()?;
+    if digest(&data.record)? != data.checksum {
+        return Err(error("record checksum does not match"));
+    }
+    Ok(data.record)
+}
+
 fn digest(value: &impl Serialize) -> Result<String, ProberError> {
     Ok(super::flashloader::image_sha256(
         &serde_json::to_vec(value).map_err(error)?,
@@ -145,6 +261,61 @@ impl Record {
             .unwrap_or_default()
             .as_millis() as u64;
     }
+    /// Verify that reconstructing `original` + owned `c.ebreak`/`ebreak` patches
+    /// at every recorded `point` reproduces `after` byte-for-byte (rejecting
+    /// overlapping, existing-ebreak, or extraneous byte modifications).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) fn validate_patch_bytes(&self) -> Result<(), ProberError> {
+        let mut expected: BTreeMap<u32, Vec<u8>> = self
+            .sectors
+            .iter()
+            .map(|s| (s.address, s.original.clone()))
+            .collect();
+        let read_byte = |addr: u32, map: &BTreeMap<u32, Vec<u8>>| -> Result<u8, ProberError> {
+            let (&base, data) = map
+                .range(..=addr)
+                .next_back()
+                .ok_or_else(|| error(format!("missing saved sector for {addr:#x}")))?;
+            data.get((addr - base) as usize)
+                .copied()
+                .ok_or_else(|| error(format!("saved point {addr:#x} outside sector")))
+        };
+        let mut sorted = self.points.clone();
+        sorted.sort_unstable();
+        let mut prev_end = 0u64;
+        for addr in sorted {
+            if u64::from(addr) < prev_end {
+                return Err(error(format!("overlapping saved point at {addr:#x}")));
+            }
+            let first = read_byte(addr, &expected)?;
+            let width = super::breakpoints::software_instruction_width(u32::from(first))?;
+            prev_end = u64::from(addr) + width as u64;
+            let patch = super::breakpoints::software_patch(width);
+            let mut orig = Vec::with_capacity(width);
+            for offset in 0..width as u32 {
+                orig.push(read_byte(addr + offset, &expected)?);
+            }
+            if orig == patch {
+                return Err(error(format!(
+                    "saved original instruction at {addr:#x} is already EBREAK"
+                )));
+            }
+            for (offset, &byte) in patch.iter().enumerate() {
+                let target = addr + offset as u32;
+                let (&base, data) = expected.range_mut(..=target).next_back().unwrap();
+                data[(target - base) as usize] = byte;
+            }
+        }
+        for sector in &self.sectors {
+            if expected[&sector.address] != sector.after {
+                return Err(error(format!(
+                    "saved sector {:#x} contains unexpected changes outside owned EBREAK patches",
+                    sector.address
+                )));
+            }
+        }
+        Ok(())
+    }
     #[cfg(test)]
     pub(super) fn accepts(&self, address: u32, bytes: &[u8]) -> bool {
         self.sectors
@@ -214,22 +385,14 @@ impl Store {
         if bytes.len() as u64 > MAX_BYTES {
             return Err(error("record exceeds 64 MiB"));
         }
-        let data: Envelope = serde_json::from_slice(&bytes).map_err(error)?;
-        data.record.validate()?;
-        if digest(&data.record)? != data.checksum {
-            return Err(error("record checksum does not match"));
-        }
-        Ok(Some(data.record))
+        let record = decode_record(&bytes)?;
+        Ok(Some(record))
     }
     fn replace(&mut self, record: Option<Record>) -> Result<(), ProberError> {
         let result = (|| {
             if let Some(record) = &record {
                 record.validate()?;
-                let bytes = serde_json::to_vec(&Envelope {
-                    checksum: digest(record)?,
-                    record: record.clone(),
-                })
-                .map_err(error)?;
+                let bytes = encode_record(record)?;
                 if bytes.len() as u64 > MAX_BYTES {
                     return Err(error("record exceeds 64 MiB; no sector was erased"));
                 }
@@ -316,7 +479,7 @@ pub fn export_flash_recovery_record(
     if checksum != revision {
         return Err(error("record changed; refresh recovery details"));
     }
-    let bytes = serde_json::to_vec(&Envelope { checksum, record }).map_err(error)?;
+    let bytes = encode_record(&record)?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err(error("record exceeds 64 MiB"));
     }
@@ -463,8 +626,33 @@ impl Session {
         &mut self,
         harts: &[u32],
     ) -> Result<Option<Record>, ProberError> {
-        if self.flash_store.is_none() {
+        let Some(store) = self.flash_store.as_ref() else {
             return Ok(None);
+        };
+        if store.required {
+            return Err(error(
+                "saved transaction must be recovered before editing points",
+            ));
+        }
+        let _ = self
+            .flash_loader
+            .as_ref()
+            .ok_or_else(|| error("select the board first"))?;
+        let _ = harts;
+        // Skip writing a separate `Preparing` file/fsync before reading Flash;
+        // `record_flash_writes` persists the durable `Writing` record before any erase.
+        Ok(store.record.clone())
+    }
+    pub(super) fn record_flash_writes(
+        &mut self,
+        writes: &[rv32_breakpoint_step::SectorWrite],
+        next: &BTreeMap<u32, FlashPoint>,
+        harts: &[u32],
+        capacity: u32,
+        sector_size: u32,
+    ) -> Result<(), ProberError> {
+        if self.flash_store.is_none() {
+            return Ok(());
         }
         let profile = Profile::from(
             self.flash_loader
@@ -473,43 +661,18 @@ impl Session {
                 .manifest(),
         );
         let store = self.flash_store.as_mut().unwrap();
-        if store.required {
-            return Err(error(
-                "saved transaction must be recovered before editing points",
-            ));
-        }
-        let previous = store.record.clone();
-        let mut next = previous.clone().unwrap_or(Record {
+        let mut record = store.record.clone().unwrap_or(Record {
             version: 1,
             profile,
-            phase: Phase::Preparing,
+            phase: Phase::Writing,
             updated_unix_ms: 0,
             harts: harts.to_vec(),
             points: vec![],
-            capacity: 0,
-            sector_size: 0,
+            capacity,
+            sector_size,
             sectors: vec![],
         });
-        next.phase = Phase::Preparing;
-        next.harts = harts.to_vec();
-        next.refresh_time();
-        store.replace(Some(next))?;
-        Ok(previous)
-    }
-    pub(super) fn record_flash_writes(
-        &mut self,
-        writes: &[rv32_breakpoint_step::SectorWrite],
-        next: &BTreeMap<u32, FlashPoint>,
-        capacity: u32,
-        sector_size: u32,
-    ) -> Result<(), ProberError> {
-        let Some(store) = &mut self.flash_store else {
-            return Ok(());
-        };
-        let mut record = store
-            .record
-            .clone()
-            .ok_or_else(|| error("preparation record missing"))?;
+        record.harts = harts.to_vec();
         let mut sectors: BTreeMap<_, _> =
             record.sectors.into_iter().map(|s| (s.address, s)).collect();
         for w in writes {

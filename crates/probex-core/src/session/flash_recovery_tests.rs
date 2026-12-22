@@ -82,14 +82,29 @@ fn durable_roundtrip_corruption_and_removal() {
         digest(restored.record.as_ref().unwrap()).unwrap(),
         digest(&record()).unwrap()
     );
-    let mut envelope: serde_json::Value =
-        serde_json::from_slice(&fs::read(&store.path).unwrap()).unwrap();
-    envelope["record"]["sectors"][0]["original"][4] = serde_json::json!(255);
-    fs::write(&store.path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+    let raw = fs::read(&store.path).unwrap();
+    assert!(raw.starts_with(BINARY_MAGIC));
+    // Compact binary for a single 4 KiB sector (3 * 4096 bytes + small header)
+    // must stay well under 14 KiB (legacy JSON was ~50+ KiB).
+    assert!(raw.len() < 14 * 1024, "unexpected size: {}", raw.len());
+    let mut corrupt = raw.clone();
+    corrupt[raw.len() - 70] ^= 1;
+    fs::write(&store.path, &corrupt).unwrap();
     assert!(Store::open(&dir.0, "physical-port")
         .load_error
         .unwrap()
         .contains("checksum"));
+    // Legacy JSON envelope must remain readable.
+    let legacy = serde_json::to_vec(&Envelope {
+        checksum: digest(&record()).unwrap(),
+        record: record(),
+    })
+    .unwrap();
+    fs::write(&store.path, &legacy).unwrap();
+    assert_eq!(
+        digest(Store::open(&dir.0, "physical-port").record.as_ref().unwrap()).unwrap(),
+        digest(&record()).unwrap()
+    );
     store.replace(Some(record())).unwrap();
     store.replace(None).unwrap();
     assert!(!store.path.exists());
@@ -234,6 +249,40 @@ fn io_failure_keeps_execution_blocked() {
         .file_name()
         .to_string_lossy()
         .ends_with(".tmp")));
+}
+
+#[test]
+fn validate_patch_bytes_reconstructs_exact_ebreak_changes() {
+    let mut r = record();
+    let mut original = vec![0x13; 4096]; // nop/data fill
+    original[2] = 0x85;
+    original[3] = 0x00; // 16-bit c.addi ra, 1 at 0x80000002
+    let mut after = original.clone();
+    after[2..4].copy_from_slice(&[0x02, 0x90]); // c.ebreak
+    r.points = vec![0x80000002];
+    r.sectors[0].original = original.clone();
+    r.sectors[0].before = original.clone();
+    r.sectors[0].after = after.clone();
+    r.validate_patch_bytes().unwrap();
+
+    // Extraneous byte mutation outside owned points must fail.
+    r.sectors[0].after[100] ^= 1;
+    assert!(r.validate_patch_bytes().is_err());
+
+    // Existing EBREAK in saved original must fail.
+    r.sectors[0].after = after;
+    r.sectors[0].original[2..4].copy_from_slice(&[0x02, 0x90]);
+    assert!(r.validate_patch_bytes().is_err());
+
+    // Overlapping 32-bit + 16-bit points must fail.
+    let mut overlap = record();
+    let mut orig = vec![0x00; 4096];
+    orig[2..6].copy_from_slice(&[0x13, 0x00, 0x00, 0x00]); // 32-bit addi x0, x0, 0
+    overlap.points = vec![0x80000002, 0x80000004];
+    overlap.sectors[0].original = orig.clone();
+    overlap.sectors[0].before = orig.clone();
+    overlap.sectors[0].after = orig;
+    assert!(overlap.validate_patch_bytes().is_err());
 }
 
 #[test]
