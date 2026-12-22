@@ -8,9 +8,16 @@ const FP_CTRL: u32 = 0xe0002000;
 pub(super) struct Snapshot {
     fp: u32,
     ccr: u32,
-    vtor: u32,
+    pub(super) vtor: u32,
     demcr: u32,
     extended: Option<Extended>,
+}
+
+impl Snapshot {
+    pub(super) fn min_stack_address(&self) -> Option<u32> {
+        let [msp_lim, _] = self.extended.as_ref()?.limits?;
+        (msp_lim != 0).then_some(msp_lim)
+    }
 }
 
 #[derive(PartialEq)]
@@ -79,7 +86,86 @@ impl Range {
             && self.end() <= 1 << 30
     }
 }
+fn vector_table_span(core: Core, vtor: u32, ictr: u32) -> Result<Range, String> {
+    let lines = if matches!(core, Core::M0 | Core::M0Plus) {
+        1
+    } else {
+        1 + (ictr & 15)
+    };
+    Range::new(vtor, 4 * (16 + 32 * lines))
+}
+
+/// Select the lowest aligned slice of `size` bytes inside `candidates` that
+/// passes `valid_debug_workspace()` and avoids every range in `avoid`.
+pub(super) fn pick_debug_workspace(
+    candidates: &[Range],
+    size: u32,
+    align: u32,
+    avoid: &[Range],
+) -> Option<Range> {
+    let align = u64::from(align.max(4)).next_power_of_two();
+    if size == 0 {
+        return None;
+    }
+    for &region in candidates {
+        let end = region.end();
+        let mut pos = u64::from(region.start).next_multiple_of(align);
+        while pos.checked_add(u64::from(size)).is_some_and(|hi| hi <= end) {
+            let Ok(ws) = Range::new(pos as u32, size) else {
+                break;
+            };
+            if let Some(hit) = avoid.iter().find(|r| r.overlaps(ws)) {
+                let next = hit.end().next_multiple_of(align);
+                if next <= pos {
+                    break;
+                }
+                pos = next;
+                continue;
+            }
+            if ws.valid_debug_workspace() {
+                return Some(ws);
+            }
+            pos = match pos.checked_add(align) {
+                Some(next) => next,
+                None => break,
+            };
+        }
+    }
+    None
+}
+
 impl Arm<'_> {
+    pub(super) fn vector_table_range(&mut self, core: Core, vtor: u32) -> Result<Range, String> {
+        let ictr = if matches!(core, Core::M0 | Core::M0Plus) {
+            0
+        } else {
+            self.word(0xe000e004)?
+        };
+        vector_table_span(core, vtor, ictr)
+    }
+
+    pub(super) fn peer_vector_table_range(
+        &mut self,
+        ap: u8,
+        core: Core,
+    ) -> Result<Range, String> {
+        let read = |arm: &mut Self, addr| -> Result<u32, String> {
+            let data = arm
+                .wire
+                .arm_mem_read(arm.clock, ap, addr, 1)
+                .map_err(error)?;
+            Ok(u32::from_le_bytes(
+                data.try_into().map_err(|_| "Short peer register read")?,
+            ))
+        };
+        let vtor = read(self, 0xe000ed08)?;
+        let ictr = if matches!(core, Core::M0 | Core::M0Plus) {
+            0
+        } else {
+            read(self, 0xe000e004)?
+        };
+        vector_table_span(core, vtor, ictr)
+    }
     /// Run synchronous, pre-authorized RAM work while halted. The owner must
     /// revalidate the physical target before upload and again before recovery.
     /// A failed call must propagate any observed reset via the sticky latch.
@@ -135,7 +221,7 @@ impl Arm<'_> {
         }
         Ok(words)
     }
-    fn patch_registers(&mut self) -> Result<Vec<u32>, String> {
+    pub(super) fn patch_registers(&mut self) -> Result<Vec<u32>, String> {
         let ops: Vec<_> = (0..=18).chain([20]).map(Reg::Read).collect();
         let values = self.regs(&ops)?;
         if values.len() != ops.len() {
@@ -222,16 +308,7 @@ impl Arm<'_> {
         state: &Snapshot,
     ) -> Result<SavedContext, String> {
         // M0 has a fixed vector table at zero, even without VTOR.
-        if u64::from(state.vtor) < ram.end()
-            && u64::from(state.vtor)
-                + 4 * (16
-                    + 32 * (if matches!(core, Core::M0 | Core::M0Plus) {
-                        1
-                    } else {
-                        1 + u64::from(self.word(0xe000e004)? & 15)
-                    }))
-                > u64::from(ram.start)
-        {
+        if self.vector_table_range(core, state.vtor)?.overlaps(ram) {
             return Err("Vector table overlaps the FLM work area".into());
         }
         let saved = self.patch_registers()?;
@@ -405,4 +482,55 @@ pub(super) struct SavedContext {
     registers: Vec<u32>,
     ram: Range,
     backup: Vec<u8>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_debug_workspace_avoids_vtors_stacks_and_falls_back() {
+        let sram = Range::new(0x0800_0000, 0x10_0000).unwrap();
+        let size = 0x2200;
+
+        // Clean preferred window stays untouched.
+        assert_eq!(
+            pick_debug_workspace(&[sram], size, 16, &[]),
+            Some(Range::new(0x0800_0000, size).unwrap())
+        );
+
+        // PSoC 6-like collision: CM0+ VTOR, CM0+ SP, CM4 VTOR.
+        let avoid = [
+            Range::new(0x0800_0000, 0xc0).unwrap(),
+            Range::new(0x0800_1fd8, 4).unwrap(),
+            Range::new(0x0800_2000, 0x400).unwrap(),
+        ];
+        assert_eq!(
+            pick_debug_workspace(&[sram], size, 16, &avoid),
+            Some(Range::new(0x0800_2400, size).unwrap())
+        );
+
+        // Preferred tiny slice exhausted -> falls back to next SRAM region.
+        let tiny = Range::new(0x2000_0000, 0x2400).unwrap();
+        let second = Range::new(0x2002_0000, 0x10000).unwrap();
+        let block = [Range::new(0x2000_0000, 0x400).unwrap()];
+        assert_eq!(
+            pick_debug_workspace(&[tiny, second], size, 16, &block),
+            Some(Range::new(0x2002_0000, size).unwrap())
+        );
+
+        // Entire SRAM blocked -> fails closed.
+        assert_eq!(
+            pick_debug_workspace(&[tiny], size, 16, &[Range::new(0x2000_0000, 0x2400).unwrap()]),
+            None
+        );
+
+        // Armv8-M stack limit range [0, msp_lim) respected.
+        let sram33 = Range::new(0x2000_0000, 0x10000).unwrap();
+        let lim = [Range::new(0, 0x2000_4000).unwrap()];
+        assert_eq!(
+            pick_debug_workspace(&[sram33], size, 16, &lim),
+            Some(Range::new(0x2000_4000, size).unwrap())
+        );
+    }
 }

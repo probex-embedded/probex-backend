@@ -87,8 +87,32 @@ pub struct DebugTarget {
     bank: Bank,
     loader: Loader,
     ram: Range,
+    ram_candidates: Vec<Range>,
+    forbidden: Vec<Range>,
     stack_bytes: u32,
     signature_ram: Option<u32>,
+}
+
+fn debug_ram_candidates(device: &Device, preferred: Range) -> Vec<Range> {
+    let mut out = vec![preferred];
+    for &r in &device.ram_regions {
+        if r != preferred && !out.contains(&r) {
+            out.push(r);
+        }
+    }
+    out
+}
+
+fn debug_forbidden_ranges(device: &Device, flash: Range) -> Vec<Range> {
+    let mut out = vec![flash];
+    out.extend(device.flash_regions.iter().copied());
+    out.extend(device.flash_aliases.iter().map(|&(r, _)| r));
+    for b in &device.banks {
+        if let Some(r) = b.size.and_then(|size| Range::new(b.start, size).ok()) {
+            out.push(r);
+        }
+    }
+    out
 }
 
 impl DebugTarget {
@@ -194,11 +218,15 @@ impl DebugTarget {
             return None;
         }
 
+        let ram_candidates = debug_ram_candidates(device, ram);
+        let forbidden = debug_forbidden_ranges(device, flash);
         Some(Self {
             part,
             bank: bank.clone(),
             loader,
             ram,
+            ram_candidates,
+            forbidden,
             stack_bytes,
             signature_ram,
         })
@@ -290,11 +318,15 @@ impl DebugTarget {
         {
             return Err("Flashloader workspace outside declared RAM or overlapping Flash".into());
         }
+        let ram_candidates = debug_ram_candidates(device, ram);
+        let forbidden = debug_forbidden_ranges(device, flash);
         Ok(Self {
             part: 0,
             bank: bank.clone(),
             loader,
             ram,
+            ram_candidates,
+            forbidden,
             stack_bytes,
             signature_ram: None,
         })
@@ -315,6 +347,15 @@ impl DebugTarget {
     }
     pub fn bank(&self) -> &Bank {
         &self.bank
+    }
+    pub(super) fn ram_candidates(&self) -> &[Range] {
+        &self.ram_candidates
+    }
+    pub(super) fn forbidden_ranges(&self) -> &[Range] {
+        &self.forbidden
+    }
+    pub(super) fn stack_bytes(&self) -> u32 {
+        self.stack_bytes
     }
     pub fn accepts_density(&self, value: u32) -> bool {
         mcu::policy(self.part).is_some_and(|p| p.capacity(value) * 1024 == self.loader.flash.size)

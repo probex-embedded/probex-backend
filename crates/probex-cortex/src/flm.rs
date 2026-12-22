@@ -51,6 +51,36 @@ pub struct FixedLayout {
     pub secondary_ap: u8,
     pub debug_port: u32,
     pub identity: (u32, u32),
+    /// True when the service code is position-independent and its scratch RAM
+    /// window (`trap..buffer+page`) may be relocated with offsets preserved.
+    #[serde(default)]
+    pub relocatable: bool,
+}
+
+impl FixedLayout {
+    pub fn relocated(self, base: u32) -> Result<Self, String> {
+        if !self.relocatable {
+            return Err("Fixed Flashloader cannot be relocated".into());
+        }
+        let stack_off = self
+            .stack
+            .checked_sub(self.trap)
+            .ok_or("Invalid fixed Flashloader stack offset")?;
+        let buffer_off = self
+            .buffer
+            .checked_sub(self.trap)
+            .ok_or("Invalid fixed Flashloader buffer offset")?;
+        Ok(Self {
+            trap: base,
+            stack: base
+                .checked_add(stack_off)
+                .ok_or("Fixed Flashloader stack overflow")?,
+            buffer: base
+                .checked_add(buffer_off)
+                .ok_or("Fixed Flashloader buffer overflow")?,
+            ..self
+        })
+    }
 }
 
 impl Loader {
@@ -239,6 +269,7 @@ impl Loader {
                 secondary_ap: 2,
                 debug_port: 0x6ba0_2477,
                 identity: (0x1600_0000, 0xe453_1200),
+                relocatable: true,
             }),
             pinned: None,
         }
