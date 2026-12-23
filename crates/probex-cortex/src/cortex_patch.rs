@@ -89,6 +89,8 @@ fn fallback(catalog: &Catalog, d: &Device, b: &Bank) -> Result<DebugTarget, Stri
             | "Cortex-M7"
             | "Cortex-M23"
             | "Cortex-M33"
+            | "Cortex-M55"
+            | "Cortex-M85"
     ) {
         return Err(format!("No Flashloader context save for {}", d.core));
     }

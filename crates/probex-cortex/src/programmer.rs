@@ -1789,6 +1789,9 @@ impl<'a> Arm<'a> {
     /// instruction cache. Best effort on cores without these SCB registers.
     fn cache_clean_invalidate(&mut self) -> Result<(), String> {
         let ccr = self.word(0xe000_ed14)?;
+        if ccr & (3 << 16) == 0 {
+            return Ok(());
+        }
         if ccr & (1 << 16) != 0 {
             let selected = self.word(0xe000_ed84).ok();
             self.write_word(0xe000_ed84, 0)?;
@@ -1808,7 +1811,9 @@ impl<'a> Arm<'a> {
                 let _ = self.write_word(0xe000_ed84, selected);
             }
         }
-        let _ = self.write_word(0xe000_ef50, 0);
+        if ccr & (1 << 17) != 0 {
+            self.write_word(0xe000_ef50, 0)?;
+        }
         Ok(())
     }
 
@@ -2038,6 +2043,29 @@ impl<'a> Arm<'a> {
         self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(csw))
             .map(|_| ())
             .map_err(|error| format!("Cannot restore AP CSW: {error}"))
+    }
+
+    /// Re-select the active AP transaction view if the target reset its CSW
+    /// during a Flashloader run. Keep the saved original CSW for disconnect.
+    fn refresh_security_view(&mut self) -> Result<(), String> {
+        let Some((port, view)) = self.ap_view_applied else {
+            return Ok(());
+        };
+        let Some((saved_port, original)) = self.ap_view_saved else {
+            return Ok(());
+        };
+        if saved_port != port {
+            return Err("AP port changed while a security view is active".into());
+        }
+        let control = self
+            .ap_view_control
+            .ok_or("AP security view mapping is unavailable")?;
+        let desired = control.select(original, view);
+        let current = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
+        if current != desired {
+            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(desired))?;
+        }
+        Ok(())
     }
 
     fn check_debug_authentication(
@@ -2315,6 +2343,7 @@ impl<'a> Arm<'a> {
         })();
         let restore = (|| {
             self.halt()?;
+            self.refresh_security_view()?;
             if invalidate_cache {
                 // Flush any dirty loader cache lines before the debugger
                 // overwrites the work RAM backup through the AP.
