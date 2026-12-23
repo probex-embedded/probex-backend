@@ -98,6 +98,8 @@ impl Arm<'_> {
                 Core::M7,
                 Core::M23,
                 Core::M33,
+                Core::M55,
+                Core::M85,
             ]
             .into_iter()
             .find(|c| c.name() == settings.core)

@@ -19,6 +19,8 @@ pub enum Core {
     M4,
     M7,
     M33,
+    M55,
+    M85,
 }
 impl Core {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -31,6 +33,8 @@ impl Core {
             Self::M4 => "Cortex-M4",
             Self::M7 => "Cortex-M7",
             Self::M33 => "Cortex-M33",
+            Self::M55 => "Cortex-M55",
+            Self::M85 => "Cortex-M85",
         }
     }
     pub fn matches(self, cpuid: u32) -> bool {
@@ -43,6 +47,8 @@ impl Core {
                 Self::M4 => 0x410fc240,
                 Self::M7 => 0x410fc270,
                 Self::M33 => 0x410fd210,
+                Self::M55 => 0x410fd220,
+                Self::M85 => 0x410fd230,
             }
     }
 }

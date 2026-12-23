@@ -29,15 +29,23 @@ struct Extended {
 
 impl Extended {
     fn read(arm: &mut Arm<'_>, core: Core) -> Result<Option<Self>, String> {
-        if !matches!(core, Core::M4 | Core::M7 | Core::M33) {
+        if !matches!(
+            core,
+            Core::M4 | Core::M7 | Core::M33 | Core::M55 | Core::M85
+        ) {
             return Ok(None);
         }
-        let limits = if core == Core::M33 {
-            if arm.word(0xe000ed44)? != 0x200 {
+        let limits = if matches!(core, Core::M33 | Core::M55 | Core::M85) {
+            let pfr1 = arm.word(0xe000ed44)?;
+            if core == Core::M33 && pfr1 != 0x200 {
                 return Err("Cannot prove a single-domain Armv8-M target".into());
             }
+            // Armv8.1-M selectors are banked by execution security state.
+            let secure =
+                matches!(core, Core::M55 | Core::M85) && arm.word(0xe000ee08)? & (1 << 16) != 0;
+            let (msp_limit, psp_limit) = if secure { (28, 29) } else { (30, 31) };
             let limits: [u32; 2] = arm
-                .regs(&[Reg::Read(30), Reg::Read(31)])?
+                .regs(&[Reg::Read(msp_limit), Reg::Read(psp_limit)])?
                 .try_into()
                 .map_err(|_| "Missing stack limits")?;
             if limits.iter().any(|v| v & 7 != 0) {
@@ -256,7 +264,12 @@ impl Arm<'_> {
             return Err("Unsafe halt, trace, MPU or exception state for debug FLM".into());
         }
         let fp = self.word(FP_CTRL)?;
-        if fp >> 28 != 0 && !(matches!(core, Core::M23 | Core::M7 | Core::M33) && fp >> 28 == 1) {
+        if fp >> 28 != 0
+            && !(matches!(
+                core,
+                Core::M23 | Core::M7 | Core::M33 | Core::M55 | Core::M85
+            ) && fp >> 28 == 1)
+        {
             return Err("Unknown FPB revision may interfere with debug FLM".into());
         }
         if fp & 1 != 0 {
@@ -311,7 +324,13 @@ impl Arm<'_> {
         let cause = self.word(DFSR)?;
         if matches!(
             core,
-            Core::M0Plus | Core::M23 | Core::M33 | Core::M4 | Core::M7
+            Core::M0Plus
+                | Core::M23
+                | Core::M33
+                | Core::M4
+                | Core::M7
+                | Core::M55
+                | Core::M85
         ) && (saved[13] != saved[17 + ((saved[19] >> 25) & 1) as usize]
             || saved[13] == 0
             || saved[13] & 3 != 0
