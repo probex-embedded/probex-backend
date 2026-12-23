@@ -127,6 +127,20 @@ impl CortexSecurityState {
         }
     }
 
+    /// Select the AP transaction view for a target core.
+    ///
+    /// On TrustZone-capable cores a debugger's AHB5-AP can reset with the
+    /// Non-secure view selected, while `Disabled` targets expose their memory
+    /// through the Secure view. Keep `Disabled` untouched for cores without
+    /// TrustZone.
+    pub fn security_view_for_core(self, core: &str) -> Option<SecurityView> {
+        if self == Self::Disabled && core_has_trust_zone(core) {
+            Some(SecurityView::Secure)
+        } else {
+            self.security_view()
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Disabled => "TrustZone-disabled",
@@ -770,7 +784,7 @@ impl<'a> Arm<'a> {
             globals,
             report,
         } = hooks;
-        self.apply_security_view(settings.security_state)?;
+        self.apply_security_view(settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
         self.check_core(if loader.fixed.is_some() {
             "Cortex-M0+"
@@ -862,6 +876,7 @@ impl<'a> Arm<'a> {
                     image,
                     settings.cpu_hz,
                     plan.stm32f1_device_id.is_some(),
+                    core_has_cache(&settings.core),
                     FlashHooks {
                         script,
                         globals,
@@ -1933,14 +1948,19 @@ impl<'a> Arm<'a> {
     pub fn configure_debug_view(
         &mut self,
         state: Option<CortexSecurityState>,
+        core: &str,
     ) -> Result<(), String> {
         self.check_debug_authentication(state)?;
         self.ap_view_applied = None;
-        self.apply_security_view(state)
+        self.apply_security_view(state, core)
     }
 
-    fn apply_security_view(&mut self, state: Option<CortexSecurityState>) -> Result<(), String> {
-        let Some(view) = state.and_then(CortexSecurityState::security_view) else {
+    fn apply_security_view(
+        &mut self,
+        state: Option<CortexSecurityState>,
+        core: &str,
+    ) -> Result<(), String> {
+        let Some(view) = state.and_then(|state| state.security_view_for_core(core)) else {
             return Ok(());
         };
         let port = self.ap_port();
@@ -2295,6 +2315,11 @@ impl<'a> Arm<'a> {
         })();
         let restore = (|| {
             self.halt()?;
+            if invalidate_cache {
+                // Flush any dirty loader cache lines before the debugger
+                // overwrites the work RAM backup through the AP.
+                let _ = self.cache_clean_invalidate();
+            }
             self.write(layout.ram.start, &backup)?;
             if let Some(vtor) = psoc6_vectors.filter(|&vtor| vtor != 0) {
                 self.write_word(VTOR, vtor)?;
@@ -2412,6 +2437,7 @@ impl<'a> Arm<'a> {
         segments: &[Segment],
         cpu: u32,
         stm32f1: bool,
+        cache_maintenance: bool,
         hooks: FlashHooks<'_>,
     ) -> Result<(), String> {
         let FlashHooks {
@@ -2543,6 +2569,9 @@ impl<'a> Arm<'a> {
                     if bytes.iter().all(|&b| b == loader.erased) {
                         continue;
                     }
+                    if cache_maintenance {
+                        let _ = arm.cache_clean_invalidate();
+                    }
                     arm.write(layout.buffer, bytes)?;
                     arm.checked_call(
                         loader,
@@ -2571,6 +2600,9 @@ impl<'a> Arm<'a> {
                 if let Some(entry) = loader.verify {
                     for (address, bytes) in page_chunks(loader, *sector, data) {
                         arm.check_cancel()?;
+                        if cache_maintenance {
+                            let _ = arm.cache_clean_invalidate();
+                        }
                         arm.write(layout.buffer, bytes)?;
                         let result = arm.call(
                             loader,
@@ -3611,6 +3643,14 @@ mod tests {
     #[test]
     fn security_state_maps_to_ap_view_and_flash_ownership() {
         assert_eq!(CortexSecurityState::Disabled.security_view(), None);
+        assert_eq!(
+            CortexSecurityState::Disabled.security_view_for_core("Cortex-M85"),
+            Some(crate::types::SecurityView::Secure)
+        );
+        assert_eq!(
+            CortexSecurityState::Disabled.security_view_for_core("Cortex-M3"),
+            None
+        );
         assert_eq!(
             CortexSecurityState::Secure.security_view(),
             Some(crate::types::SecurityView::Secure)

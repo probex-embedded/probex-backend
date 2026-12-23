@@ -159,7 +159,7 @@ pub fn program_attached(
     report: &mut dyn FnMut(Progress),
 ) -> Result<(), String> {
     let script = settings.script.as_ref();
-    arm.apply_security_view(settings.security_state)?;
+    arm.apply_security_view(settings.security_state, &settings.core)?;
     arm.check_core(&settings.core)?;
     arm.halt()?;
     arm.hook(script, "AfterHalt", globals, report)?;
