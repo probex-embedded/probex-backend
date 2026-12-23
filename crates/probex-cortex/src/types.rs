@@ -212,6 +212,9 @@ pub struct Bank {
     pub size: Option<u32>,
     pub default: bool,
     pub ram: Option<Range>,
+    /// Optional per-target work RAM stack size for the selected Flashloader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_bytes: Option<u32>,
     pub setup: Option<String>,
     pub board_profile: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

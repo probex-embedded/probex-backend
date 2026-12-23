@@ -448,7 +448,9 @@ impl Profile {
         let bank = self.select_bank(bank_base, settings.link, settings.security_state, name)?;
         let loader = self.catalog.loader(bank)?;
         settings.ram = bank.ram;
-        settings.stack_bytes = programmer::default_stack(&loader, bank.ram);
+        settings.stack_bytes = bank
+            .stack_bytes
+            .unwrap_or_else(|| programmer::default_stack(&loader, bank.ram));
         Ok(FlashMethod::Flm(loader, bank.clone()))
     }
 

@@ -195,7 +195,12 @@ impl DebugTarget {
                 Range::new(declared.start.checked_add(offset)?, len).ok()?,
                 stack,
             ),
-            None => (declared, default_stack(&loader, Some(declared))),
+            None => {
+                let stack = bank
+                    .stack_bytes
+                    .unwrap_or_else(|| default_stack(&loader, Some(declared)));
+                (declared, stack)
+            }
         };
         if !declared.contains(ram)
             || !approved(&policy, &loader)
@@ -297,7 +302,9 @@ impl DebugTarget {
         loader.flash = flash;
         loader.regions.truncate(count);
         let ram = bank.ram.ok_or("Flashloader has no working RAM")?;
-        let stack_bytes = default_stack(&loader, Some(ram));
+        let stack_bytes = bank
+            .stack_bytes
+            .unwrap_or_else(|| default_stack(&loader, Some(ram)));
         let layout = Layout::new(&loader, ram, stack_bytes)?;
         // Use the selected AP's declared work area. Code-space SRAM and
         // ITCM are valid unless they overlap a Flash window or alias.
