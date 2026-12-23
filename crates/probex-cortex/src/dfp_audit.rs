@@ -181,6 +181,9 @@ pub fn audit_scripts(output: &Path, inputs: &[&Path]) -> Result<(), String> {
         }) {
             Ok(devices) => {
                 for device in devices {
+                    if device.core.to_ascii_lowercase().starts_with("cortex-a") {
+                        continue;
+                    }
                     let Some(source) = &device.script else {
                         pack.without_sequences += 1;
                         continue;

@@ -240,6 +240,9 @@ fn read_devices() -> Result<Vec<Device>, String> {
     let mut scripts = BTreeMap::<String, Arc<str>>::new();
     let mut devices = Vec::with_capacity(records.len());
     for Record { mut device, script } in records {
+        if device.core.to_ascii_lowercase().starts_with("cortex-a") {
+            continue;
+        }
         apply_wch_core(&mut device);
         if device.vendor == "NXP" && !device.banks.is_empty() {
             if let Some((_, g)) = geometry
@@ -475,6 +478,9 @@ pub fn compile_bundle(staging: &Path, output: &Path) -> Result<(), String> {
         let devices = parse_pdsc(&parse_xml(&xml)?, inventory, inventory)?;
         let mut algorithms = BTreeSet::new();
         for mut device in devices {
+            if device.core.to_ascii_lowercase().starts_with("cortex-a") {
+                continue;
+            }
             apply_wch_core(&mut device);
             for bank in &mut device.banks {
                 bank.origin = Origin::Bundled(source);

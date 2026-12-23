@@ -599,6 +599,10 @@ fn canonical_vendor<'a>(vendor: &'a str, part: &str) -> &'a str {
 }
 
 fn is_excluded_device(vendor: &str, part: &str, family: &str, core: &str) -> bool {
+    if core.to_ascii_lowercase().starts_with("cortex-a") {
+        return true;
+    }
+
     // The public STM32MP1 DFP has device descriptions without boot-storage algorithms.
     if [part, family].into_iter().any(|label| {
         label
