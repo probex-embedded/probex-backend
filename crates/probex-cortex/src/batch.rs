@@ -301,7 +301,7 @@ impl<'a> Prepared<'a> {
                 ),
             };
         }
-        arm.apply_security_view(settings.security_state)?;
+        arm.apply_security_view(settings.security_state, &settings.core)?;
         arm.check_core(&settings.core)?;
         for task in &self.tasks {
             if let Operation::Flm(loader, plan) = &task.operation {
