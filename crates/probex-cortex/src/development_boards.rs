@@ -1540,6 +1540,7 @@ mod tests {
                     size: 0x7800
                 }
             );
+            assert_eq!(bank.stack_bytes, Some(4096));
             let loader = catalog.loader(bank).unwrap();
             assert_eq!(loader.flash, mram);
             assert_eq!(loader.page, 8192);
@@ -2970,7 +2971,9 @@ mod tests {
                     cpu_hz: device.clock_hz.unwrap_or(0),
                     ap: device.ap,
                     ram: bank.ram,
-                    stack_bytes: default_stack(&loader, bank.ram),
+                    stack_bytes: bank
+                        .stack_bytes
+                        .unwrap_or_else(|| default_stack(&loader, bank.ram)),
                     script: None,
                     dfp_inputs: Default::default(),
                 };
