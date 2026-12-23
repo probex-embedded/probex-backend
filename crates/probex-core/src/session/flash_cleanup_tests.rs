@@ -227,7 +227,12 @@ fn failed_ram_write_or_readback_stops_cleanup_and_retains_loan() {
             m.fail_ram = write;
             m.corrupt_readback = !write;
         }
-        assert!(finish(&mut s, context, Ok(())).is_err());
+        let error = finish(&mut s, context, Ok(())).unwrap_err().to_string();
+        if !write {
+            assert!(
+                error.contains("first difference at offset 0x0; expected 4 bytes, read 4 bytes")
+            );
+        }
         let m = model.lock().unwrap();
         assert!(!m.frames.iter().any(|p| matches!(p[0], 0x30 | 0x1d)));
         assert!(s.flash_runtime.recovery_pending());

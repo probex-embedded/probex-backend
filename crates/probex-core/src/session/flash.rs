@@ -120,10 +120,22 @@ impl Session {
             phase = LoaderLoanPhase::RamRestore;
             self.write_flashloader_loan_ram(manifest, loan_sba, &saved)?;
             phase = LoaderLoanPhase::RamVerification;
-            if self.read_flashloader_loan_ram(manifest, loan_sba, saved.len())? != saved {
-                return Err(ProberError::Protocol(
-                    "restored loader RAM did not verify".into(),
-                ));
+            let restored = self.read_flashloader_loan_ram(manifest, loan_sba, saved.len())?;
+            if restored != saved {
+                let first = restored
+                    .iter()
+                    .zip(&saved)
+                    .position(|(actual, expected)| actual != expected)
+                    .unwrap_or_else(|| restored.len().min(saved.len()));
+                let path = if loan_sba.is_some() {
+                    "SBA"
+                } else {
+                    "CPU-local"
+                };
+                return Err(ProberError::Protocol(format!(
+                    "restored loader RAM did not verify ({path}; first difference at offset {first:#x}; expected {} bytes, read {} bytes)",
+                    saved.len(), restored.len()
+                )));
             }
             phase = LoaderLoanPhase::InstructionFence;
             self.fence_i(manifest.xlen_bytes)?;
