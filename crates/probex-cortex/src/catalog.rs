@@ -2240,7 +2240,38 @@ impl Catalog {
             }
         }
         bundle::supply_ram(&mut catalog.devices).expect("bundled SRAM descriptions");
+        catalog.hide_unmatched_gigadevice_banks();
         catalog
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    fn hide_unmatched_gigadevice_banks(&mut self) {
+        for index in 0..self.devices.len() {
+            if self.devices[index].vendor != "GigaDevice" {
+                continue;
+            }
+
+            let flash_regions = self.devices[index].flash_regions.clone();
+            let banks = std::mem::take(&mut self.devices[index].banks);
+            let mut matched = Vec::with_capacity(banks.len());
+            for bank in banks {
+                let Some(size) = bank.size else {
+                    continue;
+                };
+                let Ok(range) = Range::new(bank.start, size) else {
+                    continue;
+                };
+                if !flash_regions.iter().any(|flash| flash.contains(range)) {
+                    continue;
+                }
+                if self.loader(&bank).is_ok_and(|loader| {
+                    loader.flash.start == range.start && loader.flash.contains(range)
+                }) {
+                    matched.push(bank);
+                }
+            }
+            self.devices[index].banks = matched;
+        }
     }
 
     #[cfg(feature = "bundled-catalog")]
@@ -3838,6 +3869,67 @@ mod tests {
                 .banks
                 .iter()
                 .any(|bank| bank.name.contains(profile) && bank.start == start));
+        }
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn gigadevice_flash_is_visible_only_with_a_matching_bundled_flm() {
+        let mut catalog = Catalog::bundled();
+
+        let unsupported_families = ["GD32A103", "GD32C103", "GD32C231", "GD32L233"];
+        for family in unsupported_families {
+            let profiles: Vec<_> = catalog
+                .devices
+                .iter()
+                .filter(|device| device.vendor == "GigaDevice" && device.family == family)
+                .collect();
+            assert!(!profiles.is_empty(), "Missing {family} profiles");
+            assert!(
+                profiles.iter().all(|device| device.banks.is_empty()),
+                "{family} must stay hidden from Flash selection until an FLM matches"
+            );
+        }
+        let w515_p0 = catalog
+            .devices
+            .iter()
+            .find(|device| device.vendor == "GigaDevice" && device.name == "GD32W515P0Q6")
+            .expect("GD32W515P0Q6 profile");
+        assert!(w515_p0.banks.is_empty());
+
+        let mismatch_index = catalog
+            .devices
+            .iter()
+            .position(|device| device.vendor == "GigaDevice" && device.name == "GD32F103C8")
+            .expect("GD32F103C8 profile");
+        let mut mismatch = catalog.devices[mismatch_index].banks[0].clone();
+        mismatch.name = "Unmatched test bank".into();
+        mismatch.start += 1024;
+        mismatch.size = Some(mismatch.size.unwrap() - 1024);
+        let mismatch_range = Range::new(mismatch.start, mismatch.size.unwrap()).unwrap();
+        assert!(catalog.devices[mismatch_index]
+            .flash_regions
+            .iter()
+            .any(|flash| flash.contains(mismatch_range)));
+        catalog.devices[mismatch_index].banks.push(mismatch);
+        catalog.hide_unmatched_gigadevice_banks();
+        assert_eq!(catalog.devices[mismatch_index].banks.len(), 1);
+
+        for device in catalog
+            .devices
+            .iter()
+            .filter(|device| device.vendor == "GigaDevice")
+        {
+            for bank in &device.banks {
+                let range = Range::new(bank.start, bank.size.expect("bank size")).unwrap();
+                assert!(device
+                    .flash_regions
+                    .iter()
+                    .any(|flash| flash.contains(range)));
+                let loader = catalog.loader(bank).unwrap();
+                assert_eq!(loader.flash.start, range.start, "{}", device.name);
+                assert!(loader.flash.contains(range), "{}", device.name);
+            }
         }
     }
 
