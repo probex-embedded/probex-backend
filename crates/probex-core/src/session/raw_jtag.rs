@@ -32,6 +32,67 @@ fn pack_cycles(out: &mut [u8], tms: &[u8], tdi: &[u8], bits: usize) {
     }
 }
 
+/// Physical IEEE 1149.1 TAP state immediately before a raw vector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JtagTapState {
+    TestLogicReset,
+    RunTestIdle,
+    SelectDr,
+    CaptureDr,
+    ShiftDr,
+    Exit1Dr,
+    PauseDr,
+    Exit2Dr,
+    UpdateDr,
+    SelectIr,
+    CaptureIr,
+    ShiftIr,
+    Exit1Ir,
+    PauseIr,
+    Exit2Ir,
+    UpdateIr,
+}
+
+impl JtagTapState {
+    fn step(self, tms: bool) -> Self {
+        use JtagTapState::*;
+        let next = match self {
+            TestLogicReset => [RunTestIdle, TestLogicReset],
+            RunTestIdle => [RunTestIdle, SelectDr],
+            SelectDr => [CaptureDr, SelectIr],
+            CaptureDr | ShiftDr => [ShiftDr, Exit1Dr],
+            Exit1Dr => [PauseDr, UpdateDr],
+            PauseDr => [PauseDr, Exit2Dr],
+            Exit2Dr => [ShiftDr, UpdateDr],
+            UpdateDr | UpdateIr => [RunTestIdle, SelectDr],
+            SelectIr => [CaptureIr, TestLogicReset],
+            CaptureIr | ShiftIr => [ShiftIr, Exit1Ir],
+            Exit1Ir => [PauseIr, UpdateIr],
+            PauseIr => [PauseIr, Exit2Ir],
+            Exit2Ir => [ShiftIr, UpdateIr],
+        };
+        next[tms as usize]
+    }
+}
+
+fn ends_in_idle(mut state: Option<JtagTapState>, packed: &[u8], bits: u16) -> bool {
+    let mut ones = 0;
+    for bit in 0..usize::from(bits) {
+        let tms = (packed[bit / 4] >> (2 * (bit % 4))) & 2 != 0;
+        if let Some(known) = state {
+            state = Some(known.step(tms));
+        } else if tms {
+            ones += 1;
+            if ones == 5 {
+                state = Some(JtagTapState::TestLogicReset);
+            }
+        } else {
+            ones = 0;
+        }
+    }
+    state == Some(JtagTapState::RunTestIdle)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct JtagTunnelInfo {
     pub major: u8,
@@ -133,6 +194,37 @@ impl Session {
         packed_cycles: &[u8],
         bit_count: u16,
     ) -> Result<Vec<u8>, ProberError> {
+        self.execute_packed_frame(packed_cycles, bit_count, None)
+    }
+
+    /// Execute one complete 4-wire vector, explicitly permitting up to seven
+    /// extra clocks in Run-Test/Idle. Use the exact API for timing-sensitive
+    /// instructions (RTI may run target work), fences or intermediate chunks.
+    ///
+    /// Supply the physical TAP state only if known; use `None` after reset of
+    /// the connection, interruption or another owner's access. With `None` a
+    /// vector can prove its state by including five consecutive TMS=1 clocks.
+    /// Never emits a reset to discover state. Cache `jtag_interface_info()?.max_cycles`
+    /// for this probe/session. If padding does not fit, or the final TAP state
+    /// is not proven idle, the original vector is sent unchanged. An invalid
+    /// or oversized input is rejected without I/O. Never replays on failure.
+    /// Returned TDO contains only the logical bits, LSB first.
+    pub fn jtag_execute_packed_allow_idle(
+        &mut self,
+        packed_cycles: &[u8],
+        bit_count: u16,
+        initial: Option<JtagTapState>,
+        max_cycles: u16,
+    ) -> Result<Vec<u8>, ProberError> {
+        self.execute_packed_frame(packed_cycles, bit_count, Some((initial, max_cycles)))
+    }
+
+    fn execute_packed_frame(
+        &mut self,
+        packed_cycles: &[u8],
+        bit_count: u16,
+        allow_idle: Option<(Option<JtagTapState>, u16)>,
+    ) -> Result<Vec<u8>, ProberError> {
         self.require_jtag_configured()?;
         if bit_count == 0 {
             return Err(ProberError::Protocol(
@@ -146,14 +238,51 @@ impl Session {
                 packed_cycles.len()
             )));
         }
-        let mut payload = Vec::with_capacity(4 + expected_in);
+        let mut wire_bits = bit_count;
+        if let Some((initial, max_cycles)) = allow_idle {
+            if !matches!(self.configured_transport, Some((1, _))) {
+                return Err(ProberError::Protocol(
+                    "RTI padding requires 4-wire JTAG".into(),
+                ));
+            }
+            // EXECUTE has a three-byte wire body prefix; the opcode lives in
+            // the frame header (see usb::validate_request).
+            let body = self
+                .transport
+                .max_payload()
+                .min(crate::usb::WIRE_MAX_PAYLOAD);
+            let limit = usize::from(max_cycles).min(body.saturating_sub(3) * 4);
+            if usize::from(bit_count) > limit {
+                return Err(ProberError::Protocol(
+                    "raw vector exceeds negotiated scan limit".into(),
+                ));
+            }
+            let rounded = usize::from(bit_count).next_multiple_of(8);
+            if bit_count % 8 != 0
+                && rounded <= limit
+                && ends_in_idle(initial, packed_cycles, bit_count)
+            {
+                wire_bits = rounded as u16;
+            }
+        }
+        let mut payload = Vec::with_capacity(4 + usize::from(wire_bits).div_ceil(4));
         payload.push(JTAG_OP_EXECUTE);
         payload.push(0);
-        payload.extend_from_slice(&bit_count.to_le_bytes());
+        payload.extend_from_slice(&wire_bits.to_le_bytes());
         payload.extend_from_slice(packed_cycles);
+        if wire_bits != bit_count {
+            if bit_count % 4 != 0 {
+                *payload.last_mut().unwrap() &= (1 << (2 * (bit_count % 4))) - 1;
+            }
+            payload.resize(4 + usize::from(wire_bits) / 4, 0);
+        }
 
+        if allow_idle.is_some() {
+            // An I/O failure does not prove that no scan reached the target.
+            self.invalidate_tap_consumers();
+        }
         let response = self.transport.exchange(TUNNEL_JTAG, &payload)?;
-        let expected_tdo = usize::from(bit_count).div_ceil(8);
+        let expected_tdo = usize::from(wire_bits).div_ceil(8);
         check_jtag_reply(
             TUNNEL_JTAG,
             JTAG_OP_EXECUTE,
@@ -161,11 +290,22 @@ impl Session {
             4 + expected_tdo,
             "JTAG EXECUTE failed",
         )?;
-        if response.len() != 4 + expected_tdo || response[2..4] != bit_count.to_le_bytes() {
+        if response.len() != 4 + expected_tdo
+            || response[2..4] != wire_bits.to_le_bytes()
+            || (allow_idle.is_some() && response[0] != JTAG_OP_EXECUTE)
+        {
             return Err(ProberError::Protocol("malformed JTAG EXECUTE reply".into()));
         }
-        self.invalidate_tap_consumers();
-        Ok(response[4..].to_vec())
+        // Preserve success-only invalidation for the original exact operation.
+        if allow_idle.is_none() {
+            self.invalidate_tap_consumers();
+        }
+        // Rounding to the next byte never grows the logical TDO byte count.
+        let mut tdo = response[4..].to_vec();
+        if allow_idle.is_some() && bit_count % 8 != 0 {
+            *tdo.last_mut().unwrap() &= (1 << (bit_count % 8)) - 1;
+        }
+        Ok(tdo)
     }
 
     /// Queue exactly two independent OScan1 EXECUTEs in one short USB OUT.
@@ -595,7 +735,10 @@ mod tests {
         oscan1_entered: bool,
         scalar_only: bool,
         payload_limit: Option<usize>,
+        raw_log: Option<RawLog>,
+        wrong_exec_count: bool,
     }
+    type RawLog = std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>;
 
     impl TunnelTransport for SeqChunkTransport {
         fn exchange(&mut self, tunnel: u8, payload: &[u8]) -> Result<Vec<u8>, TransportError> {
@@ -649,9 +792,20 @@ mod tests {
                 }
                 (TUNNEL_JTAG | TUNNEL_CJTAG, JTAG_OP_EXECUTE) => {
                     let bits = usize::from(u16::from_le_bytes([payload[2], payload[3]]));
-                    assert!(payload.len() <= self.max_payload());
+                    assert!(
+                        crate::usb::validate_request(tunnel, payload, self.max_payload()).is_ok()
+                    );
                     assert_eq!(payload.len(), 4 + bits.div_ceil(4));
                     let mut reply = vec![JTAG_OP_EXECUTE, 0, payload[2], payload[3]];
+                    if let Some(log) = &self.raw_log {
+                        log.lock().unwrap().push(payload.to_vec());
+                        // High TDO even during the added idle and in unused bits.
+                        reply.resize(4 + bits.div_ceil(8), 0xff);
+                        if self.wrong_exec_count {
+                            reply[2] ^= 1;
+                        }
+                        return Ok(reply);
+                    }
                     reply.resize(4 + bits.div_ceil(8), 255);
                     for bit in 0..bits {
                         let pair = (payload[4 + bit / 4] >> (2 * (bit % 4))) & 3;
@@ -688,6 +842,153 @@ mod tests {
         }
         fn set_max_payload(&mut self, _: usize) {}
         fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    fn idle_fixture(mode: u8, limit: usize, bad_reply: bool) -> (Session, RawLog) {
+        let log = RawLog::default();
+        let mut s = Session::new(Box::new(SeqChunkTransport {
+            payload_limit: Some(limit),
+            wrong_exec_count: bad_reply,
+            raw_log: Some(log.clone()),
+            ..Default::default()
+        }));
+        s.init().unwrap();
+        s.configure_transport_pins(mode, 20_000_000).unwrap();
+        (s, log)
+    }
+
+    fn frame_bits(payload: &[u8]) -> u16 {
+        u16::from_le_bytes([payload[2], payload[3]])
+    }
+    fn pair(data: &[u8], i: usize) -> u8 {
+        (data[i / 4] >> (2 * (i % 4))) & 3
+    }
+
+    #[test]
+    fn raw_idle_optional_pads_only_after_the_dr_returns_to_idle() {
+        for (n, want) in [(40u16, 40u16), (41, 48), (46, 48)] {
+            let (mut s, log) = idle_fixture(1, 8180, false);
+            // Three entry clocks; final shifted bit exits, then Update-DR, RTI.
+            // All inactive high pairs are deliberately poisoned, not RTI ticks.
+            let mut data = vec![0xff; usize::from(n).div_ceil(4)];
+            for i in 0..usize::from(n) {
+                let tms = i == 0 || i + 3 == usize::from(n) || i + 2 == usize::from(n);
+                let p = (i % 2) as u8 | ((tms as u8) << 1);
+                let shift = (i % 4) * 2;
+                data[i / 4] = (data[i / 4] & !(3 << shift)) | (p << shift);
+            }
+            let exact = s.jtag_execute_packed(&data, n).unwrap();
+            let tdo = s
+                .jtag_execute_packed_allow_idle(&data, n, Some(JtagTapState::RunTestIdle), 256)
+                .unwrap();
+            let log = log.lock().unwrap();
+            assert_eq!(log.len(), 2);
+            assert_eq!(frame_bits(&log[0]), n);
+            assert_eq!(&log[0][4..], data);
+            assert_eq!(frame_bits(&log[1]), want);
+            assert_eq!(log[1][1], 0);
+            for i in 0..usize::from(want) {
+                assert_eq!(
+                    pair(&log[1][4..], i),
+                    if i < usize::from(n) {
+                        pair(&data, i)
+                    } else {
+                        0
+                    }
+                );
+            }
+            assert_eq!(tdo.len(), exact.len());
+            assert!(exact.iter().all(|b| *b == 255)); // legacy behavior unchanged
+            let (last, rest) = tdo.split_last().unwrap();
+            assert!(rest.iter().all(|b| *b == 255));
+            assert_eq!(*last, 255u8 >> ((8 - n % 8) % 8));
+        }
+    }
+
+    #[test]
+    fn raw_idle_rejects_other_modes_respects_both_limits_and_never_replays() {
+        let (mut s, log) = idle_fixture(2, 8180, false);
+        assert!(s
+            .jtag_execute_packed_allow_idle(&[0; 12], 46, Some(JtagTapState::RunTestIdle), 256)
+            .is_err());
+        assert!(log.lock().unwrap().is_empty());
+        // The old four-wire/cJTAG method is still exact even on OScan1.
+        s.jtag_execute_packed(&[0; 12], 46).unwrap();
+        assert_eq!(frame_bits(&log.lock().unwrap()[0]), 46);
+        for (payload, max, n, expected) in
+            [(8180, 46, 46, 46), (14, 256, 43, 43), (15, 256, 43, 48)]
+        {
+            let (mut s, log) = idle_fixture(1, payload, false);
+            let data = vec![0; usize::from(n).div_ceil(4)];
+            s.jtag_execute_packed_allow_idle(&data, n, Some(JtagTapState::RunTestIdle), max)
+                .unwrap();
+            assert_eq!(frame_bits(&log.lock().unwrap()[0]), expected);
+        }
+        let (mut s, log) = idle_fixture(1, 16, false);
+        for (d, n, m) in [
+            (&[][..], 0, 256),
+            (&[0][..], 46, 256),
+            (&[0; 14][..], 53, 256),
+            (&[0; 12][..], 46, 45),
+            (&[0; 16384][..], u16::MAX, u16::MAX),
+        ] {
+            assert!(s
+                .jtag_execute_packed_allow_idle(d, n, Some(JtagTapState::RunTestIdle), m)
+                .is_err());
+        }
+        assert!(log.lock().unwrap().is_empty());
+        let (mut s, log) = idle_fixture(1, 8180, true);
+        s.selection_known = true;
+        assert!(s
+            .jtag_execute_packed_allow_idle(&[0; 12], 46, Some(JtagTapState::RunTestIdle), 256)
+            .is_err());
+        assert_eq!(log.lock().unwrap().len(), 1); // no fallback after real I/O
+        assert!(!s.selection_known); // malformed receipt cannot leave a trusted cached hart
+    }
+
+    #[test]
+    fn raw_idle_needs_proven_state_and_never_pads_intermediate_frames() {
+        use JtagTapState::*;
+        let (mut s, log) = idle_fixture(1, 8180, false);
+        for initial in [
+            None,
+            Some(ShiftDr),
+            Some(PauseDr),
+            Some(ShiftIr),
+            Some(PauseIr),
+        ] {
+            s.jtag_execute_packed_allow_idle(&[0; 12], 46, initial, 256)
+                .unwrap();
+        }
+        // Five TMS ones then zero proves Idle even if the starting state is unknown.
+        s.jtag_execute_packed_allow_idle(&[0xaa, 0x02], 6, None, 256)
+            .unwrap();
+        // Four ones then zero does not prove reset; no reset is injected.
+        s.jtag_execute_packed_allow_idle(&[0xaa, 0], 5, None, 256)
+            .unwrap();
+        // Mid-vector stops in Shift-DR then Pause-DR from known Idle.
+        s.jtag_execute_packed_allow_idle(&[2], 3, Some(RunTestIdle), 256)
+            .unwrap();
+        s.jtag_execute_packed_allow_idle(&[2 + 128, 0], 5, Some(RunTestIdle), 256)
+            .unwrap();
+        assert_eq!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .map(|p| frame_bits(p))
+                .collect::<Vec<_>>(),
+            [46, 46, 46, 46, 46, 8, 5, 3, 5]
+        );
+        let (mut s, log) = idle_fixture(1, 6, false);
+        s.jtag_execute_bits(&[0; 3], &[0; 3], 19).unwrap();
+        assert_eq!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .map(|p| frame_bits(p))
+                .collect::<Vec<_>>(),
+            [8, 8, 3]
+        );
     }
 
     #[test]

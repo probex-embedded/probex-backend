@@ -71,11 +71,11 @@ pub use session::{
     ArmDfpCapabilities, ArmNresetOp, ArmPeriodicDumpResult, ArmPeriodicRegion, ArmPeriodicSample,
     ArmPowerUpResult, ArmRttReply, ArmRttTransfer, ArmSwdProbeResult, ArmSwjPinCapabilities,
     BreakpointKind, CsrBatchResult, CsrOperation, DmInfo, FlashPhase, FlashPolicy, GpcrGeometry,
-    HardwareTriggerCounts, HartStop, HartStopState, JtagSequenceSegment, JtagTunnelInfo,
-    RegisterWrite, ResetDelay, ResetKind, ResetOutcome, ResetRequest, RttChannel, RttControlBlock,
-    Session, StopRegisters, TargetState, TriggerInfo, TriggerInventory, TriggerPrecision,
-    TriggerStopEvidence, VerifyMismatch, VerifyReport, WaitHartStopRequest, WaitTrigger,
-    WchCoreIdentity, OP_WAIT_HART_STOP, RVSWD_MAX_HZ, X315_SDI_HZ,
+    HardwareTriggerCounts, HartStop, HartStopState, JtagSequenceSegment, JtagTapState,
+    JtagTunnelInfo, RegisterWrite, ResetDelay, ResetKind, ResetOutcome, ResetRequest, RttChannel,
+    RttControlBlock, Session, StopRegisters, TargetState, TriggerInfo, TriggerInventory,
+    TriggerPrecision, TriggerStopEvidence, VerifyMismatch, VerifyReport, WaitHartStopRequest,
+    WaitTrigger, WchCoreIdentity, OP_WAIT_HART_STOP, RVSWD_MAX_HZ, X315_SDI_HZ,
 };
 pub use session::{
     ArmCaptureEvent, ArmCaptureRtt, ArmCaptureWithRtt, NativeStepReceipt, Rv32NativeReceipt,

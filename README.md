@@ -39,6 +39,10 @@ Layer 0 (pure leaf crates): probex-proto, probex-clock, probex-flash-meta,
 | 3 | `probex-cortex` | Cortex-M catalog, DFP/FLM engine, `cortex_flash`, `cortex_patch` | Yes (`bundled-catalog`) |
 | 4 | `probex-transport-native` | Native `UsbTransport`, probe discovery, TCP/Unix proxy, and HIL tests | Native only |
 
+### Raw four-wire JTAG
+
+`Session::jtag_execute_packed` clocks exactly the supplied vector. When extra idle clocks are acceptable, `jtag_execute_packed_allow_idle` can round a **complete** vector to a byte boundary after proving the final TAP state is Run-Test/Idle. For example, a 46-clock DR scan can use 48 wire clocks while returning only the original 46 TDO bits. Pass the known initial TAP state (or `None`) and the current probe’s advertised `max_cycles`. Never opt in for timing-sensitive vectors or cJTAG.
+
 ### Shared Assets
 
 - `flashloader/`: WCH (`code_flash.c`, guarded by `#ifdef PROBEX_WCH_PACKAGE_ID`) and RV32 flashloaders.

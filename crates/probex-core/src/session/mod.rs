@@ -166,7 +166,7 @@ mod memory_access;
 mod memory_exact;
 mod memory_stream;
 mod raw_jtag;
-pub use raw_jtag::{JtagSequenceSegment, JtagTunnelInfo};
+pub use raw_jtag::{JtagSequenceSegment, JtagTapState, JtagTunnelInfo};
 mod registers;
 pub use registers::{CsrBatchResult, CsrOperation};
 mod reset;

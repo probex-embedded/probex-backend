@@ -39,6 +39,10 @@ Layer 0（纯叶子 crate）：   probex-proto、probex-clock、probex-flash-met
 | 3 | `probex-cortex` | Cortex-M 目录、DFP/FLM 引擎、`cortex_flash`、`cortex_patch`、`cortex_points` | 支持（`bundled-catalog`） |
 | 4 | `probex-transport-native` | 原生 `UsbTransport`、探针枚举、TCP/Unix 代理与实机 HIL 测试 | 仅原生 |
 
+### 四线原始 JTAG
+
+`Session::jtag_execute_packed` 严格按原向量发时钟。仅当目标允许多发空闲拍时，才对一条**完整向量**调用 `jtag_execute_packed_allow_idle`。传入已知初态（不确定就传 `None`）和当前探针上报的 `max_cycles`；只有能确认终态为 Run-Test/Idle 才向上补到 8 拍边界。例如 46 拍 DR 扫描可以在线上发 48 拍，返回的仍是原来的 46 位 TDO。时序敏感的操作及 cJTAG 不使用此接口。
+
 ### 共享资产
 
 - `flashloader/`：WCH（`code_flash.c`，`#ifdef PROBEX_WCH_PACKAGE_ID` 开关保护）与 RV32 flashloader 源码及产物。
