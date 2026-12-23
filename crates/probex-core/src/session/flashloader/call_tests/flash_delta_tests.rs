@@ -613,6 +613,46 @@ fn loan_alias_preserves_ram_and_bad_restore_blocks_execution() {
 }
 
 #[test]
+fn matching_flash_segment_is_not_success_when_loader_ram_restore_fails() {
+    let (mut session, model) = flash_session(false);
+    model
+        .lock()
+        .unwrap()
+        .flash
+        .as_mut()
+        .unwrap()
+        .corrupt_loan_restore = true;
+    let mut stages = Vec::new();
+    let error = session
+        .flash_verified_checked(&[0xa5; 144], 0x8000_1000, true, |phase, done, total| {
+            stages.push((phase, done, total));
+            Ok(())
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(stages.contains(&(FlashPhase::Compare, 144, 144)));
+    assert!(stages
+        .iter()
+        .any(|(phase, _, _)| *phase == FlashPhase::Cleanup));
+    assert!(!stages
+        .iter()
+        .any(|(phase, _, _)| *phase == FlashPhase::Done));
+    assert!(error.contains("restored loader RAM did not verify"));
+    assert!(session.execution_isolation_status().execution_blocked);
+    let m = model.lock().unwrap();
+    assert!(!m
+        .flash
+        .as_ref()
+        .unwrap()
+        .calls
+        .iter()
+        .any(|(entry, _)| matches!(
+            entry,
+            Entry::Erase | Entry::Program | Entry::ProgramPingPong
+        )));
+}
+
+#[test]
 fn serial_workspace_upload_uses_words_and_byte_tail_without_padding() {
     for len in [4096, 4099] {
         let (mut s, model) = flash_session(false);
