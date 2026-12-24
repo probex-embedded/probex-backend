@@ -91,6 +91,11 @@ pub struct FlashBank {
 }
 
 impl FlashBank {
+    /// Use the same window for metadata queries and breakpoint transactions.
+    pub fn board_manifest(&self, board: &str) -> Result<String, String> {
+        self.bounded_manifest(&self.config.manifest(board)?)
+    }
+
     /// Bind an XPI loader to the board's declared controller and address window.
     pub fn bounded_manifest(&self, manifest: &str) -> Result<String, String> {
         Ok(self.checked_profile(manifest)?.1.to_string())
@@ -439,6 +444,56 @@ pub fn bank_for_range(board: &str, address: u64, length: usize) -> Result<FlashB
         })
 }
 
+/// Match a RISC-V instruction within the caller's effective banks, including
+/// script-defined windows. A non-XPI address has no match.
+pub fn breakpoint_bank(
+    banks: &[FlashBank],
+    address: u32,
+    width: u32,
+) -> Result<Option<&FlashBank>, String> {
+    let mut matches = banks.iter().filter(|bank| {
+        address
+            .checked_sub(bank.config.flash_base)
+            .is_some_and(|offset| offset < bank.length)
+    });
+    let Some(bank) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some() {
+        return Err("Ambiguous XPI breakpoint bank".into());
+    }
+    if address & 1 != 0
+        || !matches!(width, 2 | 4)
+        || bank.length - (address - bank.config.flash_base) < width
+    {
+        return Err(format!("Invalid XPI breakpoint range at {address:#x}"));
+    }
+    Ok(Some(bank))
+}
+
+/// Select one declared XPI window for a breakpoint transaction. The loader
+/// checks the full instruction width once it has read the first halfword.
+/// No matching window leaves RAM and non-XPI targets on their normal paths.
+pub fn breakpoint_manifest(device: &str, addresses: &[u32]) -> Result<Option<String>, String> {
+    let boards = crate::Boards::bundled();
+    let board = match boards.resolve_device(device) {
+        Ok(board) => board,
+        Err(crate::BoardError::UnknownBoard { .. }) => device,
+        Err(e) => return Err(e.to_string()),
+    };
+    if addresses.is_empty() || !catalog().contains_key(board) {
+        return Ok(None);
+    }
+    let banks = banks(board)?;
+    let selected = breakpoint_bank(&banks, addresses[0], 2)?;
+    for &address in &addresses[1..] {
+        if breakpoint_bank(&banks, address, 2)? != selected {
+            return Err("Flash breakpoints must belong to one XPI bank".into());
+        }
+    }
+    selected.map(|bank| bank.board_manifest(board)).transpose()
+}
+
 pub fn default_bank(board: &str) -> Result<FlashBank, String> {
     let identity = crate::Boards::bundled()
         .identity(board)
@@ -463,6 +518,26 @@ pub fn default_bank(board: &str) -> Result<FlashBank, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn breakpoints_require_a_unique_bounded_bank() {
+        let board = "hpm6300evk";
+        let banks = banks(board).unwrap();
+        let b = &banks[1];
+        let a = b.config.flash_base;
+        let end = a + b.length;
+        assert!(breakpoint_bank(&banks, end - 2, 4).is_err());
+        assert!(breakpoint_bank(&[b.clone(), b.clone()], a, 2).is_err());
+        assert_eq!(
+            breakpoint_manifest(board, &[a, end - 2]).unwrap(),
+            Some(b.board_manifest(board).unwrap())
+        );
+        assert!(breakpoint_manifest(board, &[a + 1]).is_err());
+        assert!(breakpoint_manifest(board, &[a, 0x80000000]).is_err());
+        assert!(breakpoint_manifest(board, &[0x532, a]).is_err());
+        assert_eq!(breakpoint_manifest(board, &[0x532]).unwrap(), None);
+        assert!(breakpoint_manifest("HPM6750", &[a]).is_err());
+    }
+
     #[test]
     fn dual_controllers_are_explicit_and_do_not_change_other_boards() {
         for board in ["hpm6300evk", "hpm6750evk", "hpm6750evk2", "hpm6750evkmini"] {
