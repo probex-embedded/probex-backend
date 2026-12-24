@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//! Offline catalog inspection, validation, and export utility.
+//!
+//! Uses only `std::env::args` (no `clap`) to respect workspace architecture
+//! constraints.
+
+use std::{collections::BTreeMap, env, fs, process};
+
+use probex_cortex::catalog_export::export_bundled;
+use probex_targets::catalog::{explain_board, explain_device, validate, Severity};
+
+fn usage() -> ! {
+    eprintln!(
+        "Usage:\n\
+         \x20 probex-catalog stats\n\
+         \x20 probex-catalog validate [--errors-only] [--limit N]\n\
+         \x20 probex-catalog explain <part-or-board>\n\
+         \x20 probex-catalog export <output.json>"
+    );
+    process::exit(2);
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some(cmd) = args.first().map(String::as_str) else {
+        usage();
+    };
+
+    let doc = export_bundled();
+    match cmd {
+        "stats" => cmd_stats(&doc),
+        "validate" => cmd_validate(&doc, &args[1..]),
+        "explain" => {
+            let Some(query) = args.get(1) else {
+                usage();
+            };
+            cmd_explain(&doc, query);
+        }
+        "export" => {
+            let Some(path) = args.get(1) else {
+                usage();
+            };
+            let json = serde_json::to_string_pretty(&doc).expect("serialize catalog");
+            fs::write(path, json).unwrap_or_else(|e| {
+                eprintln!("failed to write {path}: {e}");
+                process::exit(1);
+            });
+            println!(
+                "Exported {} devices, {} boards, {} loaders, {} scripts -> {path}",
+                doc.devices.len(),
+                doc.boards.len(),
+                doc.loaders.len(),
+                doc.scripts.len()
+            );
+        }
+        _ => usage(),
+    }
+}
+
+fn cmd_stats(doc: &probex_targets::catalog::CatalogDocument) {
+    let mut by_vendor: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut banks_total = 0usize;
+    let mut multi_window_banks = 0usize;
+    let mut explicit_stack_banks = 0usize;
+    let mut setup_note_banks = 0usize;
+    let mut devices_with_script = 0usize;
+    let mut devices_without_ram = 0usize;
+
+    for d in &doc.devices {
+        *by_vendor.entry(d.vendor.as_str()).or_default() += 1;
+        if d.script.is_some() {
+            devices_with_script += 1;
+        }
+        if !d
+            .memory_regions
+            .iter()
+            .any(|r| r.kind == probex_targets::catalog::MemoryKind::Ram)
+        {
+            devices_without_ram += 1;
+        }
+        for b in &d.flash_banks {
+            banks_total += 1;
+            if b.windows.len() > 1 {
+                multi_window_banks += 1;
+            }
+            if b.stack_bytes.is_some() {
+                explicit_stack_banks += 1;
+            }
+            if b.setup_note.is_some() || !b.setup_hooks.is_empty() {
+                setup_note_banks += 1;
+            }
+        }
+    }
+
+    let loaders_without_uninit = doc.loaders.values().filter(|l| !l.ops.has_uninit).count();
+
+    println!("Schema Version:        {}", doc.schema_version);
+    println!("Devices:               {}", doc.devices.len());
+    println!("Boards:                {}", doc.boards.len());
+    println!(
+        "Loaders:               {} ({loaders_without_uninit} without UnInit)",
+        doc.loaders.len()
+    );
+    println!("Scripts:               {}", doc.scripts.len());
+    println!("Flash Banks:           {banks_total}");
+    println!("  multi-window:        {multi_window_banks}");
+    println!("  explicit stack_bytes:{explicit_stack_banks}");
+    println!("  with setup note/hook:{setup_note_banks}");
+    println!("Devices with script:   {devices_with_script}");
+    println!("Devices without RAM:   {devices_without_ram}");
+    println!("\nDevices by vendor:");
+    for (vendor, count) in by_vendor {
+        println!("  {vendor:<28} {count}");
+    }
+}
+
+fn cmd_validate(doc: &probex_targets::catalog::CatalogDocument, args: &[String]) {
+    let mut errors_only = false;
+    let mut limit = 50usize;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--errors-only" => errors_only = true,
+            "--limit" => {
+                i += 1;
+                limit = args
+                    .get(i)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or_else(|| usage());
+            }
+            _ => usage(),
+        }
+        i += 1;
+    }
+
+    let report = validate(doc);
+    let mut by_code: BTreeMap<(&str, Severity), usize> = BTreeMap::new();
+    for d in &report.diagnostics {
+        *by_code.entry((d.code, d.severity)).or_default() += 1;
+    }
+
+    println!(
+        "Validation summary: {} errors, {} warnings ({} total)",
+        report.error_count(),
+        report.warning_count(),
+        report.diagnostics.len()
+    );
+    if !by_code.is_empty() {
+        println!("\nDiagnostics by rule:");
+        for ((code, sev), count) in by_code {
+            println!("  [{sev:?}] {code:<36} {count}");
+        }
+    }
+
+    let mut shown = 0;
+    for d in &report.diagnostics {
+        if errors_only && d.severity != Severity::Error {
+            continue;
+        }
+        if shown >= limit {
+            println!("... (truncated at --limit {limit})");
+            break;
+        }
+        if shown == 0 {
+            println!("\nSample findings:");
+        }
+        println!(
+            "  [{:?}] {} @ {}: {}",
+            d.severity, d.code, d.entity, d.message
+        );
+        shown += 1;
+    }
+
+    if !report.is_ok() {
+        process::exit(1);
+    }
+}
+
+fn cmd_explain(doc: &probex_targets::catalog::CatalogDocument, query: &str) {
+    let q = query.to_ascii_lowercase();
+    let boards: Vec<_> = doc
+        .boards
+        .iter()
+        .filter(|b| {
+            b.name.to_ascii_lowercase() == q
+                || b.id.to_ascii_lowercase() == q
+                || b.aliases.iter().any(|a| a.to_ascii_lowercase() == q)
+        })
+        .collect();
+    if !boards.is_empty() {
+        for b in boards {
+            println!("{}", explain_board(doc, b));
+        }
+        return;
+    }
+
+    let devices: Vec<_> = doc
+        .devices
+        .iter()
+        .filter(|d| {
+            d.part.to_ascii_lowercase() == q
+                || d.id.to_ascii_lowercase() == q
+                || d.part.to_ascii_lowercase().starts_with(&q)
+        })
+        .take(5)
+        .collect();
+    if devices.is_empty() {
+        eprintln!("No device or board matched `{query}`");
+        process::exit(1);
+    }
+    for d in devices {
+        println!("{}", explain_device(doc, d));
+    }
+}

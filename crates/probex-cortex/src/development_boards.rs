@@ -19,6 +19,18 @@ pub struct Board {
 }
 
 impl Board {
+    pub(crate) fn profiles(&self) -> &'static str {
+        self.profiles
+    }
+
+    pub(crate) fn algorithms(&self) -> &'static str {
+        self.algorithms
+    }
+
+    pub(crate) fn boot_bases(&self) -> &[u32] {
+        &self.boot_bases
+    }
+
     pub fn matches(&self, device: &Device) -> bool {
         device.vendor == self.vendor
             && self

@@ -30,6 +30,8 @@ pub mod flm;
 pub mod profile;
 
 #[cfg(feature = "bundled-catalog")]
+pub mod catalog_export;
+#[cfg(feature = "bundled-catalog")]
 pub mod cortex_flash;
 #[cfg(feature = "bundled-catalog")]
 pub mod cortex_patch;

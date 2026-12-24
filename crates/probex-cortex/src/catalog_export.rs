@@ -1,0 +1,767 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//! Exports the currently bundled Cortex-M, HPM/RISC-V, WCH, and GD32VF103
+//! device and board catalogs into the unified [`CatalogDocument`] schema.
+//!
+//! This serves two purposes during migration:
+//! 1. Immediately run static invariant validation (`validate`) and human-readable
+//!    inspection (`explain`) on every device and board shipped today.
+//! 2. Produce deterministic snapshots for regression-diffing as vendor patches
+//!    migrate from hardcoded Rust into declarative overlays.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use probex_proto::TransportType;
+use probex_script::Script;
+use probex_targets::{
+    catalog::{
+        AddressRange, AddressingMode, ApSecurityView, Architecture, BoardSpec, CatalogDocument,
+        DeviceSpec, FlashBankSpec, HookKind, LoaderLayoutMode, LoaderLifecycle, LoaderOps,
+        LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec, PingPongSpec, PostProgramAction,
+        ScriptBinding, ScriptProvenance, ScriptSideEffects, ScriptSpec, SectorRegion,
+        SecurityDomain, StackPolicy, TrustZonePolicy, TrustZoneState, WorkRamPolicy,
+    },
+    Boards as TargetBoards, RegionKind,
+};
+
+use crate::{
+    catalog::{Catalog, Device},
+    development_boards,
+    flm::Loader,
+    types::{Bank, FlashOwnership, Origin},
+};
+
+const ALL_STANDARD_HOOKS: &[HookKind] = &[
+    HookKind::PortSetup,
+    HookKind::PortStart,
+    HookKind::AttachSetup,
+    HookKind::Reset,
+    HookKind::FlashSetup,
+    HookKind::FlashEraseSetup,
+    HookKind::FlashEraseDone,
+    HookKind::FlashProgramSetup,
+    HookKind::FlashProgramDone,
+    HookKind::FlashInit,
+    HookKind::FlashUninit,
+    HookKind::FlashVerify,
+    HookKind::DebugFlashCheck,
+    HookKind::DisconnectTeardown,
+];
+
+/// Export all currently bundled targets (Cortex-M + HPM/RISC-V/WCH boards)
+/// into a single [`CatalogDocument`].
+pub fn export_bundled() -> CatalogDocument {
+    let mut doc = CatalogDocument::default();
+    export_cortex(&mut doc);
+    export_riscv_targets(&mut doc);
+    doc
+}
+
+fn map_security(ownership: FlashOwnership) -> SecurityDomain {
+    match ownership {
+        FlashOwnership::Unknown => SecurityDomain::Unknown,
+        FlashOwnership::Disabled => SecurityDomain::Disabled,
+        FlashOwnership::DisabledOrNonSecure => SecurityDomain::DisabledOrNonSecure,
+        FlashOwnership::Secure => SecurityDomain::Secure,
+        FlashOwnership::NonSecure => SecurityDomain::NonSecure,
+    }
+}
+
+fn is_armv8m_core(core: &str) -> bool {
+    matches!(
+        core,
+        "Cortex-M23" | "Cortex-M33" | "Cortex-M55" | "Cortex-M85"
+    )
+}
+
+fn infer_trustzone_policy(core: &str, ownership: FlashOwnership) -> TrustZonePolicy {
+    let domain = map_security(ownership);
+    if !is_armv8m_core(core) && domain == SecurityDomain::Unknown {
+        return TrustZonePolicy::default();
+    }
+    match domain {
+        SecurityDomain::Disabled => TrustZonePolicy {
+            target_state: TrustZoneState::Disabled,
+            ownership: domain,
+            ap_view: ApSecurityView::Default,
+        },
+        SecurityDomain::Secure => TrustZonePolicy {
+            target_state: TrustZoneState::Enabled,
+            ownership: domain,
+            ap_view: ApSecurityView::Secure,
+        },
+        SecurityDomain::NonSecure => TrustZonePolicy {
+            target_state: TrustZoneState::Enabled,
+            ownership: domain,
+            ap_view: ApSecurityView::NonSecure,
+        },
+        SecurityDomain::DisabledOrNonSecure => TrustZonePolicy {
+            target_state: TrustZoneState::Any,
+            ownership: domain,
+            ap_view: ApSecurityView::NonSecure,
+        },
+        SecurityDomain::Unknown => TrustZonePolicy {
+            target_state: TrustZoneState::NotApplicable,
+            ownership: domain,
+            ap_view: ApSecurityView::Default,
+        },
+    }
+}
+
+fn slug(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+fn loader_source(bank: &Bank) -> LoaderSource {
+    match bank.origin {
+        Origin::External(_) => LoaderSource::ExternalPack {
+            path: bank.loader.clone(),
+        },
+        Origin::Pyocd(index) => LoaderSource::LegacyBlob {
+            blob: "pyocd-flash.dat".into(),
+            index,
+        },
+        Origin::WchF1(index) => LoaderSource::LegacyBlob {
+            blob: "wch-f1-flash.dat".into(),
+            index,
+        },
+        Origin::Psoc6 => LoaderSource::BundledAsset {
+            asset_id: "cy8c6xxa-main.bin".into(),
+        },
+        _ => LoaderSource::BundledAsset {
+            asset_id: format!("{:?}/{}", bank.origin, bank.loader),
+        },
+    }
+}
+
+fn loader_id(bank: &Bank) -> String {
+    match bank.origin {
+        Origin::Pyocd(index) => format!("legacy:pyocd:{index}"),
+        Origin::WchF1(index) => format!("legacy:wch-f1:{index}"),
+        Origin::Psoc6 => "bundled:psoc6".into(),
+        Origin::Bundled(src) => format!("bundled:{src:?}:{}", bank.loader),
+        other => format!("bundled:{other:?}:{}", bank.loader),
+    }
+}
+
+fn register_loader(doc: &mut CatalogDocument, catalog: &Catalog, bank: &Bank) -> String {
+    let id = loader_id(bank);
+    if doc.loaders.contains_key(&id) {
+        return id;
+    }
+    let parsed: Option<Loader> = catalog.loader(bank).ok();
+    let (flash_window, page_size, erased_byte, sector_regions, layout, ops, external_flash) =
+        if let Some(loader) = parsed {
+            let layout = if let Some(pinned) = loader.pinned {
+                LoaderLayoutMode::Pinned {
+                    base: pinned.base,
+                    buffer: pinned.buffer,
+                    stack: pinned.stack,
+                    stack_size: pinned.stack_size,
+                }
+            } else if let Some(fixed) = loader.fixed {
+                LoaderLayoutMode::Fixed {
+                    trap: fixed.trap,
+                    buffer: fixed.buffer,
+                    stack: fixed.stack,
+                    memory_ap: fixed.memory_ap,
+                    program_ap: fixed.program_ap,
+                    secondary_ap: fixed.secondary_ap,
+                    relocatable: fixed.relocatable,
+                }
+            } else {
+                LoaderLayoutMode::Relocatable
+            };
+            let ops = LoaderOps {
+                has_uninit: loader.uninit.is_some(),
+                has_verify: loader.verify.is_some(),
+                has_blank_check: loader.blank_check.is_some(),
+                has_check_range: loader.check_range.is_some(),
+            };
+            let sectors = loader
+                .regions
+                .iter()
+                .map(|&(offset, sector_size)| SectorRegion {
+                    offset,
+                    sector_size,
+                })
+                .collect();
+            (
+                AddressRange::new(loader.flash.start, loader.flash.size),
+                Some(loader.page),
+                Some(loader.erased),
+                sectors,
+                layout,
+                ops,
+                loader.external_flash || bank.is_external_flash(),
+            )
+        } else {
+            (
+                bank.size.and_then(|s| AddressRange::new(bank.start, s)),
+                None,
+                None,
+                Vec::new(),
+                LoaderLayoutMode::Relocatable,
+                LoaderOps::default(),
+                bank.is_external_flash(),
+            )
+        };
+
+    let work_ram_policy = if bank.requires_declared_work_ram() {
+        WorkRamPolicy::MustUseDeclared
+    } else if bank.stm32h7_dtcm_size().is_some() {
+        WorkRamPolicy::RequiredTag("dtcm".into())
+    } else {
+        WorkRamPolicy::AnyWorkRam
+    };
+
+    let mut post_program = Vec::new();
+    if ops.has_uninit {
+        post_program.push(PostProgramAction::CallUninit);
+    }
+
+    doc.loaders.insert(
+        id.clone(),
+        LoaderSpec {
+            id: id.clone(),
+            name: bank.name.clone(),
+            source: loader_source(bank),
+            addressing: AddressingMode::SingleWindow,
+            external_flash,
+            flash_window,
+            page_size,
+            erased_byte,
+            sector_regions,
+            layout,
+            stack_policy: StackPolicy::Default,
+            work_ram_policy,
+            ops,
+            ping_pong: None,
+            trustzone: TrustZonePolicy::default(),
+            lifecycle: LoaderLifecycle {
+                setup_hooks: Vec::new(),
+                teardown_hooks: Vec::new(),
+                post_program,
+                in_session_safe: false,
+            },
+        },
+    );
+    id
+}
+
+fn parse_script_provenance(code: &str) -> ScriptProvenance {
+    let mut prov = ScriptProvenance::default();
+    if let Some(rest) = code.strip_prefix("// SPDX-License-Identifier: ") {
+        if let Some((spdx, tail)) = rest.split_once('\n') {
+            prov.spdx = Some(spdx.trim().into());
+            if let Some(adapted) = tail.strip_prefix("// Adapted from ") {
+                if let Some((from, _)) = adapted.split_once('\n') {
+                    prov.adapted_from = Some(from.trim().into());
+                }
+            }
+        }
+    }
+    prov
+}
+
+fn register_script(doc: &mut CatalogDocument, device: &Device) -> Option<ScriptBinding> {
+    let source = device.script.as_ref()?.as_deref().ok()?;
+    let path = device.script_file.clone().unwrap_or_else(|| {
+        format!(
+            "inline/{}/{}.hpscript",
+            slug(&device.vendor),
+            slug(&device.name)
+        )
+    });
+    let id = format!("script:{path}");
+    if !doc.scripts.contains_key(&id) {
+        let mut hooks = Vec::new();
+        if let Ok(parsed) = Script::parse(source) {
+            for hook in ALL_STANDARD_HOOKS {
+                if parsed.has(hook.function_name()) {
+                    hooks.push(hook.clone());
+                }
+            }
+        }
+        let provenance = parse_script_provenance(source);
+        doc.scripts.insert(
+            id.clone(),
+            ScriptSpec {
+                id: id.clone(),
+                path,
+                hooks,
+                parameters: Vec::new(),
+                side_effects: ScriptSideEffects::default(),
+                provenance,
+            },
+        );
+    }
+    Some(ScriptBinding {
+        script_id: id,
+        params: BTreeMap::new(),
+    })
+}
+
+fn export_cortex(doc: &mut CatalogDocument) {
+    let catalog = Catalog::bundled_shared();
+    let mut used_device_ids = BTreeSet::new();
+
+    for device in &catalog.devices {
+        let base_id = format!(
+            "{}:{}:{}:ap{}",
+            slug(&device.vendor),
+            slug(&device.name),
+            slug(device.processor.as_deref().unwrap_or(&device.core)),
+            device.ap
+        );
+        let mut dev_id = base_id.clone();
+        let mut suffix = 2usize;
+        while !used_device_ids.insert(dev_id.clone()) {
+            dev_id = format!("{base_id}-{suffix}");
+            suffix += 1;
+        }
+
+        let mut memory_regions = Vec::new();
+        for (i, r) in device.flash_regions.iter().enumerate() {
+            if let Some(range) = AddressRange::new(r.start, r.size) {
+                memory_regions.push(MemoryRegionSpec {
+                    label: format!("Flash{i}"),
+                    kind: MemoryKind::Flash,
+                    range,
+                    alias_of: None,
+                    security: SecurityDomain::Unknown,
+                    cpu_cache: None,
+                    sba_aliases: Vec::new(),
+                    gdb_exposed: true,
+                    loader_work_ram: false,
+                    tags: Vec::new(),
+                });
+            }
+        }
+        for (i, &(view, backing)) in device.flash_aliases.iter().enumerate() {
+            if let Some(range) = AddressRange::new(view.start, view.size) {
+                memory_regions.push(MemoryRegionSpec {
+                    label: format!("FlashAlias{i}"),
+                    kind: MemoryKind::Flash,
+                    range,
+                    alias_of: Some(backing),
+                    security: SecurityDomain::Unknown,
+                    cpu_cache: None,
+                    sba_aliases: Vec::new(),
+                    gdb_exposed: true,
+                    loader_work_ram: false,
+                    tags: vec!["alias".into()],
+                });
+            }
+        }
+        for (i, r) in device.ram_regions.iter().enumerate() {
+            if let Some(range) = AddressRange::new(r.start, r.size) {
+                memory_regions.push(MemoryRegionSpec {
+                    label: format!("SRAM{i}"),
+                    kind: MemoryKind::Ram,
+                    range,
+                    alias_of: None,
+                    security: SecurityDomain::Unknown,
+                    cpu_cache: None,
+                    sba_aliases: Vec::new(),
+                    gdb_exposed: true,
+                    loader_work_ram: true,
+                    tags: Vec::new(),
+                });
+            }
+        }
+
+        let script = register_script(doc, device);
+
+        let mut flash_banks = Vec::new();
+        for (idx, bank) in device.banks.iter().enumerate() {
+            let loader_id = register_loader(doc, &catalog, bank);
+            let window_size = bank
+                .size
+                .or_else(|| {
+                    doc.loaders
+                        .get(&loader_id)
+                        .and_then(|l| l.flash_window.map(|w| w.size))
+                })
+                .unwrap_or(0);
+            let windows = AddressRange::new(bank.start, window_size)
+                .into_iter()
+                .collect();
+            let physical = device.physical_start(bank.start);
+            flash_banks.push(FlashBankSpec {
+                id: format!("bank-{idx}"),
+                name: bank.name.clone(),
+                loader_id,
+                windows,
+                physical_start: (physical != bank.start).then_some(physical),
+                default: bank.default,
+                auto_program: device.auto_bank(bank),
+                ownership: map_security(bank.ownership),
+                trustzone: infer_trustzone_policy(&device.core, bank.ownership),
+                work_ram: bank.ram.and_then(|r| AddressRange::new(r.start, r.size)),
+                stack_bytes: bank.stack_bytes,
+                setup_hooks: Vec::new(),
+                teardown_hooks: Vec::new(),
+                setup_note: bank.setup.clone(),
+                work_exclusions: Vec::new(),
+                erase_exclusions: Vec::new(),
+                board_id: bank.board_name().map(slug),
+                internal_board_flash: bank.internal_board_flash,
+            });
+        }
+
+        // Export DFP sequence flash regions if present.
+        for (idx, seq) in device.dfp_flash.iter().enumerate() {
+            let lid = format!("dfp-seq:{dev_id}:{idx}");
+            let range = AddressRange::new(seq.region.start, seq.region.size);
+            doc.loaders
+                .entry(lid.clone())
+                .or_insert_with(|| LoaderSpec {
+                    id: lid.clone(),
+                    name: seq.name.clone(),
+                    source: LoaderSource::DfpSequence,
+                    addressing: AddressingMode::SingleWindow,
+                    external_flash: false,
+                    flash_window: range,
+                    page_size: Some(seq.page_size),
+                    erased_byte: Some((seq.blank_value & 0xff) as u8),
+                    sector_regions: seq
+                        .blocks
+                        .iter()
+                        .map(|b| SectorRegion {
+                            offset: b.start.saturating_sub(seq.region.start),
+                            sector_size: b.size,
+                        })
+                        .collect(),
+                    layout: LoaderLayoutMode::Relocatable,
+                    stack_policy: StackPolicy::Default,
+                    work_ram_policy: WorkRamPolicy::AnyWorkRam,
+                    ops: LoaderOps::default(),
+                    ping_pong: None,
+                    trustzone: TrustZonePolicy::default(),
+                    lifecycle: LoaderLifecycle::default(),
+                });
+            flash_banks.push(FlashBankSpec {
+                id: format!("dfp-seq-{idx}"),
+                name: seq.name.clone(),
+                loader_id: lid,
+                windows: range.into_iter().collect(),
+                physical_start: None,
+                default: idx == 0,
+                auto_program: true,
+                ownership: map_security(seq.ownership),
+                trustzone: infer_trustzone_policy(&device.core, seq.ownership),
+                work_ram: None,
+                stack_bytes: None,
+                setup_hooks: Vec::new(),
+                teardown_hooks: Vec::new(),
+                setup_note: None,
+                work_exclusions: Vec::new(),
+                erase_exclusions: Vec::new(),
+                board_id: None,
+                internal_board_flash: false,
+            });
+        }
+
+        let mut transports = Vec::new();
+        if device.jtag_debug == Some(true) {
+            transports.push(TransportType::Jtag4Wire);
+        }
+
+        doc.devices.push(DeviceSpec {
+            id: dev_id,
+            vendor: device.vendor.clone(),
+            family: device.family.clone(),
+            part: device.name.clone(),
+            arch: Architecture::CortexM,
+            core: device.core.clone(),
+            processor: device.processor.clone(),
+            ap: device.ap,
+            clock_hz: device.clock_hz,
+            transports,
+            jtag_debug: device.jtag_debug,
+            pack_url: device.pack_url.clone(),
+            source_url: device.source_url.clone(),
+            memory_regions,
+            flash_banks,
+            script,
+            provenance: vec!["legacy:cortex-bundled".into()],
+        });
+    }
+
+    let mut used_board_ids = BTreeSet::new();
+    for board in development_boards::supported() {
+        let base_id = format!("{}:{}", slug(board.vendor), slug(board.name));
+        let mut board_id = base_id.clone();
+        let mut suffix = 2usize;
+        while !used_board_ids.insert(board_id.clone()) {
+            board_id = format!("{base_id}-{suffix}");
+            suffix += 1;
+        }
+        let part_refs: Vec<String> = board
+            .profiles()
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let aliases: Vec<String> = board
+            .aliases
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let allowed_banks: Vec<String> = board
+            .algorithms()
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+
+        let program_core = match board.vendor {
+            "Renesas" if board.boot_bases().contains(&0x0200_0000) => Some("Cortex-M85".into()),
+            "Infineon (Cypress)" if board.part == "CY8C624ABZI-S2D44" => Some("Cortex-M0+".into()),
+            _ => None,
+        };
+
+        doc.boards.push(BoardSpec {
+            id: board_id,
+            vendor: board.vendor.into(),
+            name: board.name.into(),
+            aliases,
+            part_refs,
+            program_core,
+            default_reset_profile: None,
+            boot_bases: board.boot_bases().to_vec(),
+            allowed_banks,
+            external_banks: Vec::new(),
+            script_override: None,
+            source: (!board.source.is_empty()).then(|| board.source.into()),
+        });
+    }
+}
+
+fn export_riscv_targets(doc: &mut CatalogDocument) {
+    let boards = TargetBoards::bundled();
+    let xpi_loader_id = "runtime:hpm-xpi-unified".to_owned();
+    doc.loaders
+        .entry(xpi_loader_id.clone())
+        .or_insert_with(|| LoaderSpec {
+            id: xpi_loader_id.clone(),
+            name: "HPM Unified XPI NOR Flashloader".into(),
+            source: LoaderSource::InternalRuntime {
+                runtime: "hpm_xpi_flash.bin".into(),
+            },
+            addressing: AddressingMode::MultiSegment {
+                reinit_per_segment: true,
+                max_segments: None,
+            },
+            external_flash: true,
+            flash_window: None,
+            page_size: Some(256),
+            erased_byte: Some(0xff),
+            sector_regions: Vec::new(),
+            layout: LoaderLayoutMode::Relocatable,
+            stack_policy: StackPolicy::Default,
+            work_ram_policy: WorkRamPolicy::AnyWorkRam,
+            ops: LoaderOps {
+                has_uninit: true,
+                has_verify: false,
+                has_blank_check: false,
+                has_check_range: false,
+            },
+            ping_pong: Some(PingPongSpec {
+                slot_bytes: 4096,
+                min_work_ram_bytes: None,
+                second_buffer_addr: None,
+                concurrent_sba_upload: true,
+            }),
+            trustzone: TrustZonePolicy::default(),
+            lifecycle: LoaderLifecycle {
+                setup_hooks: Vec::new(),
+                teardown_hooks: Vec::new(),
+                post_program: vec![PostProgramAction::CallUninit],
+                in_session_safe: false,
+            },
+        });
+
+    for board_name in boards.known() {
+        let Ok(identity) = boards.identity(board_name) else {
+            continue;
+        };
+        let regions = boards.regions(board_name).unwrap_or_default();
+        let memory_regions: Vec<MemoryRegionSpec> = regions
+            .iter()
+            .filter_map(|r| {
+                let range = AddressRange::new(r.start, r.length)?;
+                let kind = match r.kind {
+                    RegionKind::Ram => MemoryKind::Ram,
+                    RegionKind::Flash => MemoryKind::Flash,
+                    RegionKind::Rom => MemoryKind::Rom,
+                };
+                Some(MemoryRegionSpec {
+                    label: r.label.clone(),
+                    kind,
+                    range,
+                    alias_of: None,
+                    security: SecurityDomain::Unknown,
+                    cpu_cache: r.cpu_cache.clone(),
+                    sba_aliases: r.sba_start.clone(),
+                    gdb_exposed: true,
+                    loader_work_ram: kind == MemoryKind::Ram,
+                    tags: Vec::new(),
+                })
+            })
+            .collect();
+
+        let mut flash_banks = Vec::new();
+        if let Ok(xpi_banks) = probex_targets::xpi::banks(board_name) {
+            let windows: Vec<AddressRange> = xpi_banks
+                .iter()
+                .filter_map(|b| AddressRange::new(b.config.flash_base, b.length))
+                .collect();
+            if !windows.is_empty() {
+                flash_banks.push(FlashBankSpec {
+                    id: "xpi".into(),
+                    name: format!("{} XPI Flash", identity.xpi_controller),
+                    loader_id: xpi_loader_id.clone(),
+                    windows,
+                    physical_start: None,
+                    default: true,
+                    auto_program: true,
+                    ownership: SecurityDomain::Unknown,
+                    trustzone: TrustZonePolicy::default(),
+                    work_ram: None,
+                    stack_bytes: None,
+                    setup_hooks: Vec::new(),
+                    teardown_hooks: Vec::new(),
+                    setup_note: None,
+                    work_exclusions: Vec::new(),
+                    erase_exclusions: Vec::new(),
+                    board_id: Some(format!("riscv:{}", slug(board_name))),
+                    internal_board_flash: false,
+                });
+            }
+        } else if let Some(code_flash) = boards.riscv_code_flash(board_name) {
+            let (total, sector, page) = code_flash.geometry();
+            let lid = format!("runtime:code-flash:{}", slug(code_flash.name()));
+            let base = code_flash.flash_address(0, 1).unwrap_or(0x0800_0000);
+            let window = AddressRange::new(base, total);
+            doc.loaders
+                .entry(lid.clone())
+                .or_insert_with(|| LoaderSpec {
+                    id: lid.clone(),
+                    name: format!("{} Internal Code Flash", code_flash.name()),
+                    source: LoaderSource::InternalRuntime {
+                        runtime: code_flash.manifest_reference(),
+                    },
+                    addressing: AddressingMode::SingleWindow,
+                    external_flash: false,
+                    flash_window: window,
+                    page_size: Some(page),
+                    erased_byte: Some(0xff),
+                    sector_regions: vec![SectorRegion {
+                        offset: 0,
+                        sector_size: sector,
+                    }],
+                    layout: LoaderLayoutMode::Relocatable,
+                    stack_policy: StackPolicy::Default,
+                    work_ram_policy: WorkRamPolicy::AnyWorkRam,
+                    ops: LoaderOps {
+                        has_uninit: true,
+                        has_verify: false,
+                        has_blank_check: false,
+                        has_check_range: false,
+                    },
+                    ping_pong: None,
+                    trustzone: TrustZonePolicy::default(),
+                    lifecycle: LoaderLifecycle::default(),
+                });
+            flash_banks.push(FlashBankSpec {
+                id: "code-flash".into(),
+                name: "Code Flash".into(),
+                loader_id: lid,
+                windows: window.into_iter().collect(),
+                physical_start: None,
+                default: true,
+                auto_program: true,
+                ownership: SecurityDomain::Unknown,
+                trustzone: TrustZonePolicy::default(),
+                work_ram: None,
+                stack_bytes: None,
+                setup_hooks: Vec::new(),
+                teardown_hooks: Vec::new(),
+                setup_note: None,
+                work_exclusions: Vec::new(),
+                erase_exclusions: Vec::new(),
+                board_id: Some(format!("riscv:{}", slug(board_name))),
+                internal_board_flash: true,
+            });
+        }
+
+        let vendor = if identity.family.starts_with("HPM") {
+            "HPMicro"
+        } else if identity.family.starts_with("CH32") {
+            "WCH"
+        } else if identity.family.starts_with("GD32VF") {
+            "GigaDevice"
+        } else {
+            "RISC-V"
+        };
+
+        let part = if identity.part_number.is_empty() {
+            board_name.to_owned()
+        } else {
+            identity.part_number.clone()
+        };
+
+        let dev_id = format!("riscv:{}:{}", slug(vendor), slug(board_name));
+        doc.devices.push(DeviceSpec {
+            id: dev_id,
+            vendor: vendor.into(),
+            family: identity.family,
+            part: part.clone(),
+            arch: Architecture::Rv32,
+            core: "RV32".into(),
+            processor: None,
+            ap: 0,
+            clock_hz: None,
+            transports: boards.connection_transports(board_name).to_vec(),
+            jtag_debug: Some(
+                boards
+                    .connection_transports(board_name)
+                    .contains(&TransportType::Jtag4Wire),
+            ),
+            pack_url: None,
+            source_url: None,
+            memory_regions,
+            flash_banks,
+            script: None,
+            provenance: vec!["legacy:probex-targets".into()],
+        });
+
+        doc.boards.push(BoardSpec {
+            id: format!("riscv:{}", slug(board_name)),
+            vendor: vendor.into(),
+            name: board_name.to_owned(),
+            aliases: Vec::new(),
+            part_refs: vec![part],
+            program_core: None,
+            default_reset_profile: None,
+            boot_bases: Vec::new(),
+            allowed_banks: Vec::new(),
+            external_banks: Vec::new(),
+            script_override: None,
+            source: Some("probex-targets/boards.json".into()),
+        });
+    }
+}
