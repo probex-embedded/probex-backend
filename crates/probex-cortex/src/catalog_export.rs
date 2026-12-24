@@ -15,11 +15,11 @@ use probex_script::Script;
 use probex_targets::{
     catalog::{
         apply_overlays, AddressRange, AddressingMode, ApSecurityView, Architecture, BoardSpec,
-        CatalogDocument, DeviceSpec, FlashBankSpec, HookKind, LoaderLayoutMode, LoaderLifecycle,
-        LoaderOps, LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec, OverlayRule,
-        OverlayStage, PingPongSpec, PostProgramAction, ScriptBinding, ScriptProvenance,
-        ScriptSideEffects, ScriptSpec, SectorRegion, SecurityDomain, StackPolicy, TrustZonePolicy,
-        TrustZoneState, WorkRamPolicy,
+        CatalogDocument, DeviceSpec, Diagnostic, FlashBankSpec, HookKind, LoaderLayoutMode,
+        LoaderLifecycle, LoaderOps, LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec,
+        OverlayRule, OverlayStage, PingPongSpec, PostProgramAction, ScriptBinding,
+        ScriptProvenance, ScriptSideEffects, ScriptSpec, SectorRegion, SecurityDomain, Severity,
+        StackPolicy, TrustZonePolicy, TrustZoneState, WorkRamPolicy,
     },
     Boards as TargetBoards, RegionKind,
 };
@@ -50,27 +50,36 @@ const ALL_STANDARD_HOOKS: &[HookKind] = &[
 
 const BUNDLED_OVERLAYS: &[&str] = &[include_str!("../../../catalog/overlays/stm32h7-dtcm.json")];
 
+/// Result of exporting a [`Catalog`] into a [`CatalogDocument`], including any
+/// loader or script errors encountered during export (never silently dropped).
+#[derive(Clone, Debug)]
+pub struct ExportOutcome {
+    pub doc: CatalogDocument,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
 /// Export all currently bundled targets (Cortex-M + HPM/RISC-V/WCH boards)
 /// into a single [`CatalogDocument`] and apply bundled declarative overlays.
-pub fn export_bundled() -> CatalogDocument {
-    let mut doc = export_catalog(&Catalog::bundled_shared(), "legacy:cortex-bundled");
-    export_cortex_boards(&mut doc);
-    export_riscv_targets(&mut doc);
+pub fn export_bundled() -> ExportOutcome {
+    let mut outcome = export_catalog(&Catalog::bundled_shared(), "legacy:cortex-bundled");
+    export_cortex_boards(&mut outcome.doc);
+    export_riscv_targets(&mut outcome.doc);
     for raw in BUNDLED_OVERLAYS {
         let rules: Vec<OverlayRule> =
             serde_json::from_str(raw).expect("bundled catalog overlay must be valid JSON");
-        doc.overlays.extend(rules);
+        outcome.doc.overlays.extend(rules);
     }
-    apply_overlays(&mut doc, OverlayStage::Bundled);
-    doc
+    apply_overlays(&mut outcome.doc, OverlayStage::Bundled);
+    outcome
 }
 
 /// Export any [`Catalog`] (bundled or opened from an external `.pack` via
 /// [`Catalog::open`]) into a [`CatalogDocument`] for inspection and validation.
-pub fn export_catalog(catalog: &Catalog, provenance: &str) -> CatalogDocument {
+pub fn export_catalog(catalog: &Catalog, provenance: &str) -> ExportOutcome {
     let mut doc = CatalogDocument::default();
-    export_cortex_devices(&mut doc, catalog, provenance);
-    doc
+    let mut diagnostics = Vec::new();
+    export_cortex_devices(&mut doc, catalog, provenance, &mut diagnostics);
+    ExportOutcome { doc, diagnostics }
 }
 
 fn map_security(ownership: FlashOwnership) -> SecurityDomain {
@@ -168,12 +177,28 @@ fn loader_id(bank: &Bank) -> String {
     }
 }
 
-fn register_loader(doc: &mut CatalogDocument, catalog: &Catalog, bank: &Bank) -> String {
+fn register_loader(
+    doc: &mut CatalogDocument,
+    catalog: &Catalog,
+    bank: &Bank,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> String {
     let id = loader_id(bank);
     if doc.loaders.contains_key(&id) {
         return id;
     }
-    let parsed: Option<Loader> = catalog.loader(bank).ok();
+    let parsed: Option<Loader> = match catalog.loader(bank) {
+        Ok(loader) => Some(loader),
+        Err(err) => {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "loader.parse_failed",
+                entity: format!("loader:{id}"),
+                message: err,
+            });
+            None
+        }
+    };
     let (flash_window, page_size, erased_byte, sector_regions, layout, ops, external_flash) =
         if let Some(loader) = parsed {
             let layout = if let Some(pinned) = loader.pinned {
@@ -288,8 +313,24 @@ fn parse_script_provenance(code: &str) -> ScriptProvenance {
     prov
 }
 
-fn register_script(doc: &mut CatalogDocument, device: &Device) -> Option<ScriptBinding> {
-    let source = device.script.as_ref()?.as_deref().ok()?;
+fn register_script(
+    doc: &mut CatalogDocument,
+    device: &Device,
+    dev_id: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<ScriptBinding> {
+    let source = match device.script.as_ref()? {
+        Ok(src) => src.as_ref(),
+        Err(err) => {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "script.convert_failed",
+                entity: format!("device:{dev_id}"),
+                message: err.to_string(),
+            });
+            return None;
+        }
+    };
     let path = device.script_file.clone().unwrap_or_else(|| {
         format!(
             "inline/{}/{}.hpscript",
@@ -300,11 +341,21 @@ fn register_script(doc: &mut CatalogDocument, device: &Device) -> Option<ScriptB
     let id = format!("script:{path}");
     if !doc.scripts.contains_key(&id) {
         let mut hooks = Vec::new();
-        if let Ok(parsed) = Script::parse(source) {
-            for hook in ALL_STANDARD_HOOKS {
-                if parsed.has(hook.function_name()) {
-                    hooks.push(hook.clone());
+        match Script::parse(source) {
+            Ok(parsed) => {
+                for hook in ALL_STANDARD_HOOKS {
+                    if parsed.has(hook.function_name()) {
+                        hooks.push(hook.clone());
+                    }
                 }
+            }
+            Err(err) => {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "script.parse_failed",
+                    entity: format!("script:{id}"),
+                    message: err,
+                });
             }
         }
         let provenance = parse_script_provenance(source);
@@ -326,7 +377,12 @@ fn register_script(doc: &mut CatalogDocument, device: &Device) -> Option<ScriptB
     })
 }
 
-fn export_cortex_devices(doc: &mut CatalogDocument, catalog: &Catalog, provenance: &str) {
+fn export_cortex_devices(
+    doc: &mut CatalogDocument,
+    catalog: &Catalog,
+    provenance: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     let mut used_device_ids = BTreeSet::new();
 
     for device in &catalog.devices {
@@ -394,11 +450,11 @@ fn export_cortex_devices(doc: &mut CatalogDocument, catalog: &Catalog, provenanc
             }
         }
 
-        let script = register_script(doc, device);
+        let script = register_script(doc, device, &dev_id, diagnostics);
 
         let mut flash_banks = Vec::new();
         for (idx, bank) in device.banks.iter().enumerate() {
-            let loader_id = register_loader(doc, catalog, bank);
+            let loader_id = register_loader(doc, catalog, bank, diagnostics);
             let window_size = bank
                 .size
                 .or_else(|| {
@@ -545,7 +601,11 @@ fn export_cortex_boards(doc: &mut CatalogDocument) {
             .map(ToOwned::to_owned)
             .collect();
 
-        let program_core = board.program_core().map(ToOwned::to_owned);
+        let program_core = match board.vendor {
+            "Renesas" if board.boot_bases().contains(&0x0200_0000) => Some("Cortex-M85".into()),
+            "Infineon (Cypress)" if board.part == "CY8C624ABZI-S2D44" => Some("Cortex-M0+".into()),
+            _ => None,
+        };
 
         doc.boards.push(BoardSpec {
             id: board_id,

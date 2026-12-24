@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, env, fs, path::Path, process};
 use probex_cortex::{
     catalog::Catalog,
     catalog_export::{export_bundled, export_catalog},
+    pack_store::PackStore,
 };
 use probex_targets::catalog::{
     explain_board, explain_device, validate, CatalogDocument, MemoryKind, SecurityDomain, Severity,
@@ -23,7 +24,8 @@ fn usage() -> ! {
          \x20 probex-catalog explain <part-or-board>\n\
          \x20 probex-catalog export <output.json>\n\
          \x20 probex-catalog compile <output.json> [--strict] [--check-against <baseline.json>]\n\
-         \x20 probex-catalog inspect-dfp <file.pack> [--explain <part>] [--export <out.json>] [--limit N]"
+         \x20 probex-catalog inspect-dfp <file.pack> [--explain <part>] [--export <out.json>] [--limit N]\n\
+         \x20 probex-catalog packs <dir> [--with-bundled] [--explain <part>] [--validate]"
     );
     process::exit(2);
 }
@@ -38,35 +40,39 @@ fn main() {
         cmd_inspect_dfp(&args[1..]);
         return;
     }
+    if cmd == "packs" {
+        cmd_packs(&args[1..]);
+        return;
+    }
 
-    let doc = export_bundled();
+    let outcome = export_bundled();
     match cmd {
-        "stats" => cmd_stats(&doc),
-        "validate" => cmd_validate(&doc, &args[1..]),
+        "stats" => cmd_stats(&outcome.doc),
+        "validate" => cmd_validate(&outcome.doc, &outcome.diagnostics, &args[1..]),
         "explain" => {
             let Some(query) = args.get(1) else {
                 usage();
             };
-            cmd_explain(&doc, query);
+            cmd_explain(&outcome.doc, query);
         }
         "export" => {
             let Some(path) = args.get(1) else {
                 usage();
             };
-            let json = serde_json::to_string_pretty(&doc).expect("serialize catalog");
+            let json = serde_json::to_string_pretty(&outcome.doc).expect("serialize catalog");
             fs::write(path, json).unwrap_or_else(|e| {
                 eprintln!("failed to write {path}: {e}");
                 process::exit(1);
             });
             println!(
                 "Exported {} devices, {} boards, {} loaders, {} scripts -> {path}",
-                doc.devices.len(),
-                doc.boards.len(),
-                doc.loaders.len(),
-                doc.scripts.len()
+                outcome.doc.devices.len(),
+                outcome.doc.boards.len(),
+                outcome.doc.loaders.len(),
+                outcome.doc.scripts.len()
             );
         }
-        "compile" => cmd_compile(&doc, &args[1..]),
+        "compile" => cmd_compile(&outcome.doc, &outcome.diagnostics, &args[1..]),
         _ => usage(),
     }
 }
@@ -128,7 +134,11 @@ fn cmd_stats(doc: &probex_targets::catalog::CatalogDocument) {
     }
 }
 
-fn cmd_validate(doc: &probex_targets::catalog::CatalogDocument, args: &[String]) {
+fn cmd_validate(
+    doc: &probex_targets::catalog::CatalogDocument,
+    export_diagnostics: &[probex_targets::catalog::Diagnostic],
+    args: &[String],
+) {
     let mut errors_only = false;
     let mut limit = 50usize;
     let mut i = 0;
@@ -147,7 +157,8 @@ fn cmd_validate(doc: &probex_targets::catalog::CatalogDocument, args: &[String])
         i += 1;
     }
 
-    let report = validate(doc);
+    let mut report = validate(doc);
+    report.diagnostics.extend_from_slice(export_diagnostics);
     let mut by_code: BTreeMap<(&str, Severity), usize> = BTreeMap::new();
     for d in &report.diagnostics {
         *by_code.entry((d.code, d.severity)).or_default() += 1;
@@ -227,7 +238,11 @@ fn cmd_explain(doc: &probex_targets::catalog::CatalogDocument, query: &str) {
     }
 }
 
-fn cmd_compile(doc: &CatalogDocument, args: &[String]) {
+fn cmd_compile(
+    doc: &CatalogDocument,
+    export_diagnostics: &[probex_targets::catalog::Diagnostic],
+    args: &[String],
+) {
     let Some(out_path) = args.first() else {
         usage();
     };
@@ -249,7 +264,8 @@ fn cmd_compile(doc: &CatalogDocument, args: &[String]) {
         i += 1;
     }
 
-    let report = validate(doc);
+    let mut report = validate(doc);
+    report.diagnostics.extend_from_slice(export_diagnostics);
     if !report.is_ok() || (strict && report.warning_count() > 0) {
         eprintln!(
             "compile failed validation: {} errors, {} warnings (strict={strict})",
@@ -349,13 +365,14 @@ fn cmd_inspect_dfp(args: &[String]) {
         eprintln!("failed to open DFP {pack_path}: {e}");
         process::exit(1);
     });
-    let doc = export_catalog(&catalog, &format!("dfp:{pack_path}"));
+    let outcome = export_catalog(&catalog, &format!("dfp:{pack_path}"));
+    let doc = &outcome.doc;
 
     println!("=== DFP Onboarding Report: {pack_path} ===");
     if let Some(version) = &catalog.version {
         println!("Pack Version:          {version}");
     }
-    cmd_stats(&doc);
+    cmd_stats(doc);
 
     // Onboarding checklist metrics
     let armv8m_devices: Vec<_> = doc
@@ -433,7 +450,8 @@ fn cmd_inspect_dfp(args: &[String]) {
     }
 
     println!();
-    let report = validate(&doc);
+    let mut report = validate(doc);
+    report.diagnostics.extend_from_slice(&outcome.diagnostics);
     let mut by_code: BTreeMap<(&str, Severity), usize> = BTreeMap::new();
     for d in &report.diagnostics {
         *by_code.entry((d.code, d.severity)).or_default() += 1;
@@ -455,14 +473,70 @@ fn cmd_inspect_dfp(args: &[String]) {
 
     if let Some(part) = explain_part {
         println!();
-        cmd_explain(&doc, part);
+        cmd_explain(doc, part);
     }
     if let Some(out) = export_path {
-        let json = serde_json::to_string_pretty(&doc).expect("serialize DFP catalog");
+        let json = serde_json::to_string_pretty(doc).expect("serialize DFP catalog");
         fs::write(out, json).unwrap_or_else(|e| {
             eprintln!("failed to write {out}: {e}");
             process::exit(1);
         });
         println!("\nExported DFP CatalogDocument -> {out}");
+    }
+}
+
+fn cmd_packs(args: &[String]) {
+    let Some(dir) = args.first() else {
+        usage();
+    };
+    let mut with_bundled = false;
+    let mut do_validate = false;
+    let mut explain_part: Option<&str> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--with-bundled" => with_bundled = true,
+            "--validate" => do_validate = true,
+            "--explain" => {
+                i += 1;
+                explain_part = args.get(i).map(String::as_str);
+                if explain_part.is_none() {
+                    usage();
+                }
+            }
+            _ => usage(),
+        }
+        i += 1;
+    }
+
+    let mut store = if with_bundled {
+        PackStore::with_bundled()
+    } else {
+        PackStore::empty()
+    };
+    store.load_dir(Path::new(dir)).unwrap_or_else(|e| {
+        eprintln!("failed to load packs from {dir}: {e}");
+        process::exit(1);
+    });
+
+    println!("Loaded {} pack(s) from {dir}:", store.packs.len());
+    for p in &store.packs {
+        println!(
+            "  - {:<36} devices={:<5} ext={} ({})",
+            p.id,
+            p.device_count,
+            p.has_extension,
+            p.path.display()
+        );
+    }
+
+    let outcome = store.export_document();
+    if do_validate {
+        println!();
+        cmd_validate(&outcome.doc, &outcome.diagnostics, &[]);
+    }
+    if let Some(part) = explain_part {
+        println!();
+        cmd_explain(&outcome.doc, part);
     }
 }

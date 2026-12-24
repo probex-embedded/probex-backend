@@ -1068,6 +1068,14 @@ impl Catalog {
         parse_pdsc(&parse_xml(&xml)?, true, true)
     }
 
+    pub fn empty() -> Self {
+        Self {
+            local_packs: Vec::new(),
+            version: None,
+            devices: Vec::new(),
+        }
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
         Self::open_inner(path, false)
     }

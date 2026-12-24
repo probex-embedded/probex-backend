@@ -16,7 +16,6 @@ pub struct Board {
     profiles: &'static str,
     boot_bases: Vec<u32>,
     pyocd_part: &'static str,
-    program_core: Option<&'static str>,
 }
 
 impl Board {
@@ -30,10 +29,6 @@ impl Board {
 
     pub(crate) fn boot_bases(&self) -> &[u32] {
         &self.boot_bases
-    }
-
-    pub(crate) fn program_core(&self) -> Option<&'static str> {
-        self.program_core
     }
 
     pub fn matches(&self, device: &Device) -> bool {
@@ -98,7 +93,13 @@ impl Board {
     }
 
     pub fn programs_on(&self, device: &Device) -> bool {
-        self.program_core.is_none_or(|core| device.core == core)
+        match self.vendor {
+            // On dual-core RA8 Gen2 kits the board BSP uses the M85 to program code MRAM.
+            "Renesas" if self.boot_bases.contains(&0x0200_0000) => device.core == "Cortex-M85",
+            // The bundled PSoC loader runs the SROM services through CM0+.
+            "Infineon (Cypress)" if self.part == "CY8C624ABZI-S2D44" => device.core == "Cortex-M0+",
+            _ => true,
+        }
     }
 }
 
@@ -3286,76 +3287,58 @@ mod tests {
     }
 }
 
-#[derive(serde::Deserialize)]
-struct BoardManifest {
-    schema_version: u32,
-    boards: Vec<BoardEntry>,
-}
-
-#[derive(serde::Deserialize)]
-struct BoardEntry {
-    vendor: String,
-    name: String,
-    part: String,
-    #[serde(default)]
-    profiles: Vec<String>,
-    #[serde(default)]
-    algorithms: Vec<String>,
-    #[serde(default)]
-    boot_bases: Vec<String>,
-    #[serde(default)]
-    pyocd_part: Option<String>,
-    #[serde(default)]
-    aliases: Vec<String>,
-    #[serde(default)]
-    program_core: Option<String>,
-    #[serde(default)]
-    source: Option<String>,
-}
-
-fn leak_str(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
-}
-
 pub fn supported() -> &'static [Board] {
     static BOARDS: OnceLock<Vec<Board>> = OnceLock::new();
     BOARDS.get_or_init(|| {
-        let manifest: BoardManifest =
-            serde_json::from_str(include_str!("../../../catalog/boards.json"))
-                .expect("bundled catalog/boards.json must be valid JSON");
-        assert_eq!(
-            manifest.schema_version, 1,
-            "unsupported catalog/boards.json schema_version"
-        );
-        manifest
-            .boards
-            .into_iter()
-            .map(|entry| {
-                let boot_bases = entry
-                    .boot_bases
-                    .iter()
-                    .map(|raw| {
-                        let hex = raw
-                            .strip_prefix("0x")
-                            .or_else(|| raw.strip_prefix("0X"))
-                            .unwrap_or(raw);
-                        u32::from_str_radix(hex, 16).expect("board boot Flash base")
-                    })
-                    .collect();
+        let nxp = include_str!("../../../assets/nxp-development-boards.tsv")
+            .lines()
+            .skip(1)
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let [name, part, algorithms, pyocd_part, aliases, source] = line
+                    .split('\t')
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .expect("NXP board fields");
                 Board {
-                    vendor: leak_str(entry.vendor),
-                    name: leak_str(entry.name),
-                    part: leak_str(entry.part),
-                    profiles: leak_str(entry.profiles.join(";")),
-                    algorithms: leak_str(entry.algorithms.join(";")),
-                    boot_bases,
-                    pyocd_part: entry.pyocd_part.map_or("", leak_str),
-                    aliases: leak_str(entry.aliases.join(";")),
-                    program_core: entry.program_core.map(leak_str),
-                    source: entry.source.map_or("", leak_str),
+                    vendor: "NXP",
+                    name,
+                    part,
+                    algorithms,
+                    profiles: part,
+                    boot_bases: Vec::new(),
+                    pyocd_part,
+                    aliases,
+                    source,
                 }
-            })
-            .collect()
+            });
+        let others = include_str!("../../../assets/development-boards.tsv")
+            .lines()
+            .skip(1)
+            .map(|line| {
+                let [vendor, name, part, profiles, base, pyocd_part, aliases, source] = line
+                    .split('\t')
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .expect("development board fields");
+                Board {
+                    vendor,
+                    name,
+                    part,
+                    profiles,
+                    algorithms: "",
+                    pyocd_part,
+                    aliases,
+                    source,
+                    boot_bases: base
+                        .split(';')
+                        .map(|address| {
+                            u32::from_str_radix(address, 16).expect("board boot Flash base")
+                        })
+                        .collect(),
+                }
+            });
+        nxp.chain(others).collect()
     })
 }
 

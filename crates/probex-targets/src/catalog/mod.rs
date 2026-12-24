@@ -8,10 +8,12 @@
 
 pub mod explain;
 pub mod overlay;
+pub mod pack_ext;
 pub mod schema;
 pub mod validate;
 
 pub use explain::{explain_board, explain_device};
 pub use overlay::{apply_overlays, apply_rules, OverlayReport};
+pub use pack_ext::{LoaderExtOverride, PackManifest, ProbexExtension};
 pub use schema::*;
 pub use validate::{validate, Diagnostic, Severity, ValidationReport};

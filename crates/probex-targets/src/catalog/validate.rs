@@ -543,9 +543,7 @@ fn validate_bank(
                     );
                 }
             }
-            if !work_ram_regions.is_empty()
-                && !work_ram_regions.iter().any(|r| r.range.contains(work_ram))
-            {
+            if !work_ram_regions.is_empty() && !ram_covered(work_ram_regions, work_ram) {
                 report.warn(
                     "bank.work_ram_outside_regions",
                     &entity,
@@ -635,6 +633,47 @@ fn validate_bank(
             );
         }
     }
+}
+
+/// Returns true if `work_ram` (or its ARMv8-M Secure/Non-Secure bit-28 alias)
+/// is covered by one or more contiguous declared `loader_work_ram` regions
+/// (e.g. Kinetis `SRAM_L` + `SRAM_U`, or `0x3000_0000` Secure alias of `0x2000_0000`).
+fn ram_covered(regions: &[&MemoryRegionSpec], work_ram: AddressRange) -> bool {
+    let mut intervals: Vec<(u64, u64)> = Vec::with_capacity(regions.len() * 2);
+    for r in regions {
+        intervals.push((u64::from(r.range.start), r.range.end()));
+        if let Some(backing) = r.alias_of {
+            intervals.push((
+                u64::from(backing),
+                u64::from(backing) + u64::from(r.range.size),
+            ));
+        }
+        // ARMv8-M IDAU/SAU standard Secure/Non-Secure SRAM alias (0x2000_0000 <-> 0x3000_0000)
+        if r.range.start >= 0x2000_0000 && r.range.end() <= 0x4000_0000 {
+            let flipped = r.range.start ^ 0x1000_0000;
+            intervals.push((
+                u64::from(flipped),
+                u64::from(flipped) + u64::from(r.range.size),
+            ));
+        }
+    }
+    intervals.sort_unstable();
+    let target_start = u64::from(work_ram.start);
+    let target_end = work_ram.end();
+    let mut covered_until = target_start;
+    for (start, end) in intervals {
+        if end <= covered_until {
+            continue;
+        }
+        if start > covered_until {
+            break;
+        }
+        covered_until = covered_until.max(end);
+        if covered_until >= target_end {
+            return true;
+        }
+    }
+    false
 }
 
 fn validate_boards(doc: &CatalogDocument, report: &mut ValidationReport) {
