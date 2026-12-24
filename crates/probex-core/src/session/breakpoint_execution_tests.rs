@@ -23,6 +23,7 @@ struct Target {
     cause: u32,
     step_cause: u32,
     step_to: Option<u32>,
+    steal_on_step: bool,
     fail_step: bool,
     fail_halt: bool,
     fail_rearm: bool,
@@ -91,6 +92,9 @@ impl TunnelTransport for Model {
                     let width = if t.memory[0] & 3 == 3 { 4 } else { 2 };
                     t.pc = t.step_to.unwrap_or(t.pc + width);
                     t.cause = t.step_cause;
+                }
+                if t.steal_on_step {
+                    t.triggers.insert((0, 1), PC + 0x200);
                 }
                 t.running = t.step_running;
                 if t.fail_step {
@@ -303,6 +307,7 @@ fn fixture(kind: BreakpointKind, width: usize) -> (Session, Arc<Mutex<Target>>) 
         cause: 2,
         step_cause: 4,
         step_to: None,
+        steal_on_step: false,
         fail_step: false,
         fail_halt: false,
         fail_rearm: false,
@@ -419,6 +424,41 @@ fn trigger_or_ebreak_during_step_interrupts_resume_after_rearming() {
             session.list_breakpoint_entries(),
             vec![(PC, BreakpointKind::Hardware, true)]
         );
+    }
+}
+
+#[test]
+fn resume_reports_only_a_new_enabled_execution_trigger_on_this_hart() {
+    for (enabled, owner, stolen, expected) in [
+        (true, 0, false, true),
+        (false, 0, false, false),
+        (true, 1, false, false),
+        (true, 0, true, false),
+    ] {
+        let (mut session, target) = fixture(BreakpointKind::Hardware, 2);
+        let next = PC + 0x70;
+        let mut slot = session.breakpoints[&PC].clone();
+        slot.triggers = vec![(owner, 1)];
+        slot.enabled = enabled;
+        session.breakpoints.insert(next, slot);
+        {
+            let mut t = target.lock().unwrap();
+            t.steal_on_step = stolen;
+            t.step_to = Some(next);
+            t.step_cause = 2;
+            t.triggers.insert((owner, 1), next);
+        }
+        let result = session.resume_or_breakpoint(0);
+        if expected {
+            assert_eq!(result.unwrap(), Some(next));
+        } else {
+            assert!(result.is_err());
+        }
+        let t = target.lock().unwrap();
+        assert_eq!(t.steps, 1);
+        assert_eq!(t.resumes, 0);
+        assert!(!t.running);
+        assert_eq!(t.triggers.get(&(0, 0)), Some(&PC));
     }
 }
 

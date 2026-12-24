@@ -15,7 +15,7 @@ impl Session {
     pub(in crate::session) fn step_off_breakpoint(
         &mut self,
         hart: u32,
-    ) -> Result<Option<(HartState, u32)>, ProberError> {
+    ) -> Result<Option<(HartState, u32, u64)>, ProberError> {
         let halt_confirmed = self.clear_owned_trigger_hits(hart)?;
         if self.independent_breakpoints
             && (self
@@ -72,7 +72,7 @@ impl Session {
             {
                 return self
                     .step_flash_breakpoint(hart, address)
-                    .map(|state| Some((state, 4)));
+                    .map(|state| Some((state, 4, pc)));
             }
         }
         let mut addresses = self.data_points_at_instruction(hart, pc)?;
@@ -125,7 +125,7 @@ impl Session {
                 ));
             }
             let dcsr = self.read_registers_batch(&[0x7b0])?[0];
-            Ok((state, (dcsr >> 6) & 7))
+            Ok((state, (dcsr >> 6) & 7, pc))
         })();
 
         // A failed exchange may have executed the instruction. Confirm a halt

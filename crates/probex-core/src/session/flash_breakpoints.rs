@@ -316,14 +316,10 @@ impl Session {
                 "cannot step Flash breakpoint with active step/stepie/nmip state (dcsr={dcsr:#x})"
             )));
         }
-        if mstatus & MSTATUS_MIE_BIT != 0 {
-            let irq = self.read_registers_batch(&[0x304, 0x344])?;
-            if irq[0] & irq[1] != 0 {
-                return Err(error(
-                    "pending enabled interrupt; cannot step Flash breakpoint without hardware trap",
-                ));
-            }
-        }
+        // With stepie=0 a debugger step defers maskable interrupts until
+        // the next resume. A register-only plan can reproduce that boundary
+        // entirely while halted, leaving mie, mip and mstatus untouched.
+        // Sampling mip here would also race an interrupt arriving mid-plan.
         let caps = flash_capabilities(misa);
         let mut writes = Vec::new();
         let next_pc = match self.plan_register_step(address, &point.original, &registers, caps) {
@@ -340,6 +336,16 @@ impl Session {
                 step.next_pc
             }
             None => {
+                // Program-buffer instructions may themselves change interrupt
+                // state or access devices. Keep their stricter precondition.
+                if mstatus & MSTATUS_MIE_BIT != 0 {
+                    let irq = self.read_registers_batch(&[0x304, 0x344])?;
+                    if irq[0] & irq[1] != 0 {
+                        return Err(error(
+                            "pending enabled interrupt; unsafe program-buffer step",
+                        ));
+                    }
+                }
                 if dcsr & 3 != 3 {
                     return Err(error(
                         "saved program-buffer instructions require original M-mode privilege",
