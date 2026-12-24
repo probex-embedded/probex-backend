@@ -34,6 +34,9 @@ else
   echo "==> Skipping wasm32-unknown-unknown check (target not installed for active toolchain)"
 fi
 
+echo "==> Validate unified device catalog"
+cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- validate --errors-only
+
 echo "==> Run unit tests"
 cargo test --workspace --lib --all-features --no-fail-fast
 

@@ -26,6 +26,9 @@ pub(crate) enum InstallReplace {
     /// Append this bank if the imported device has no bank at the same `start`,
     /// and carry over the bundled script when the imported device has none.
     AppendIfStartMissingWithScript,
+    /// Special Renesas R7FA0E209 fix: replace oversized 64 KiB `RA0E2_128K.FLM`
+    /// bank with the bundled 128 KiB loader and update `flash_regions`.
+    RenesasR7fa0e209,
 }
 
 pub(crate) struct BundledAsset {
@@ -41,6 +44,7 @@ pub(crate) struct BundledAsset {
     pub dtcm_size: Option<u32>,
     pub board_filter: Option<&'static str>,
     pub is_stm32n6_xspi: bool,
+    pub renesas_faci_dual: Option<bool>,
     #[cfg(feature = "catalog")]
     pub install_replace: InstallReplace,
 }
@@ -95,6 +99,12 @@ pub(crate) const ASSET_STM32WL43_256K: u16 = 22;
 pub(crate) const ASSET_STM32WL43_512K: u16 = 23;
 #[cfg(feature = "bundled-catalog")]
 pub(crate) const ASSET_RENESAS_RA8_MRAM: u16 = 24;
+#[cfg(feature = "bundled-catalog")]
+pub(crate) const ASSET_RA_LOW_POWER_BASE: u16 = 25;
+#[cfg(feature = "bundled-catalog")]
+pub(crate) const ASSET_RA_FACI_BASE: u16 = 32;
+#[cfg(feature = "bundled-catalog")]
+pub(crate) const ASSET_NSING_BASE: u16 = 42;
 
 macro_rules! asset {
     (
@@ -106,6 +116,31 @@ macro_rules! asset {
         dtcm: $dtcm:expr,
         board: $board:expr,
         n6_xspi: $n6:expr,
+        install: $install:expr $(,)?
+    ) => {
+        asset! {
+            label: $label,
+            file: $file,
+            path: $path,
+            external: $ext,
+            bound: $bound,
+            dtcm: $dtcm,
+            board: $board,
+            n6_xspi: $n6,
+            faci_dual: None,
+            install: $install,
+        }
+    };
+    (
+        label: $label:expr,
+        file: $file:expr,
+        path: $path:expr,
+        external: $ext:expr,
+        bound: $bound:expr,
+        dtcm: $dtcm:expr,
+        board: $board:expr,
+        n6_xspi: $n6:expr,
+        faci_dual: $faci_dual:expr,
         install: $install:expr $(,)?
     ) => {
         BundledAsset {
@@ -121,6 +156,7 @@ macro_rules! asset {
             dtcm_size: $dtcm,
             board_filter: $board,
             is_stm32n6_xspi: $n6,
+            renesas_faci_dual: $faci_dual,
             #[cfg(feature = "catalog")]
             install_replace: $install,
         }
@@ -312,6 +348,261 @@ pub(crate) const ASSETS: &[BundledAsset] = &[
         path: "../../../assets/renesas-ra8/ProbeX-RA8-Code-MRAM.FLM",
         external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
         install: InstallReplace::AppendIfStartMissingWithScript,
+    },
+    // 25..=31: Renesas Low Power MF4 / MF3 (indices 0..7)
+    asset! {
+        label: "ProbeX Renesas MF4",
+        file: "ProbeX-RA0-MF4.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA0-MF4.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4",
+        file: "ProbeX-RA0E3-MF4.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA0E3-MF4.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4",
+        file: "ProbeX-RA2-MF4.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA2-MF4.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4",
+        file: "ProbeX-RA2L2-MF4.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA2L2-MF4.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4",
+        file: "ProbeX-RA2A2-MF4.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA2A2-MF4.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF3",
+        file: "ProbeX-RA2A1-MF3.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA2A1-MF3.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    asset! {
+        label: "ProbeX Renesas MF3",
+        file: "ProbeX-RA4-M4-MF3.FLM",
+        path: "../../../assets/renesas-mf4/ProbeX-RA4-M4-MF3.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::RenesasR7fa0e209,
+    },
+    // 32..=41: Renesas FACI MF40 / MF4 (indices 0..10)
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA6-M4-MF40-Linear.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA6-M4-MF40-Linear.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(false), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA4-RA6-MF40-Linear.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Linear.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(false), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA4-RA6-MF40-Dual-Lower.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Lower.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA4-RA6-MF40-Dual-Upper.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Upper.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA8-MF40-Linear.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA8-MF40-Linear.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(false), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA8-MF40-Dual-Lower.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Lower.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF40",
+        file: "ProbeX-RA8-MF40-Dual-Upper.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Upper.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4 FACI",
+        file: "ProbeX-RA4-MF4-Linear.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-MF4-Linear.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(false), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4 FACI",
+        file: "ProbeX-RA4-MF4-Dual-Lower.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Lower.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Renesas MF4 FACI",
+        file: "ProbeX-RA4-MF4-Dual-Upper.FLM",
+        path: "../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Upper.FLM",
+        external: false, bound: true, dtcm: None, board: None, n6_xspi: false,
+        faci_dual: Some(true), install: InstallReplace::None,
+    },
+    // 42..=60: NSING Code Flash loaders (indices 0..19)
+    asset! {
+        label: "ProbeX N32G05x",
+        file: "ProbeX-N32G05x-128.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G05x-128.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G401/G430",
+        file: "ProbeX-N32G401-G430-32.FLM",
+        path: "../../../assets/nsing-g4/ProbeX-N32G401-G430-32.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G401/G430",
+        file: "ProbeX-N32G401-G430-64.FLM",
+        path: "../../../assets/nsing-g4/ProbeX-N32G401-G430-64.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32A455/G45x",
+        file: "ProbeX-N32A455-G45x-128.FLM",
+        path: "../../../assets/nsing-g4/ProbeX-N32A455-G45x-128.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32A455/G45x",
+        file: "ProbeX-N32A455-G45x-256.FLM",
+        path: "../../../assets/nsing-g4/ProbeX-N32A455-G45x-256.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32A455/G45x",
+        file: "ProbeX-N32A455-G45x-512.FLM",
+        path: "../../../assets/nsing-g4/ProbeX-N32A455-G45x-512.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G003",
+        file: "ProbeX-N32G003-16.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G003-16.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G003",
+        file: "ProbeX-N32G003-29.5.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G003-29.5.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G03x",
+        file: "ProbeX-N32G03x-32.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G03x-32.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G03x",
+        file: "ProbeX-N32G03x-64.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G03x-64.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G033",
+        file: "ProbeX-N32G033-64.FLM",
+        path: "../../../assets/nsing-g0/ProbeX-N32G033-64.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G41x",
+        file: "ProbeX-N32G41x-64.FLM",
+        path: "../../../assets/nsing-g41x/ProbeX-N32G41x-64.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32G41x",
+        file: "ProbeX-N32G41x-128.FLM",
+        path: "../../../assets/nsing-g41x/ProbeX-N32G41x-128.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32H47x/48x",
+        file: "ProbeX-N32H47x-H48x-256.FLM",
+        path: "../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-256.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32H47x/48x",
+        file: "ProbeX-N32H47x-H48x-512.FLM",
+        path: "../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-512.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32H49x",
+        file: "ProbeX-N32H49x-512.FLM",
+        path: "../../../assets/nsing-h49x/ProbeX-N32H49x-512.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32H49x",
+        file: "ProbeX-N32H49x-1024.FLM",
+        path: "../../../assets/nsing-h49x/ProbeX-N32H49x-1024.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32L43x",
+        file: "ProbeX-N32L43x-64.FLM",
+        path: "../../../assets/nsing-l43x/ProbeX-N32L43x-64.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX N32L43x",
+        file: "ProbeX-N32L43x-128.FLM",
+        path: "../../../assets/nsing-l43x/ProbeX-N32L43x-128.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
     },
 ];
 

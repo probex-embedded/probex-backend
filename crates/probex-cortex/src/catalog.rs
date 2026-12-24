@@ -237,12 +237,9 @@ const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 15] = [
 #[cfg(feature = "bundled-catalog")]
 struct NsingLoader {
     families: &'static [&'static str],
-    #[allow(dead_code)]
-    source: &'static str,
     size: u32,
     ram_size: u32,
-    filename: &'static str,
-    bytes: &'static [u8],
+    asset_id: u16,
 }
 
 const NSING_H47H48_SOURCE: &str = "ProbeX N32H47x/48x";
@@ -293,80 +290,6 @@ const XHSC_EFM: [XhscEfm; 3] = [
         asset_id: bundled_assets::ASSET_XHSC_HC32F4A8,
     },
 ];
-#[cfg(feature = "bundled-catalog")]
-const RA_LOW_POWER: [(&str, &[u8]); 7] = [
-    (
-        "ProbeX-RA0-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA0E3-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0E3-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2L2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2L2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2A2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2A1-MF3.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A1-MF3.FLM"),
-    ),
-    (
-        "ProbeX-RA4-M4-MF3.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA4-M4-MF3.FLM"),
-    ),
-];
-#[cfg(feature = "bundled-catalog")]
-const RA_FACI: [(&str, &[u8]); 10] = [
-    (
-        "ProbeX-RA6-M4-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA6-M4-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Upper.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Upper.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Upper.FLM"),
-    ),
-];
 pub const RA_FACI_SECOND_BANK: u32 = 0x0020_0000;
 const RA8_MRAM_PARTS: [&str; 4] = ["R7KA8D2KF", "R7KA8M2JF", "R7KA8P1KF", "R7KA8T2LF"];
 const RA8_MRAM_BASE: u32 = 0x0200_0000;
@@ -377,157 +300,119 @@ const RA8_MRAM_SIZE: u32 = 0x0010_0000;
 const NSING_LOADERS: [NsingLoader; 19] = [
     NsingLoader {
         families: &["N32G05x"],
-        source: "ProbeX N32G05x",
         size: 128 << 10,
         ram_size: 0x4000,
-        filename: "ProbeX-N32G05x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G05x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE,
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
-        source: "ProbeX N32G401/G430",
         size: 32 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G401-G430-32.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-32.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 1,
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
-        source: "ProbeX N32G401/G430",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G401-G430-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 2,
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455"],
-        source: "ProbeX N32A455/G45x",
         size: 128 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 3,
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455", "N32G457"],
-        source: "ProbeX N32A455/G45x",
         size: 256 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-256.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-256.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 4,
     },
     NsingLoader {
         families: &["N32A455", "N32G451", "N32G452", "N32G455", "N32G457"],
-        source: "ProbeX N32A455/G45x",
         size: 512 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 5,
     },
     NsingLoader {
         families: &["N32G003"],
-        source: "ProbeX N32G003",
         size: 16 << 10,
         ram_size: 0xc00,
-        filename: "ProbeX-N32G003-16.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-16.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 6,
     },
     NsingLoader {
         families: &["N32G003"],
-        source: "ProbeX N32G003",
         size: 59 * 512,
         ram_size: 0xc00,
-        filename: "ProbeX-N32G003-29.5.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-29.5.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 7,
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
-        source: "ProbeX N32G03x",
         size: 32 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G03x-32.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-32.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 8,
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
-        source: "ProbeX N32G03x",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G03x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 9,
     },
     NsingLoader {
         families: &["N32G033", "N32M012", "N32M016"],
-        source: "ProbeX N32G033",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G033-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G033-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 10,
     },
     NsingLoader {
         families: &["N32G41x"],
-        source: "ProbeX N32G41x",
         size: 64 << 10,
         ram_size: 16 << 10,
-        filename: "ProbeX-N32G41x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 11,
     },
     NsingLoader {
         families: &["N32G41x"],
-        source: "ProbeX N32G41x",
         size: 128 << 10,
         ram_size: 24 << 10,
-        filename: "ProbeX-N32G41x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 12,
     },
     NsingLoader {
         families: &["N32H473", "N32H474"],
-        source: NSING_H47H48_SOURCE,
         size: 256 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H47x-H48x-256.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-256.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 13,
     },
     NsingLoader {
         families: &[
             "N32H473", "N32H474", "N32H475", "N32H481", "N32H482", "N32H487", "N32H488",
         ],
-        source: NSING_H47H48_SOURCE,
         size: 512 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H47x-H48x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 14,
     },
     NsingLoader {
         families: &["N32H49x"],
-        source: "ProbeX N32H49x",
         size: 512 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H49x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 15,
     },
     NsingLoader {
         families: &["N32H49x"],
-        source: "ProbeX N32H49x",
         size: 1024 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H49x-1024.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-1024.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 16,
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
-        source: "ProbeX N32L43x",
         size: 64 << 10,
         ram_size: 16 << 10,
-        filename: "ProbeX-N32L43x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 17,
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
-        source: "ProbeX N32L43x",
         size: 128 << 10,
         ram_size: 24 << 10,
-        filename: "ProbeX-N32L43x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 18,
     },
 ];
 
@@ -609,17 +494,9 @@ impl Bank {
             Origin::Stm32F1(_) => "ProbeX STM32F1",
             Origin::Asset(id) => crate::bundled_assets::source_label(id),
             #[cfg(feature = "bundled-catalog")]
-            Origin::NsingFlash(index) => NSING_LOADERS[index].source,
-            #[cfg(not(feature = "bundled-catalog"))]
-            Origin::NsingFlash(_) => "ProbeX NSING code flash",
-            #[cfg(feature = "bundled-catalog")]
             Origin::Gd32MainFlash(index) => GD32_MAIN_FLASH[index].0,
             #[cfg(not(feature = "bundled-catalog"))]
             Origin::Gd32MainFlash(_) => "ProbeX GD32 main flash",
-            Origin::RenesasLowPower(5..) => "ProbeX Renesas MF3",
-            Origin::RenesasLowPower(_) => "ProbeX Renesas MF4",
-            Origin::RenesasFaci(7..) => "ProbeX Renesas MF4 FACI",
-            Origin::RenesasFaci(_) => "ProbeX Renesas MF40",
             Origin::WchF1(_) => "ch32-rs / probe-rs",
             Origin::Pyocd(_) | Origin::Psoc6 => "pyOCD 0.46.1",
         }
@@ -980,22 +857,28 @@ impl Device {
         };
         let half = (size & !0xffff) / 2;
         let upper = base + RA_FACI_SECOND_BANK;
-        let bank = |index: usize, name: &str, start, size, default| Bank {
-            name: name.into(),
-            start,
-            size: Some(size),
-            default,
-            ram: Some(Range {
-                start: ram,
-                size: 0x2000,
-            }),
-            setup: None,
-            board_profile: None,
-            internal_board_flash: false,
-            stack_bytes: None,
-            loader: RA_FACI[index].0.into(),
-            ownership: FlashOwnership::Unknown,
-            origin: Origin::RenesasFaci(index),
+        let bank = |index: usize, name: &str, start, size, default| {
+            let asset_id = bundled_assets::ASSET_RA_FACI_BASE + index as u16;
+            Bank {
+                name: name.into(),
+                start,
+                size: Some(size),
+                default,
+                ram: Some(Range {
+                    start: ram,
+                    size: 0x2000,
+                }),
+                setup: None,
+                board_profile: None,
+                internal_board_flash: false,
+                stack_bytes: None,
+                loader: bundled_assets::get(asset_id)
+                    .expect("RA FACI asset")
+                    .filename
+                    .into(),
+                ownership: FlashOwnership::Unknown,
+                origin: Origin::Asset(asset_id),
+            }
         };
         self.flash_regions
             .retain(|range| range.start != base && range.start != upper);
@@ -1452,20 +1335,6 @@ impl Catalog {
                         }
                     }
                 }
-                if matches!(bank.origin, Origin::RenesasLowPower(_)) && d.name == "R7FA0E209" {
-                    if let Some(imported) = new.banks.iter_mut().find(|candidate| {
-                        candidate.start == 0
-                            && candidate.size == Some(64 << 10)
-                            && candidate.loader.rsplit(['/', '\\']).next() == Some("RA0E2_128K.FLM")
-                    }) {
-                        *imported = bank.clone();
-                        new.flash_regions.retain(|range| range.start != 0);
-                        new.flash_regions.push(Range {
-                            start: 0,
-                            size: 128 << 10,
-                        });
-                    }
-                }
                 if bank.source() == NSING_H47H48_SOURCE {
                     // The vendor FLMs advertise 2 KiB sectors for this controller's 8 KiB page erase.
                     let vendor_program_flash = |candidate: &Bank| {
@@ -1540,6 +1409,23 @@ impl Catalog {
                                 .any(|candidate| candidate.start == bank.start)
                             {
                                 new.banks.push(bank.clone());
+                            }
+                        }
+                        crate::bundled_assets::InstallReplace::RenesasR7fa0e209 => {
+                            if d.name == "R7FA0E209" {
+                                if let Some(imported) = new.banks.iter_mut().find(|candidate| {
+                                    candidate.start == 0
+                                        && candidate.size == Some(64 << 10)
+                                        && candidate.loader.rsplit(['/', '\\']).next()
+                                            == Some("RA0E2_128K.FLM")
+                                }) {
+                                    *imported = bank.clone();
+                                    new.flash_regions.retain(|range| range.start != 0);
+                                    new.flash_regions.push(Range {
+                                        start: 0,
+                                        size: 128 << 10,
+                                    });
+                                }
                             }
                         }
                     }
@@ -2008,6 +1894,7 @@ impl Catalog {
                 .flash_regions
                 .retain(|range| range.start != code.start);
             device.flash_regions.push(code);
+            let asset_id = bundled_assets::ASSET_RA_LOW_POWER_BASE + index as u16;
             device.banks.push(Bank {
                 name: "Code Flash".into(),
                 start: code.start,
@@ -2021,9 +1908,12 @@ impl Catalog {
                 board_profile: None,
                 internal_board_flash: false,
                 stack_bytes: None,
-                loader: RA_LOW_POWER[index].0.into(),
+                loader: bundled_assets::get(asset_id)
+                    .expect("RA low-power asset")
+                    .filename
+                    .into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::RenesasLowPower(index),
+                origin: Origin::Asset(asset_id),
             });
         }
         for device in catalog
@@ -2080,7 +1970,7 @@ impl Catalog {
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "NSING" && matches!(device.core.as_str(), "Cortex-M0" | "Cortex-M4")
         }) {
-            let Some((index, loader)) = NSING_LOADERS.iter().enumerate().find(|(_, loader)| {
+            let Some(loader) = NSING_LOADERS.iter().find(|loader| {
                 loader.families.contains(&device.family.as_str())
                     && device.flash_regions.contains(&Range {
                         start: 0x0800_0000,
@@ -2089,6 +1979,7 @@ impl Catalog {
             }) else {
                 continue;
             };
+            let asset = bundled_assets::get(loader.asset_id).expect("NSING asset");
             device.banks.push(Bank {
                 name: "Main Flash".into(),
                 start: 0x0800_0000,
@@ -2102,9 +1993,9 @@ impl Catalog {
                 board_profile: None,
                 internal_board_flash: false,
                 stack_bytes: None,
-                loader: loader.filename.into(),
+                loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::NsingFlash(index),
+                origin: Origin::Asset(loader.asset_id),
             });
         }
         let xhsc_script = Arc::from(include_str!(
@@ -2335,8 +2226,6 @@ impl Catalog {
             #[cfg(feature = "bundled-catalog")]
             Origin::Asset(id) => return bundled_assets::load(id, bank),
             #[cfg(feature = "bundled-catalog")]
-            Origin::NsingFlash(index) => return Loader::parse(NSING_LOADERS[index].bytes),
-            #[cfg(feature = "bundled-catalog")]
             Origin::Gd32MainFlash(index) => {
                 let mut loader = Loader::parse(GD32_MAIN_FLASH[index].2)?;
                 let range = Range::new(bank.start, bank.size.ok_or("Missing GD32 Flash size")?)?;
@@ -2345,24 +2234,6 @@ impl Catalog {
                 }
                 loader.flash = range;
                 loader.regions.retain(|&(offset, _)| offset < range.size);
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            origin @ (Origin::RenesasLowPower(index) | Origin::RenesasFaci(index)) => {
-                let bytes = if matches!(origin, Origin::RenesasFaci(_)) {
-                    RA_FACI[index].1
-                } else {
-                    RA_LOW_POWER[index].1
-                };
-                let mut loader = Loader::parse(bytes)?;
-                let range = Range::new(
-                    bank.start,
-                    bank.size.ok_or("Missing Renesas Code Flash size")?,
-                )?;
-                if range.start != loader.flash.start || !loader.flash.contains(range) {
-                    return Err("Renesas Code Flash profile exceeds the loader range".into());
-                }
-                loader.flash = range;
                 return Ok(loader);
             }
             #[cfg(feature = "bundled-catalog")]
@@ -2386,9 +2257,6 @@ impl Catalog {
             | Origin::Pyocd(_)
             | Origin::WchF1(_)
             | Origin::Stm32F1(_)
-            | Origin::NsingFlash(_)
-            | Origin::RenesasLowPower(_)
-            | Origin::RenesasFaci(_)
             | Origin::Gd32MainFlash(_)
             | Origin::Asset(_)
             | Origin::Bundled(_) => {

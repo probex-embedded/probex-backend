@@ -187,10 +187,7 @@ pub(crate) enum Origin {
     /// Unified index into [`crate::bundled_assets::ASSETS`].
     Asset(u16),
     Stm32F1(u16),
-    NsingFlash(usize),
     Gd32MainFlash(usize),
-    RenesasLowPower(usize),
-    RenesasFaci(usize),
     Pyocd(usize),
     WchF1(usize),
     Psoc6,
@@ -253,7 +250,7 @@ impl Bank {
 
     pub fn renesas_faci_dual(&self) -> Option<bool> {
         match self.origin {
-            Origin::RenesasFaci(index) => Some(matches!(index, 2 | 3 | 5 | 6 | 8 | 9)),
+            Origin::Asset(id) => crate::bundled_assets::get(id).and_then(|a| a.renesas_faci_dual),
             _ => None,
         }
     }
@@ -319,10 +316,7 @@ impl Bank {
             Origin::Bundled(Source::Inventory) => "CMSIS Device Family Pack",
             Origin::Stm32F1(_) => "ProbeX STM32F1",
             Origin::Asset(id) => crate::bundled_assets::source_label(id),
-            Origin::NsingFlash(_) => "ProbeX NSING code flash",
             Origin::Gd32MainFlash(_) => "ProbeX GD32 main flash",
-            Origin::RenesasLowPower(_) => "ProbeX Renesas MF4",
-            Origin::RenesasFaci(_) => "ProbeX Renesas MF4 FACI",
             Origin::WchF1(_) => "ch32-rs / probe-rs",
             Origin::Pyocd(_) | Origin::Psoc6 => "pyOCD 0.46.1",
         }
