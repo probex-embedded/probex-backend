@@ -187,21 +187,13 @@ pub(crate) enum Origin {
     /// Unified index into [`crate::bundled_assets::ASSETS`].
     Asset(u16),
     Stm32F1(u16),
-    Stm32H7(usize),
-    Stm32H7RsBoot,
-    Stm32H7RsXspi(usize),
-    Stm32Radio(usize),
-    Stm32N6(usize),
     NsingFlash(usize),
     Gd32MainFlash(usize),
     RenesasLowPower(usize),
     RenesasFaci(usize),
-    RenesasRa8Mram,
     Pyocd(usize),
     WchF1(usize),
     Psoc6,
-    Rt11xx(usize),
-    Rt685AudSecure,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -247,8 +239,7 @@ impl Bank {
 
     pub(crate) fn stm32h7_dtcm_size(&self) -> Option<u32> {
         match self.origin {
-            Origin::Stm32H7(_) => Some(128 << 10),
-            Origin::Stm32H7RsBoot | Origin::Stm32H7RsXspi(_) => Some(64 << 10),
+            Origin::Asset(id) => crate::bundled_assets::get(id).and_then(|a| a.dtcm_size),
             _ => None,
         }
     }
@@ -288,14 +279,16 @@ impl Bank {
 
     pub(crate) fn stm32h7rs_xspi_board(&self) -> Option<&'static str> {
         match self.origin {
-            Origin::Stm32H7RsXspi(0) => Some("NUCLEO-H7S3L8"),
-            Origin::Stm32H7RsXspi(1) => Some("STM32H7S78-DK"),
+            Origin::Asset(id) => crate::bundled_assets::get(id).and_then(|a| a.board_filter),
             _ => None,
         }
     }
 
     pub(crate) fn is_stm32n6_xspi(&self) -> bool {
-        matches!(self.origin, Origin::Stm32N6(_))
+        match self.origin {
+            Origin::Asset(id) => crate::bundled_assets::get(id).is_some_and(|a| a.is_stm32n6_xspi),
+            _ => false,
+        }
     }
 
     #[cfg(feature = "bundled-catalog")]
@@ -322,23 +315,14 @@ impl Bank {
             Origin::Bundled(Source::Stm32F3) => "STM32F3xx DFP",
             Origin::Bundled(Source::Stm32Expanded) => "STM32 DFP",
             Origin::Bundled(Source::Gd32e23x) => "ProbeX GD32E23x",
-            Origin::Bundled(Source::Nxp) | Origin::Rt685AudSecure => "NXP MCUXpresso SDK",
+            Origin::Bundled(Source::Nxp) => "NXP MCUXpresso SDK",
             Origin::Bundled(Source::Inventory) => "CMSIS Device Family Pack",
             Origin::Stm32F1(_) => "ProbeX STM32F1",
-            Origin::Stm32H7(_) => "ProbeX STM32H7 Main Flash",
-            Origin::Stm32H7RsBoot => "ProbeX STM32H7RS Boot Flash",
-            Origin::Stm32H7RsXspi(_) => "ProbeX STM32H7RS XSPI2",
-            Origin::Stm32Radio(3) => "ProbeX STM32WL3",
-            Origin::Stm32Radio(4 | 5) => "ProbeX STM32WL43",
-            Origin::Stm32Radio(_) => "ProbeX STM32WB0",
             Origin::Asset(id) => crate::bundled_assets::source_label(id),
-            Origin::Stm32N6(_) => "ProbeX STM32N6 XSPI",
-            Origin::Rt11xx(_) => "ProbeX i.MX RT11xx FlexSPI1",
             Origin::NsingFlash(_) => "ProbeX NSING code flash",
             Origin::Gd32MainFlash(_) => "ProbeX GD32 main flash",
             Origin::RenesasLowPower(_) => "ProbeX Renesas MF4",
             Origin::RenesasFaci(_) => "ProbeX Renesas MF4 FACI",
-            Origin::RenesasRa8Mram => "ProbeX Renesas RA8 Code MRAM",
             Origin::WchF1(_) => "ch32-rs / probe-rs",
             Origin::Pyocd(_) | Origin::Psoc6 => "pyOCD 0.46.1",
         }
