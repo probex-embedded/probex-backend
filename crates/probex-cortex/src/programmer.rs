@@ -3988,6 +3988,7 @@ mod tests {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: "internal.flm".into(),
             origin: crate::types::Origin::External(0),

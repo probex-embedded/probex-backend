@@ -42,6 +42,7 @@ use probex_proto::{
 };
 use serde::{Deserialize, Serialize};
 
+pub mod catalog;
 pub mod wch;
 pub mod xpi;
 

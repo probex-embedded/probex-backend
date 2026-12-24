@@ -24,7 +24,10 @@ fn auto_region(name: &str) -> bool {
 
 impl Device {
     pub fn auto_bank(&self, bank: &Bank) -> bool {
-        if bank.is_external_flash() || !auto_region(&bank.name) {
+        if bank.is_external_flash()
+            || !auto_region(&bank.name)
+            || bank.routing.as_ref().is_some_and(|r| !r.auto_program)
+        {
             return false;
         }
         // The K32L3 DFP lists both processors' program memories on each AP.
@@ -103,6 +106,35 @@ impl Device {
 
 fn selected_catalog(pack: Option<&Path>) -> Result<Catalog, String> {
     match pack {
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(path) if path.is_dir() => {
+            let mut store = crate::pack_store::PackStore::empty();
+            if path.join("pack.json").is_file() {
+                store.load_pack_dir(path)?;
+            } else {
+                store.load_dir(path)?;
+            }
+            if store.catalog.devices.is_empty() {
+                return Err(format!(
+                    "No Cortex-M devices found in pack directory {}",
+                    path.display()
+                ));
+            }
+            Ok(store.catalog)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(path) => {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let sidecar = path.with_file_name(format!("{stem}.probex-ext.json"));
+            if sidecar.is_file() {
+                let mut store = crate::pack_store::PackStore::empty();
+                store.load_pack_file(path)?;
+                Ok(store.catalog)
+            } else {
+                Catalog::open(path)
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
         Some(path) => Catalog::open(path),
         #[cfg(feature = "bundled-catalog")]
         None => Ok(Catalog::bundled()),
@@ -155,7 +187,19 @@ impl Profile {
         ap: Option<u8>,
         pack: Option<&Path>,
     ) -> Result<Self, String> {
-        let catalog = selected_catalog(pack)?;
+        let catalog = std::sync::Arc::new(selected_catalog(pack)?);
+        Self::from_catalog(catalog, part, vendor, processor, ap)
+    }
+
+    /// Resolve one profile from an already-loaded [`Catalog`] (e.g. held by a
+    /// host [`crate::pack_store::PackStore`], Tauri state, or WebUSB worker).
+    pub fn from_catalog(
+        catalog: std::sync::Arc<Catalog>,
+        part: &str,
+        vendor: Option<&str>,
+        processor: Option<&str>,
+        ap: Option<u8>,
+    ) -> Result<Self, String> {
         let mut matches = catalog.devices.iter().enumerate().filter(|(_, target)| {
             target.name.eq_ignore_ascii_case(part)
                 && vendor.is_none_or(|name| target.vendor.eq_ignore_ascii_case(name))
@@ -177,7 +221,7 @@ impl Profile {
             ));
         }
         Ok(Self {
-            catalog: catalog.into(),
+            catalog,
             index,
             flash_board: None,
         })
@@ -468,6 +512,19 @@ impl Profile {
         let bind = |method, settings: &Settings| -> Result<Binding, String> {
             let mut binding = Binding::new(method, settings);
             binding.physical_start = device.physical_window(binding.window()?)?;
+            if let FlashMethod::Flm(_, bank) = &binding.method {
+                if let Some(routing) = &bank.routing {
+                    if let Some(start) = routing.physical_start {
+                        binding.physical_start = start;
+                    }
+                    binding
+                        .work_exclusions
+                        .extend_from_slice(&routing.work_exclusions);
+                    binding
+                        .erase_exclusions
+                        .extend_from_slice(&routing.erase_exclusions);
+                }
+            }
             // A pack may list only algorithms, without any <memory> elements.
             // Even an unused bank must never become loader RAM.
             for bank in &device.banks {

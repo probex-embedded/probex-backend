@@ -4,6 +4,7 @@
 //! With `bundled-catalog`, also exposes `cortex_flash`, `cortex_patch`, and
 //! (on non-`wasm32` targets) `cortex_points`.
 
+pub mod bundled_assets;
 pub mod debug_mcu;
 pub mod image;
 pub mod programmer;
@@ -27,8 +28,12 @@ mod dfp_buffers;
 mod dfp_files;
 pub mod flm;
 #[cfg(feature = "catalog")]
+pub mod pack_store;
+#[cfg(feature = "catalog")]
 pub mod profile;
 
+#[cfg(feature = "catalog")]
+pub mod catalog_export;
 #[cfg(feature = "bundled-catalog")]
 pub mod cortex_flash;
 #[cfg(feature = "bundled-catalog")]

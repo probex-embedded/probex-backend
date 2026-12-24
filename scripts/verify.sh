@@ -15,6 +15,10 @@ echo "==> Check architecture boundaries"
 echo "==> Check native workspace & lints"
 cargo clippy --workspace --all-features --all-targets -- -D warnings
 
+echo "==> Check probex-cortex feature isolation"
+cargo check -p probex-cortex --no-default-features --all-targets
+cargo check -p probex-cortex --features catalog --all-targets
+
 echo "==> Check probex-step feature isolation"
 cargo check -p probex-step --no-default-features --features thumb
 cargo check -p probex-step --no-default-features --features rv32
@@ -33,6 +37,9 @@ if rustup target list --installed | grep -qx 'wasm32-unknown-unknown'; then
 else
   echo "==> Skipping wasm32-unknown-unknown check (target not installed for active toolchain)"
 fi
+
+echo "==> Validate unified device catalog"
+cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- validate --strict
 
 echo "==> Run unit tests"
 cargo test --workspace --lib --all-features --no-fail-fast

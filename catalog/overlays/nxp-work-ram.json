@@ -1,0 +1,146 @@
+[
+  {
+    "id": "nxp-rt5xx-rt6xx-cortex-m33-work-ram",
+    "stages": ["bundled"],
+    "matcher": {
+      "vendor": "NXP",
+      "core": "Cortex-M33",
+      "ap": 0,
+      "parts": [
+        "MIMXRT533S", "MIMXRT533SFAWC", "MIMXRT533SFFOC", "MIMXRT555S", "MIMXRT555SFAWC",
+        "MIMXRT555SFFOC", "MIMXRT633S", "MIMXRT633SFAWBR", "MIMXRT633SFFOB", "MIMXRT633SFVKB",
+        "MIMXRT595S", "MIMXRT595SFAWC", "MIMXRT595SFFOC", "MIMXRT685S", "MIMXRT685SFAWBR",
+        "MIMXRT685SFFOB", "MIMXRT685SFVKB", "MIMXRT685SVFVKB"
+      ]
+    },
+    "actions": [
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x1001c000",
+          "kind": "ram",
+          "range": {"start": 268550144, "size": 4096},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      }
+    ],
+    "rationale": "The bundled FLM declares this scratch space outside the application SRAM map."
+  },
+  {
+    "id": "nxp-rt118x-cortex-m33-work-ram",
+    "stages": ["bundled"],
+    "matcher": {
+      "vendor": "NXP",
+      "core": "Cortex-M33",
+      "ap": 3,
+      "parts": [
+        "MIMXRT1186CVJ8C", "MIMXRT1186XVJ8C", "MIMXRT1186xxxxx", "MIMXRT1189CVM8B",
+        "MIMXRT1189CVM8C", "MIMXRT1189XVM8B", "MIMXRT1189XVM8C", "MIMXRT1189xxxxx"
+      ]
+    },
+    "actions": [
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x20000000",
+          "kind": "ram",
+          "range": {"start": 536870912, "size": 131072},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      }
+    ],
+    "rationale": "The bundled FLM declares this scratch space outside the application SRAM map."
+  },
+  {
+    "id": "nxp-rt116x-rt117x-cortex-m4-work-ram",
+    "stages": ["bundled"],
+    "matcher": {
+      "vendor": "NXP",
+      "core": "Cortex-M4",
+      "ap": 1,
+      "parts": [
+        "MIMXRT1166CVM5A", "MIMXRT1166DVM6A", "MIMXRT1166XVM5A", "MIMXRT1166xxxxx",
+        "MIMXRT1176AVM8A", "MIMXRT1176AVM8B", "MIMXRT1176CVM8A", "MIMXRT1176CVM8B",
+        "MIMXRT1176DVMAA", "MIMXRT1176DVMAB", "MIMXRT1176xxxxx"
+      ]
+    },
+    "actions": [
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x1ffe0000",
+          "kind": "ram",
+          "range": {"start": 536739840, "size": 32768},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      },
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x20000000",
+          "kind": "ram",
+          "range": {"start": 536870912, "size": 32768},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      }
+    ],
+    "rationale": "The bundled FLM declares this scratch space outside the application SRAM map."
+  },
+  {
+    "id": "nxp-rt116x-rt117x-cortex-m7-work-ram",
+    "stages": ["bundled"],
+    "matcher": {
+      "vendor": "NXP",
+      "core": "Cortex-M7",
+      "ap": 0,
+      "parts": [
+        "MIMXRT1166CVM5A", "MIMXRT1166DVM6A", "MIMXRT1166XVM5A", "MIMXRT1166xxxxx",
+        "MIMXRT1176AVM8A", "MIMXRT1176AVM8B", "MIMXRT1176CVM8A", "MIMXRT1176CVM8B",
+        "MIMXRT1176DVMAA", "MIMXRT1176DVMAB", "MIMXRT1176xxxxx"
+      ]
+    },
+    "actions": [
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x20000000",
+          "kind": "ram",
+          "range": {"start": 536870912, "size": 32768},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      }
+    ],
+    "rationale": "The bundled FLM declares this scratch space outside the application SRAM map."
+  },
+  {
+    "id": "nxp-rt118x-cortex-m7-work-ram",
+    "stages": ["bundled"],
+    "matcher": {
+      "vendor": "NXP",
+      "core": "Cortex-M7",
+      "ap": 2,
+      "parts": [
+        "MIMXRT1186CVJ8C", "MIMXRT1186XVJ8C", "MIMXRT1186xxxxx", "MIMXRT1189CVM8B",
+        "MIMXRT1189CVM8C", "MIMXRT1189XVM8B", "MIMXRT1189XVM8C", "MIMXRT1189xxxxx"
+      ]
+    },
+    "actions": [
+      {
+        "action": "add-memory-region",
+        "region": {
+          "label": "FLM work RAM 0x20000000",
+          "kind": "ram",
+          "range": {"start": 536870912, "size": 131072},
+          "gdb_exposed": false,
+          "loader_work_ram": true
+        }
+      }
+    ],
+    "rationale": "The bundled FLM declares this scratch space outside the application SRAM map."
+  }
+]

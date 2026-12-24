@@ -1,0 +1,20 @@
+[
+  {
+    "id": "stm32h7-tag-dtcm",
+    "stages": ["bundled", "external-pack"],
+    "matcher": {
+      "vendor": "STMicroelectronics",
+      "part_prefixes": ["STM32H7"],
+      "core": "Cortex-M7"
+    },
+    "actions": [
+      {
+        "action": "tag-memory-region",
+        "kind": "ram",
+        "start": 536870912,
+        "tag": "dtcm"
+      }
+    ],
+    "rationale": "STM32H7 Cortex-M7 cores expose DTCM at 0x20000000, preferred by H7 flashloaders for deterministic non-cached work RAM."
+  }
+]
