@@ -7,7 +7,8 @@
 use std::{collections::BTreeMap, env, fs, process};
 
 use probex_cortex::catalog_export::export_bundled;
-use probex_targets::catalog::{explain_board, explain_device, validate, Severity};
+use probex_targets::catalog::{explain_board, explain_device, validate, CatalogDocument, Severity};
+use sha2::{Digest, Sha256};
 
 fn usage() -> ! {
     eprintln!(
@@ -15,7 +16,8 @@ fn usage() -> ! {
          \x20 probex-catalog stats\n\
          \x20 probex-catalog validate [--errors-only] [--limit N]\n\
          \x20 probex-catalog explain <part-or-board>\n\
-         \x20 probex-catalog export <output.json>"
+         \x20 probex-catalog export <output.json>\n\
+         \x20 probex-catalog compile <output.json> [--strict] [--check-against <baseline.json>]"
     );
     process::exit(2);
 }
@@ -53,6 +55,7 @@ fn main() {
                 doc.scripts.len()
             );
         }
+        "compile" => cmd_compile(&doc, &args[1..]),
         _ => usage(),
     }
 }
@@ -211,4 +214,86 @@ fn cmd_explain(doc: &probex_targets::catalog::CatalogDocument, query: &str) {
     for d in devices {
         println!("{}", explain_device(doc, d));
     }
+}
+
+fn cmd_compile(doc: &CatalogDocument, args: &[String]) {
+    let Some(out_path) = args.first() else {
+        usage();
+    };
+    let mut strict = false;
+    let mut baseline_path: Option<&str> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--strict" => strict = true,
+            "--check-against" => {
+                i += 1;
+                baseline_path = args.get(i).map(String::as_str);
+                if baseline_path.is_none() {
+                    usage();
+                }
+            }
+            _ => usage(),
+        }
+        i += 1;
+    }
+
+    let report = validate(doc);
+    if !report.is_ok() || (strict && report.warning_count() > 0) {
+        eprintln!(
+            "compile failed validation: {} errors, {} warnings (strict={strict})",
+            report.error_count(),
+            report.warning_count()
+        );
+        for d in report.diagnostics.iter().take(20) {
+            eprintln!(
+                "  [{:?}] {} @ {}: {}",
+                d.severity, d.code, d.entity, d.message
+            );
+        }
+        process::exit(1);
+    }
+
+    if let Some(baseline) = baseline_path {
+        let raw = fs::read_to_string(baseline).unwrap_or_else(|e| {
+            eprintln!("failed to read baseline {baseline}: {e}");
+            process::exit(1);
+        });
+        let prev: CatalogDocument = serde_json::from_str(&raw).unwrap_or_else(|e| {
+            eprintln!("invalid baseline JSON {baseline}: {e}");
+            process::exit(1);
+        });
+        if &prev != doc {
+            eprintln!(
+                "regression diff detected against {baseline}: devices {} -> {}, boards {} -> {}, loaders {} -> {}, scripts {} -> {}",
+                prev.devices.len(),
+                doc.devices.len(),
+                prev.boards.len(),
+                doc.boards.len(),
+                prev.loaders.len(),
+                doc.loaders.len(),
+                prev.scripts.len(),
+                doc.scripts.len()
+            );
+            process::exit(1);
+        }
+        println!("Baseline check passed: compiled catalog is identical to {baseline}");
+    }
+
+    let json = serde_json::to_string(doc).expect("serialize compiled catalog");
+    let digest = format!("{:x}", Sha256::digest(json.as_bytes()));
+    fs::write(out_path, &json).unwrap_or_else(|e| {
+        eprintln!("failed to write {out_path}: {e}");
+        process::exit(1);
+    });
+    println!(
+        "Compiled {} devices, {} boards, {} loaders, {} scripts, {} overlays -> {out_path} ({} bytes, sha256={digest}, warnings={})",
+        doc.devices.len(),
+        doc.boards.len(),
+        doc.loaders.len(),
+        doc.scripts.len(),
+        doc.overlays.len(),
+        json.len(),
+        report.warning_count(),
+    );
 }

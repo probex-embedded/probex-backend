@@ -536,11 +536,7 @@ fn export_cortex(doc: &mut CatalogDocument) {
             .map(ToOwned::to_owned)
             .collect();
 
-        let program_core = match board.vendor {
-            "Renesas" if board.boot_bases().contains(&0x0200_0000) => Some("Cortex-M85".into()),
-            "Infineon (Cypress)" if board.part == "CY8C624ABZI-S2D44" => Some("Cortex-M0+".into()),
-            _ => None,
-        };
+        let program_core = board.program_core().map(ToOwned::to_owned);
 
         doc.boards.push(BoardSpec {
             id: board_id,
