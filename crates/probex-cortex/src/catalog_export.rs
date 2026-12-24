@@ -14,11 +14,12 @@ use probex_proto::TransportType;
 use probex_script::Script;
 use probex_targets::{
     catalog::{
-        AddressRange, AddressingMode, ApSecurityView, Architecture, BoardSpec, CatalogDocument,
-        DeviceSpec, FlashBankSpec, HookKind, LoaderLayoutMode, LoaderLifecycle, LoaderOps,
-        LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec, PingPongSpec, PostProgramAction,
-        ScriptBinding, ScriptProvenance, ScriptSideEffects, ScriptSpec, SectorRegion,
-        SecurityDomain, StackPolicy, TrustZonePolicy, TrustZoneState, WorkRamPolicy,
+        apply_overlays, AddressRange, AddressingMode, ApSecurityView, Architecture, BoardSpec,
+        CatalogDocument, DeviceSpec, FlashBankSpec, HookKind, LoaderLayoutMode, LoaderLifecycle,
+        LoaderOps, LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec, OverlayRule,
+        OverlayStage, PingPongSpec, PostProgramAction, ScriptBinding, ScriptProvenance,
+        ScriptSideEffects, ScriptSpec, SectorRegion, SecurityDomain, StackPolicy, TrustZonePolicy,
+        TrustZoneState, WorkRamPolicy,
     },
     Boards as TargetBoards, RegionKind,
 };
@@ -47,12 +48,20 @@ const ALL_STANDARD_HOOKS: &[HookKind] = &[
     HookKind::DisconnectTeardown,
 ];
 
+const BUNDLED_OVERLAYS: &[&str] = &[include_str!("../../../catalog/overlays/stm32h7-dtcm.json")];
+
 /// Export all currently bundled targets (Cortex-M + HPM/RISC-V/WCH boards)
-/// into a single [`CatalogDocument`].
+/// into a single [`CatalogDocument`] and apply bundled declarative overlays.
 pub fn export_bundled() -> CatalogDocument {
     let mut doc = CatalogDocument::default();
     export_cortex(&mut doc);
     export_riscv_targets(&mut doc);
+    for raw in BUNDLED_OVERLAYS {
+        let rules: Vec<OverlayRule> =
+            serde_json::from_str(raw).expect("bundled catalog overlay must be valid JSON");
+        doc.overlays.extend(rules);
+    }
+    apply_overlays(&mut doc, OverlayStage::Bundled);
     doc
 }
 

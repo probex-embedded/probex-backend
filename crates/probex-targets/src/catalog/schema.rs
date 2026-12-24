@@ -709,6 +709,14 @@ pub enum OverlayAction {
     },
     AddMemoryRegion {
         region: MemoryRegionSpec,
+        /// When true, replaces any existing region with the same `kind` and `range.start`.
+        #[serde(default)]
+        replace_existing: bool,
+    },
+    TagMemoryRegion {
+        kind: MemoryKind,
+        start: u32,
+        tag: String,
     },
     SetScript {
         binding: ScriptBinding,
@@ -719,6 +727,14 @@ pub enum OverlayAction {
     OverrideBankStack {
         bank_id: String,
         stack_bytes: u32,
+    },
+    SetBankTrustZone {
+        bank_id: String,
+        trustzone: TrustZonePolicy,
+    },
+    SetLoaderPingPong {
+        loader_id: String,
+        ping_pong: PingPongSpec,
     },
 }
 

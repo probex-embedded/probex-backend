@@ -7,9 +7,11 @@
 //! compiles identically on native and `wasm32-unknown-unknown`.
 
 pub mod explain;
+pub mod overlay;
 pub mod schema;
 pub mod validate;
 
 pub use explain::{explain_board, explain_device};
+pub use overlay::{apply_overlays, apply_rules, OverlayReport};
 pub use schema::*;
 pub use validate::{validate, Diagnostic, Severity, ValidationReport};

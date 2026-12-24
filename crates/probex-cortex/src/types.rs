@@ -184,6 +184,8 @@ pub(crate) enum Source {
 pub(crate) enum Origin {
     External(usize),
     Bundled(Source),
+    /// Unified index into [`crate::bundled_assets::ASSETS`].
+    Asset(u16),
     Stm32F1(u16),
     Stm32H7(usize),
     Stm32H7RsBoot,
@@ -198,9 +200,6 @@ pub(crate) enum Origin {
     Pyocd(usize),
     WchF1(usize),
     Psoc6,
-    NsingH76,
-    XhscEfm(usize),
-    Stm32U3a6,
     Rt11xx(usize),
     Rt685AudSecure,
 }
@@ -332,12 +331,10 @@ impl Bank {
             Origin::Stm32Radio(3) => "ProbeX STM32WL3",
             Origin::Stm32Radio(4 | 5) => "ProbeX STM32WL43",
             Origin::Stm32Radio(_) => "ProbeX STM32WB0",
+            Origin::Asset(id) => crate::bundled_assets::source_label(id),
             Origin::Stm32N6(_) => "ProbeX STM32N6 XSPI",
-            Origin::Stm32U3a6 => "ProbeX STM32U396/U3A6",
             Origin::Rt11xx(_) => "ProbeX i.MX RT11xx FlexSPI1",
             Origin::NsingFlash(_) => "ProbeX NSING code flash",
-            Origin::NsingH76 => "ProbeX N32H76x Code Flash",
-            Origin::XhscEfm(_) => "ProbeX XHSC EFM",
             Origin::Gd32MainFlash(_) => "ProbeX GD32 main flash",
             Origin::RenesasLowPower(_) => "ProbeX Renesas MF4",
             Origin::RenesasFaci(_) => "ProbeX Renesas MF4 FACI",
