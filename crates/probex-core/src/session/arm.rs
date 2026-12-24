@@ -30,6 +30,39 @@ const ARM_OP_CORE_REGISTER_BATCH: u8 = 0x09;
 const ARM_OP_STRICT_DUMP: u8 = 0x0f;
 
 const ARM_DAP_MEMORY_MAX_WORDS: usize = 2042;
+fn arm_mem_frames(
+    clock_hz: u32,
+    ap: u8,
+    address: u32,
+    words: u32,
+    max_words: usize,
+    write: Option<&[u8]>,
+) -> impl Iterator<Item = (Vec<u8>, usize)> + '_ {
+    // Materialize only the next frame when the transport has room for it.
+    (0..words).step_by(max_words).map(move |offset| {
+        let chunk = (words - offset).min(max_words as u32) as u16;
+        let bytes = usize::from(chunk) * 4;
+        let addr = address + offset * 4;
+        let mut payload = Vec::with_capacity(13 + if write.is_some() { bytes } else { 0 });
+        payload.push(if write.is_some() {
+            ARM_OP_MEM_WRITE
+        } else {
+            ARM_OP_MEM_READ
+        });
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.extend_from_slice(&addr.to_le_bytes());
+        payload.extend_from_slice(&chunk.to_le_bytes());
+        payload.extend_from_slice(&[ap, 0]);
+        if let Some(data) = write {
+            let start = offset as usize * 4;
+            payload.extend_from_slice(&data[start..start + bytes]);
+            (payload, 2)
+        } else {
+            (payload, 2 + bytes)
+        }
+    })
+}
+
 const ARM_CORE_BATCH_MAX: usize = 16;
 
 // Cortex-M CoreSight Debug registers
@@ -664,7 +697,7 @@ impl Session {
         ((max_body.saturating_sub(12)) / 4).clamp(1, ARM_DAP_MEMORY_MAX_WORDS)
     }
 
-    /// High-speed MEM-AP word-aligned read (`ARM_OP_MEM_READ 0x03`), pipelined when multi-frame.
+    /// Word-aligned MEM-AP read. A transport can pipeline consecutive frames.
     pub fn arm_mem_read(
         &mut self,
         clock_hz: u32,
@@ -678,49 +711,32 @@ impl Session {
                 "ARM MEM-AP read requires word-aligned address and words > 0".into(),
             ));
         }
-        let max_words = self.arm_mem_max_words_per_frame() as u32;
-        if words <= max_words {
-            let mut payload = Vec::with_capacity(13);
-            payload.push(ARM_OP_MEM_READ);
-            payload.extend_from_slice(&clock_hz.to_le_bytes());
-            payload.extend_from_slice(&address.to_le_bytes());
-            payload.extend_from_slice(&(words as u16).to_le_bytes());
-            payload.extend_from_slice(&[ap, 0]);
+        let bytes = words
+            .checked_mul(4)
+            .filter(|n| address.checked_add(n - 1).is_some())
+            .ok_or_else(|| ProberError::Protocol("ARM MEM-AP read range overflows".into()))?;
+        let max_words = self.arm_mem_max_words_per_frame();
+        let mut requests = arm_mem_frames(clock_hz, ap, address, words, max_words, None);
+        if words as usize <= max_words {
+            let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
             check_arm_basic(
                 ARM_OP_MEM_READ,
                 &response,
-                2 + (words as usize) * 4,
+                expected,
                 "ARM MEM-AP read failed",
             )?;
-            return Ok(response[2..2 + (words as usize) * 4].to_vec());
+            return Ok(response[2..expected].to_vec());
         }
-
-        let mut requests = Vec::new();
-        let mut cursor = 0u32;
-        while cursor < words {
-            let chunk = (words - cursor).min(max_words) as u16;
-            let addr = address.wrapping_add(cursor * 4);
-            let mut payload = Vec::with_capacity(13);
-            payload.push(ARM_OP_MEM_READ);
-            payload.extend_from_slice(&clock_hz.to_le_bytes());
-            payload.extend_from_slice(&addr.to_le_bytes());
-            payload.extend_from_slice(&chunk.to_le_bytes());
-            payload.extend_from_slice(&[ap, 0]);
-            requests.push((payload, 2 + usize::from(chunk) * 4));
-            cursor += u32::from(chunk);
-        }
-
-        let mut out = Vec::with_capacity((words as usize) * 4);
-        let mut iter = requests.into_iter();
+        let mut out = Vec::with_capacity(bytes as usize);
         self.transport
-            .exchange_queued(TUNNEL_ARM, &mut iter, &mut |reply| {
+            .exchange_queued(TUNNEL_ARM, &mut requests, &mut |reply| {
                 out.extend_from_slice(&reply[2..]);
             })?;
         Ok(out)
     }
 
-    /// High-speed MEM-AP word-aligned write (`ARM_OP_MEM_WRITE 0x04`), pipelined when multi-frame.
+    /// Word-aligned MEM-AP write. Build data frames as the transport consumes them.
     pub fn arm_mem_write(
         &mut self,
         clock_hz: u32,
@@ -735,42 +751,25 @@ impl Session {
                     .into(),
             ));
         }
-        let words = (data.len() / 4) as u32;
-        let max_words = self.arm_mem_max_words_per_frame() as u32;
-        if words <= max_words {
-            let mut payload = Vec::with_capacity(13 + data.len());
-            payload.push(ARM_OP_MEM_WRITE);
-            payload.extend_from_slice(&clock_hz.to_le_bytes());
-            payload.extend_from_slice(&address.to_le_bytes());
-            payload.extend_from_slice(&(words as u16).to_le_bytes());
-            payload.extend_from_slice(&[ap, 0]);
-            payload.extend_from_slice(data);
+        let bytes = u32::try_from(data.len())
+            .ok()
+            .filter(|n| address.checked_add(n - 1).is_some())
+            .ok_or_else(|| ProberError::Protocol("ARM MEM-AP write range overflows".into()))?;
+        let max_words = self.arm_mem_max_words_per_frame();
+        let mut requests = arm_mem_frames(clock_hz, ap, address, bytes / 4, max_words, Some(data));
+        if data.len() / 4 <= max_words {
+            let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
-            check_arm_basic(ARM_OP_MEM_WRITE, &response, 2, "ARM MEM-AP write failed")?;
+            check_arm_basic(
+                ARM_OP_MEM_WRITE,
+                &response,
+                expected,
+                "ARM MEM-AP write failed",
+            )?;
             return Ok(());
         }
-
-        let mut requests = Vec::new();
-        let mut cursor = 0u32;
-        while cursor < words {
-            let chunk = (words - cursor).min(max_words) as u16;
-            let byte_off = (cursor as usize) * 4;
-            let byte_len = usize::from(chunk) * 4;
-            let addr = address.wrapping_add(byte_off as u32);
-            let mut payload = Vec::with_capacity(13 + byte_len);
-            payload.push(ARM_OP_MEM_WRITE);
-            payload.extend_from_slice(&clock_hz.to_le_bytes());
-            payload.extend_from_slice(&addr.to_le_bytes());
-            payload.extend_from_slice(&chunk.to_le_bytes());
-            payload.extend_from_slice(&[ap, 0]);
-            payload.extend_from_slice(&data[byte_off..byte_off + byte_len]);
-            requests.push((payload, 2));
-            cursor += u32::from(chunk);
-        }
-
-        let mut iter = requests.into_iter();
         self.transport
-            .exchange_queued(TUNNEL_ARM, &mut iter, &mut |_reply| {})?;
+            .exchange_queued(TUNNEL_ARM, &mut requests, &mut |_| {})?;
         Ok(())
     }
 
@@ -1706,6 +1705,43 @@ mod tests {
             assert_eq!(result.is_ok(), second == 1);
             assert_eq!(count, if second == 1 { 2 } else { 1 });
         }
+    }
+
+    #[test]
+    fn arm_mem_frames_keep_offsets_data_and_final_short_word() {
+        let data: Vec<u8> = (0..36).collect();
+        for write in [None, Some(data.as_slice())] {
+            let mut frames = arm_mem_frames(20_000_000, 1, 0x2000_0000, 9, 4, write);
+            for start in [0, 16, 32] {
+                let (q, expected) = frames.next().unwrap();
+                let len = 16.min(36 - start);
+                assert_eq!(q[0], if write.is_some() { 4 } else { 3 });
+                assert_eq!(&q[1..5], &20_000_000u32.to_le_bytes());
+                assert_eq!(&q[5..9], &(0x2000_0000u32 + start as u32).to_le_bytes());
+                assert_eq!(&q[9..13], &[(len / 4) as u8, 0, 1, 0]);
+                if write.is_some() {
+                    assert_eq!(&q[13..], &data[start..start + len]);
+                    assert_eq!(expected, 2);
+                } else {
+                    assert_eq!(q.len(), 13);
+                    assert_eq!(expected, 2 + len);
+                }
+            }
+            assert!(frames.next().is_none());
+        }
+    }
+
+    #[test]
+    fn arm_mem_rejects_wrapping_ranges_before_sending() {
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: Vec::new(),
+        }));
+        s.init().unwrap();
+        assert!(s.arm_mem_read(4_000_000, 0, 0xffff_fffc, 1).is_ok());
+        assert!(s.arm_mem_read(4_000_000, 0, 0xffff_fffc, 2).is_err());
+        assert!(s.arm_mem_read(4_000_000, 0, 0, u32::MAX).is_err());
+        assert!(s.arm_mem_write(4_000_000, 0, 0xffff_fffc, &[0; 8]).is_err());
     }
 
     #[test]
