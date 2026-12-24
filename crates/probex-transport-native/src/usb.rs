@@ -723,10 +723,52 @@ impl TunnelTransport for UsbTransport {
             } else {
                 2
             };
-            let mut pending = VecDeque::with_capacity(limit);
+            // TCP accepts consecutive V2 requests in one write. Keep four
+            // independently tagged MEM_READs in flight, then replace each
+            // credit as its response arrives. Never widen the write window.
+            const ARM_READ_WINDOW: usize = 4;
+            let maximum = self.max_payload;
+            let is_read = |(q, expected): &(Vec<u8>, usize)| {
+                q.len() == 13
+                    && q[0] == 0x03
+                    && q[12] == 0
+                    && *expected > 2
+                    && *expected <= maximum + 2
+                    && *expected == 2 + usize::from(u16::from_le_bytes([q[9], q[10]])) * 4
+            };
+            let mut streaming = tunnel == probex_core::TUNNEL_ARM
+                && instance == 0
+                && matches!(self.writer, TransportWriter::Tcp(_))
+                && self.max_payload >= 12;
+            let mut pending = VecDeque::with_capacity(ARM_READ_WINDOW);
+            if streaming {
+                let mut batch = [const { Vec::new() }; ARM_READ_WINDOW];
+                for slot in &mut batch {
+                    let Some((q, expected)) = requests.next_if(is_read) else {
+                        break;
+                    };
+                    pending.push_back((q[0], expected));
+                    *slot = q;
+                }
+                if !pending.is_empty() {
+                    let frames = batch.each_ref().map(Vec::as_slice);
+                    self.write_short_window(
+                        tunnel,
+                        &frames[..pending.len()],
+                        &mut Vec::with_capacity(ARM_READ_WINDOW * (FRAME_HEADER + 12)),
+                    )?;
+                }
+                streaming = pending.len() == batch.len();
+            }
             let mut error = None;
             loop {
-                while pending.len() < limit && error.is_none() {
+                while error.is_none() && pending.len() < ARM_READ_WINDOW {
+                    if streaming && !requests.peek().is_some_and(is_read) {
+                        streaming = false;
+                    }
+                    if !streaming && pending.len() >= limit {
+                        break;
+                    }
                     let Some((payload, expected)) = requests.next() else {
                         break;
                     };
@@ -1083,6 +1125,67 @@ impl TunnelTransport for UsbTransport {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tcp_arm_read_window_slides_then_drains_after_a_fault() {
+        use super::{TunnelTransport, UsbTransport};
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::time::Duration;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let timeout = Duration::from_secs(3);
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            sock.set_read_timeout(Some(timeout)).unwrap();
+            let receive = |sock: &mut TcpStream, tag: u16| {
+                let mut q = [0; 20];
+                sock.read_exact(&mut q).unwrap();
+                let [lo, hi] = tag.to_le_bytes();
+                assert_eq!(&q[..8], &[3, 0, lo, hi, 12, 0, 3, 0]);
+                assert_eq!(&q[16..], &[1, 0, 0, 0]);
+            };
+            // Withhold replies until all four tags arrive. One reply must
+            // release the fifth request without waiting for the next three.
+            for tag in [65535, 1, 2, 3] {
+                receive(&mut sock, tag);
+            }
+            sock.write_all(&[3, 1, 255, 255, 4, 0, 3, 0, 11, 22, 33, 44])
+                .unwrap();
+            receive(&mut sock, 4);
+            sock.write_all(&[3, 5, 1, 0, 0, 0, 3, 8]).unwrap();
+            for tag in [2, 3, 4] {
+                sock.write_all(&[3, 1, tag, 0, 4, 0, 3, 0, 1, 2, 3, 4])
+                    .unwrap();
+            }
+            // The sixth read must never be sent. A write has its own tag.
+            let mut write = [0; 24];
+            sock.read_exact(&mut write).unwrap();
+            assert_eq!(&write[..8], &[3, 0, 5, 0, 16, 0, 4, 0]);
+            sock.write_all(&[3, 1, 5, 0, 0, 0, 4, 0]).unwrap();
+        });
+        let mut tr = UsbTransport::open(&format!("tcp://{addr}"), timeout).unwrap();
+        tr.next_tag = u16::MAX;
+        let mut requests = (0..8).map(|i| (vec![3, 0, 9, 61, 0, i * 4, 0, 0, 32, 1, 0, 0, 0], 6));
+        let mut out = Vec::new();
+        let error = tr
+            .exchange_queued(3, &mut requests, &mut |r| out.push(r))
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            super::TransportError::ProtocolStatus { status: 8, .. }
+        ));
+        assert_eq!(out, [vec![3, 0, 11, 22, 33, 44]]);
+        assert!(tr.pending_tags.is_empty());
+        let mut writes = std::iter::once((
+            vec![4, 0, 9, 61, 0, 0, 0, 0, 32, 1, 0, 0, 0, 7, 8, 9, 10],
+            2,
+        ));
+        tr.exchange_queued(3, &mut writes, &mut |r| assert_eq!(r, [4, 0]))
+            .unwrap();
+        server.join().unwrap();
+    }
+
     #[test]
     fn tcp_stream_proxy_exchanges_frames_including_fragmented_and_8k_replies() {
         use std::io::{Read, Write};
