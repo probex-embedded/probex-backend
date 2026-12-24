@@ -206,6 +206,37 @@ pub(super) fn supply_ram(devices: &mut [Device]) -> Result<(), String> {
     Ok(())
 }
 
+// Intersect the declared work area with contiguous SRAM. Keep disjoint
+// windows visible to validation, including possible Secure aliases.
+pub(super) fn normalize_work_ram(devices: &mut [Device]) {
+    for device in devices {
+        let mut blocks = Vec::<(u64, u64)>::new();
+        let mut regions = device.ram_regions.clone();
+        regions.sort_unstable_by_key(|r| r.start);
+        for region in regions {
+            let start = u64::from(region.start);
+            if let Some((_, end)) = blocks.last_mut().filter(|(_, end)| start <= *end) {
+                *end = (*end).max(region.end());
+            } else {
+                blocks.push((start, region.end()));
+            }
+        }
+        for work in device.banks.iter_mut().filter_map(|bank| bank.ram.as_mut()) {
+            let overlap = blocks.iter().filter_map(|&(start, end)| {
+                let start = start.max(u64::from(work.start));
+                let end = end.min(work.end());
+                (start < end).then(|| super::Range {
+                    start: start as u32,
+                    size: (end - start) as u32,
+                })
+            });
+            if let Some(best) = overlap.max_by_key(|r| r.size) {
+                *work = best;
+            }
+        }
+    }
+}
+
 pub(super) fn devices() -> Result<&'static [Device], String> {
     static DEVICES: OnceLock<Result<Vec<Device>, String>> = OnceLock::new();
     DEVICES

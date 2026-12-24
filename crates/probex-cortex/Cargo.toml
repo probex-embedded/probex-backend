@@ -31,3 +31,12 @@ roxmltree = { version = "0.20", optional = true }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "probex-catalog"
+path = "src/bin/probex-catalog.rs"
+required-features = ["bundled-catalog"]
+
+[[example]]
+name = "script_inventory"
+required-features = ["bundled-catalog"]

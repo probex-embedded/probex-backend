@@ -369,46 +369,40 @@ fn run_selected_loader(
             ));
         }
     }
-    arm.with_flash_work_area(
-        loader,
-        &layout,
-        core_may_have_fpu(&settings.core),
-        core_has_cache(&settings.core),
-        |arm| {
-            arm.upload_loader(loader, &layout)?;
-            arm.phase(loader, &layout, settings.cpu_hz, mode as u32, |arm| {
-                for (index, (sector, bytes)) in sectors.iter().zip(contents).enumerate() {
-                    let stage = if mode == 1 { "Erase" } else { "Program" };
-                    arm.check_cancel()?;
-                    report(Progress::Stage(stage, index, sectors.len()));
-                    if mode == 1 {
+    arm.with_flash_work_area(loader, &layout, &settings.core, |arm| {
+        arm.upload_loader(loader, &layout)?;
+        arm.phase(loader, &layout, settings.cpu_hz, mode as u32, |arm| {
+            for (index, (sector, bytes)) in sectors.iter().zip(contents).enumerate() {
+                let stage = if mode == 1 { "Erase" } else { "Program" };
+                arm.check_cancel()?;
+                report(Progress::Stage(stage, index, sectors.len()));
+                if mode == 1 {
+                    arm.checked_call(
+                        loader,
+                        &layout,
+                        loader.erase_sector,
+                        [sector.region.start, 0, 0],
+                        loader.erase_ms,
+                    )?;
+                } else {
+                    for (address, data) in page_chunks(loader, sector.region, bytes) {
+                        arm.check_cancel()?;
+                        if data.iter().all(|&byte| byte == loader.erased) {
+                            continue;
+                        }
+                        arm.write(layout.buffer, data)?;
                         arm.checked_call(
                             loader,
                             &layout,
-                            loader.erase_sector,
-                            [sector.region.start, 0, 0],
-                            loader.erase_ms,
+                            loader.program_page,
+                            [address, data.len() as u32, layout.buffer],
+                            loader.program_ms,
                         )?;
-                    } else {
-                        for (address, data) in page_chunks(loader, sector.region, bytes) {
-                            arm.check_cancel()?;
-                            if data.iter().all(|&byte| byte == loader.erased) {
-                                continue;
-                            }
-                            arm.write(layout.buffer, data)?;
-                            arm.checked_call(
-                                loader,
-                                &layout,
-                                loader.program_page,
-                                [address, data.len() as u32, layout.buffer],
-                                loader.program_ms,
-                            )?;
-                            report(Progress::TransferredBytes(data.len()));
-                        }
+                        report(Progress::TransferredBytes(data.len()));
                     }
                 }
-                Ok(())
-            })
-        },
-    )
+            }
+            Ok(())
+        })
+    })
 }

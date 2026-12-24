@@ -75,6 +75,68 @@ NVMC `uncertain = true` tracking).
 | `probex-step` | `rv32` | on | Enables `hpm_step` backed by `rv32-breakpoint-step`. |
 | `probex-transport-native` | `usb-stop-trace` | off | Enables USB stop-timing trace instrumentation. |
 
+## Direct DFP & `PackStore` Host Integration
+
+Frontends (`probex-host-tools` and `probex-insight`) can load unmodified CMSIS `.pack` files,
+`<PackStem>.probex-ext.json` sidecars, and self-contained ProbeX pack directories through
+`probex_cortex::pack_store::PackStore` and `probex_cortex::profile::Profile`:
+
+### Native Desktop / CLI / GDBServer (`probex-host-tools`, `probex-insight` Tauri)
+
+```rust
+use std::path::Path;
+use probex_cortex::pack_store::PackStore;
+
+// 1. Start from bundled catalog (or PackStore::empty()) and layer user packs directory
+let mut store = PackStore::with_bundled();
+store.load_path(Path::new("/path/to/user-packs"))?;
+
+// 2. Feed structured DTOs to device picker / Tauri IPC
+let devices = store.device_summaries();
+
+// 3. Resolve a runnable Profile directly from the layered store (STM32H563ZITx is on AP 1)
+let profile = store.profile("STM32H563ZITx", Some("STMicroelectronics"), None, Some(1))?;
+
+// 4. Optional: query Ping-Pong / TrustZone / stack overrides for a selected bank
+let ext = store.loader_extension(&profile.device().banks[0]);
+```
+
+`PackStore::catalog` is an `Arc<Catalog>`. Keep its clone with the current
+selection. A later import leaves running sessions on their original catalog.
+Use `Profile::exact` for the full picker key (vendor, part, core, processor, AP).
+For requests that may omit fields, `Profile::from_selection` applies the
+provided filters before checking for ambiguity. With a full picker key,
+an absent processor selects an unnamed core.
+`Profile::load_target` also resolves installed board IDs, names and aliases. It
+uses AP to disambiguate profiles and allows a connection AP override on a
+unique target. `Profile::load_with_ap` always requires a matching AP.
+
+Use `Profile::bindings` for image routing. A GUI with an explicitly loaded
+FLM or DFP sequence can use `Device::bind_flash` to keep its manual work area,
+stack and script settings while applying the same routing constraints.
+
+Native GDB servers use `gdb_flash::Profile` for erase geometry and the memory
+map. Pass decoded erase and write packets to `gdb_flash::Transaction`. Call
+`reject` on a packet error and `finish` at vFlashDone, then prepare the batch.
+
+Native pack paths accept a single `.pack` or `.pdsc` file (with an optional
+`<stem>.probex-ext.json` sidecar), a `pack.json` manifest, its directory or
+a directory of packs. If importing a directory fails, the previous catalog
+remains available.
+
+### Browser WebUSB (`probex-insight` `web-cortex`, `wasm32-unknown-unknown`)
+
+```rust
+use probex_cortex::pack_store::PackStore;
+
+// Drag-and-drop an unmodified .pack (and optional probex-ext.json) in the browser — zero FS I/O
+let mut store = PackStore::with_bundled();
+store.load_pack_bytes("Vendor.Family_DFP.pack", &pack_bytes, optional_ext_json)?;
+
+let devices = store.device_summaries(); // Serialize straight to JS
+let profile = store.profile("PartName", None, None, None)?;
+```
+
 ## Standard Update Workflow
 
 1. Make changes in `probex-backend` on a branch.

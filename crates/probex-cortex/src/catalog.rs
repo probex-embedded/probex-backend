@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use std::{
+    borrow::Cow,
     fs::File,
     io::{Cursor, Read, Seek},
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
 
+use probex_targets::catalog::BoardSpec;
 use roxmltree::{Document, Node};
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +26,8 @@ pub use audit::audit_scripts;
 #[cfg(feature = "bundled-catalog")]
 use super::flm::{Loader, PinnedLayout};
 use super::{number, Range};
+#[cfg(feature = "bundled-catalog")]
+use crate::bundled_assets;
 pub use crate::types::read_file;
 pub use crate::types::{Bank, DfpFlashBlock, DfpFlashRegion};
 use crate::types::{FlashOwnership, Origin, Source};
@@ -32,8 +36,6 @@ const MAX_DESCRIPTION: usize = 32 * 1024 * 1024;
 const MAX_LOADER: usize = 8 * 1024 * 1024;
 const MAX_NESTED_PACK: usize = 64 * 1024 * 1024;
 
-#[cfg(feature = "bundled-catalog")]
-const STM32U3A6_FILE: &str = "ProbeX-STM32U396-U3A6-1536K.FLM";
 #[cfg(feature = "bundled-catalog")]
 const STM32U3A6_FLASH: Range = Range {
     start: 0x0800_0000,
@@ -44,18 +46,12 @@ const STM32U3A6_FLASH: Range = Range {
 const RT685_AUD_PART: &str = "MIMXRT685SFVKB";
 #[cfg(feature = "bundled-catalog")]
 const RT685_AUD_FILE: &str = "MIMXRT6XX_FLEXSPI_B_SFDP_QSPI.FLM";
-#[cfg(feature = "bundled-catalog")]
-const RT685_AUD_SECURE_FILE: &str = "MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM";
-#[cfg(feature = "bundled-catalog")]
-const RT685_AUD_SECURE_LOADER: &[u8] =
-    include_bytes!("../../../assets/nxp-rt685-aud/MIMXRT6XX_FLEXSPI_B_SFDP_QSPI_S.FLM");
 
 #[cfg(feature = "bundled-catalog")]
 struct Rt11xxBoard {
     part: &'static str,
     nor: &'static str,
-    filename: &'static str,
-    loader: &'static [u8],
+    asset_id: u16,
 }
 
 #[cfg(feature = "bundled-catalog")]
@@ -63,20 +59,17 @@ const RT11XX_BOARDS: [Rt11xxBoard; 3] = [
     Rt11xxBoard {
         part: "MIMXRT1166DVM6A",
         nor: "RT1160-EVK · IS25WP128",
-        filename: "ProbeX-RT1160-EVK-FlexSPI1.FLM",
-        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1160-EVK-FlexSPI1.FLM"),
+        asset_id: bundled_assets::ASSET_RT1160_EVK_FLEXSPI1,
     },
     Rt11xxBoard {
         part: "MIMXRT1176AVM8A",
         nor: "RT1170-EVK · IS25WP128",
-        filename: "ProbeX-RT1170-EVK-FlexSPI1.FLM",
-        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1170-EVK-FlexSPI1.FLM"),
+        asset_id: bundled_assets::ASSET_RT1170_EVK_FLEXSPI1,
     },
     Rt11xxBoard {
         part: "MIMXRT1176DVMAB",
         nor: "RT1170-EVKB · W25Q512NW",
-        filename: "ProbeX-RT1170-EVKB-FlexSPI1.FLM",
-        loader: include_bytes!("../../../assets/rt11xx-flexspi/ProbeX-RT1170-EVKB-FlexSPI1.FLM"),
+        asset_id: bundled_assets::ASSET_RT1170_EVKB_FLEXSPI1,
     },
 ];
 
@@ -97,72 +90,36 @@ const STM32F1_FLASH: [(&str, &[u8]); 3] = [
 ];
 
 #[cfg(feature = "bundled-catalog")]
-const STM32_RADIO_FLASH: [(&str, &[u8]); 6] = [
-    (
-        "ProbeX-STM32WB05.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB05.FLM"),
-    ),
-    (
-        "ProbeX-STM32WB06-07.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB06-07.FLM"),
-    ),
-    (
-        "ProbeX-STM32WB09.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WB09.FLM"),
-    ),
-    (
-        "ProbeX-STM32WL3.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL3.FLM"),
-    ),
-    (
-        "ProbeX-STM32WL43-256K.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL43-256K.FLM"),
-    ),
-    (
-        "ProbeX-STM32WL43-512K.FLM",
-        include_bytes!("../../../assets/stm32-radio-flash/ProbeX-STM32WL43-512K.FLM"),
-    ),
+const STM32_RADIO_ASSETS: [u16; 6] = [
+    bundled_assets::ASSET_STM32WB05,
+    bundled_assets::ASSET_STM32WB06_07,
+    bundled_assets::ASSET_STM32WB09,
+    bundled_assets::ASSET_STM32WL3,
+    bundled_assets::ASSET_STM32WL43_256K,
+    bundled_assets::ASSET_STM32WL43_512K,
 ];
 
 #[cfg(feature = "bundled-catalog")]
-const STM32H7_FLASH: [(&str, &[u8]); 4] = [
-    (
-        "ProbeX-STM32H72-73.FLM",
-        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H72-73.FLM"),
-    ),
-    (
-        "ProbeX-STM32H750.FLM",
-        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H750.FLM"),
-    ),
-    (
-        "ProbeX-STM32H7A3-B3.FLM",
-        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7A3-B3.FLM"),
-    ),
-    (
-        "ProbeX-STM32H7B0.FLM",
-        include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7B0.FLM"),
-    ),
+const STM32H7_ASSETS: [u16; 4] = [
+    bundled_assets::ASSET_STM32H7_72_73,
+    bundled_assets::ASSET_STM32H7_50,
+    bundled_assets::ASSET_STM32H7_A3_B3,
+    bundled_assets::ASSET_STM32H7_B0,
 ];
 
 #[cfg(feature = "bundled-catalog")]
-const STM32H7RS_BOOT: (&str, &[u8]) = (
-    "ProbeX-STM32H7RS-Boot.FLM",
-    include_bytes!("../../../assets/stm32h7-flash/ProbeX-STM32H7RS-Boot.FLM"),
-);
-
-#[cfg(feature = "bundled-catalog")]
-const STM32H7RS_XSPI: [(&str, &str, &str, &[u8]); 2] = [
+const STM32H7RS_XSPI: [(&str, &str, &str, u16); 2] = [
     (
         "STM32H7S3L8Hx",
         "NUCLEO-H7S3L8",
         "MX25UW25645G",
-        include_bytes!("../../../assets/stm32h7-flash/NUCLEO-H7S3L8-MX25UW25645G.FLM"),
+        bundled_assets::ASSET_STM32H7S3_XSPI,
     ),
     (
         "STM32H7S7L8HxH",
         "STM32H7S78-DK",
         "MX66UW1G45G",
-        include_bytes!("../../../assets/stm32h7-flash/STM32H7S78-DK-MX66UW1G45G.FLM"),
+        bundled_assets::ASSET_STM32H7S7_XSPI,
     ),
 ];
 
@@ -176,16 +133,16 @@ fn stm32f1_algorithm(id: u16) -> (&'static str, &'static [u8]) {
 }
 
 #[cfg(feature = "bundled-catalog")]
-const STM32N6_XSPI: [(&str, &str, &[u8]); 2] = [
+const STM32N6_XSPI: [(&str, &str, u16); 2] = [
     (
         "NUCLEO-N657X0-Q",
         "MX25UM51245G",
-        include_bytes!("../../../assets/stm32n6-xspi/NUCLEO-N657X0-Q-MX25UM51245G.FLM"),
+        bundled_assets::ASSET_STM32N6_NUCLEO_XSPI,
     ),
     (
         "STM32N6570-DK",
         "MX66UW1G45G",
-        include_bytes!("../../../assets/stm32n6-xspi/STM32N6570-DK-MX66UW1G45G.FLM"),
+        bundled_assets::ASSET_STM32N6_DK_XSPI,
     ),
 ];
 
@@ -282,12 +239,9 @@ const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 15] = [
 #[cfg(feature = "bundled-catalog")]
 struct NsingLoader {
     families: &'static [&'static str],
-    #[allow(dead_code)]
-    source: &'static str,
     size: u32,
     ram_size: u32,
-    filename: &'static str,
-    bytes: &'static [u8],
+    asset_id: u16,
 }
 
 const NSING_H47H48_SOURCE: &str = "ProbeX N32H47x/48x";
@@ -304,8 +258,6 @@ const NSING_H76_RAM: Range = Range {
     size: 0x8000,
 };
 #[cfg(feature = "bundled-catalog")]
-const NSING_H76_FILE: &str = "ProbeX-N32H76x-Code.FLM";
-#[cfg(feature = "bundled-catalog")]
 const NSING_H76_SCRIPT: &str = "nsing-h76/board.hpscript";
 #[cfg(feature = "bundled-catalog")]
 const XHSC_EFM_RAM: Range = Range {
@@ -318,274 +270,153 @@ const XHSC_EFM_SCRIPT: &str = "scripts/XHSC/hc32-efm-attach.hpscript";
 #[cfg(feature = "bundled-catalog")]
 struct XhscEfm {
     family: &'static str,
-    #[allow(dead_code)]
-    label: &'static str,
-    filename: &'static str,
     size: u32,
-    bytes: &'static [u8],
+    asset_id: u16,
 }
 
 #[cfg(feature = "bundled-catalog")]
 const XHSC_EFM: [XhscEfm; 3] = [
     XhscEfm {
         family: "HC32F467-Series",
-        label: "ProbeX HC32F467 Code Flash",
-        filename: "ProbeX-HC32F467-Code.FLM",
         size: 1 << 20,
-        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F467-Code.FLM"),
+        asset_id: bundled_assets::ASSET_XHSC_HC32F467,
     },
     XhscEfm {
         family: "HC32F4A2-Series",
-        label: "ProbeX HC32F4A2 Code Flash",
-        filename: "ProbeX-HC32F4A2-Code.FLM",
         size: 2 << 20,
-        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F4A2-Code.FLM"),
+        asset_id: bundled_assets::ASSET_XHSC_HC32F4A2,
     },
     XhscEfm {
         family: "HC32F4A8-Series",
-        label: "ProbeX HC32F4A8 Code Flash",
-        filename: "ProbeX-HC32F4A8-Code.FLM",
         size: 2 << 20,
-        bytes: include_bytes!("../../../assets/xhsc-efm/ProbeX-HC32F4A8-Code.FLM"),
+        asset_id: bundled_assets::ASSET_XHSC_HC32F4A8,
     },
 ];
-#[cfg(feature = "bundled-catalog")]
-const RA_LOW_POWER: [(&str, &[u8]); 7] = [
-    (
-        "ProbeX-RA0-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA0E3-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA0E3-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2L2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2L2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2A2-MF4.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A2-MF4.FLM"),
-    ),
-    (
-        "ProbeX-RA2A1-MF3.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA2A1-MF3.FLM"),
-    ),
-    (
-        "ProbeX-RA4-M4-MF3.FLM",
-        include_bytes!("../../../assets/renesas-mf4/ProbeX-RA4-M4-MF3.FLM"),
-    ),
-];
-#[cfg(feature = "bundled-catalog")]
-const RA_FACI: [(&str, &[u8]); 10] = [
-    (
-        "ProbeX-RA6-M4-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA6-M4-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA4-RA6-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-RA6-MF40-Dual-Upper.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA8-MF40-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA8-MF40-Dual-Upper.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Linear.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Linear.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Dual-Lower.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Lower.FLM"),
-    ),
-    (
-        "ProbeX-RA4-MF4-Dual-Upper.FLM",
-        include_bytes!("../../../assets/renesas-mf40/ProbeX-RA4-MF4-Dual-Upper.FLM"),
-    ),
-];
 pub const RA_FACI_SECOND_BANK: u32 = 0x0020_0000;
+#[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_PARTS: [&str; 4] = ["R7KA8D2KF", "R7KA8M2JF", "R7KA8P1KF", "R7KA8T2LF"];
+#[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_BASE: u32 = 0x0200_0000;
 #[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_SIZE: u32 = 0x0010_0000;
-#[cfg(feature = "bundled-catalog")]
-const RA8_MRAM_FILE: &str = "ProbeX-RA8-Code-MRAM.FLM";
 
 #[cfg(feature = "bundled-catalog")]
 const NSING_LOADERS: [NsingLoader; 19] = [
     NsingLoader {
         families: &["N32G05x"],
-        source: "ProbeX N32G05x",
         size: 128 << 10,
         ram_size: 0x4000,
-        filename: "ProbeX-N32G05x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G05x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE,
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
-        source: "ProbeX N32G401/G430",
         size: 32 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G401-G430-32.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-32.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 1,
     },
     NsingLoader {
         families: &["N32G401", "N32G430"],
-        source: "ProbeX N32G401/G430",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G401-G430-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32G401-G430-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 2,
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455"],
-        source: "ProbeX N32A455/G45x",
         size: 128 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 3,
     },
     NsingLoader {
         families: &["N32G451", "N32G452", "N32G455", "N32G457"],
-        source: "ProbeX N32A455/G45x",
         size: 256 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-256.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-256.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 4,
     },
     NsingLoader {
         families: &["N32A455", "N32G451", "N32G452", "N32G455", "N32G457"],
-        source: "ProbeX N32A455/G45x",
         size: 512 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32A455-G45x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g4/ProbeX-N32A455-G45x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 5,
     },
     NsingLoader {
         families: &["N32G003"],
-        source: "ProbeX N32G003",
         size: 16 << 10,
         ram_size: 0xc00,
-        filename: "ProbeX-N32G003-16.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-16.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 6,
     },
     NsingLoader {
         families: &["N32G003"],
-        source: "ProbeX N32G003",
         size: 59 * 512,
         ram_size: 0xc00,
-        filename: "ProbeX-N32G003-29.5.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G003-29.5.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 7,
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
-        source: "ProbeX N32G03x",
         size: 32 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G03x-32.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-32.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 8,
     },
     NsingLoader {
         families: &["N32G030", "N32G031", "N32G032"],
-        source: "ProbeX N32G03x",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G03x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G03x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 9,
     },
     NsingLoader {
         families: &["N32G033", "N32M012", "N32M016"],
-        source: "ProbeX N32G033",
         size: 64 << 10,
         ram_size: 0x1000,
-        filename: "ProbeX-N32G033-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g0/ProbeX-N32G033-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 10,
     },
     NsingLoader {
         families: &["N32G41x"],
-        source: "ProbeX N32G41x",
         size: 64 << 10,
         ram_size: 16 << 10,
-        filename: "ProbeX-N32G41x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 11,
     },
     NsingLoader {
         families: &["N32G41x"],
-        source: "ProbeX N32G41x",
         size: 128 << 10,
         ram_size: 24 << 10,
-        filename: "ProbeX-N32G41x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-g41x/ProbeX-N32G41x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 12,
     },
     NsingLoader {
         families: &["N32H473", "N32H474"],
-        source: NSING_H47H48_SOURCE,
         size: 256 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H47x-H48x-256.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-256.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 13,
     },
     NsingLoader {
         families: &[
             "N32H473", "N32H474", "N32H475", "N32H481", "N32H482", "N32H487", "N32H488",
         ],
-        source: NSING_H47H48_SOURCE,
         size: 512 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H47x-H48x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h47h48/ProbeX-N32H47x-H48x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 14,
     },
     NsingLoader {
         families: &["N32H49x"],
-        source: "ProbeX N32H49x",
         size: 512 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H49x-512.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-512.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 15,
     },
     NsingLoader {
         families: &["N32H49x"],
-        source: "ProbeX N32H49x",
         size: 1024 << 10,
         ram_size: 0x3000,
-        filename: "ProbeX-N32H49x-1024.FLM",
-        bytes: include_bytes!("../../../assets/nsing-h49x/ProbeX-N32H49x-1024.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 16,
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
-        source: "ProbeX N32L43x",
         size: 64 << 10,
         ram_size: 16 << 10,
-        filename: "ProbeX-N32L43x-64.FLM",
-        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-64.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 17,
     },
     NsingLoader {
         families: &["N32L433", "N32L436"],
-        source: "ProbeX N32L43x",
         size: 128 << 10,
         ram_size: 24 << 10,
-        filename: "ProbeX-N32L43x-128.FLM",
-        bytes: include_bytes!("../../../assets/nsing-l43x/ProbeX-N32L43x-128.FLM"),
+        asset_id: bundled_assets::ASSET_NSING_BASE + 18,
     },
 ];
 
@@ -662,36 +493,14 @@ impl Bank {
                 self.loader.split('/').next().unwrap_or("STM32 DFP")
             }
             Origin::Bundled(Source::Gd32e23x) => "ProbeX GD32E23x",
-            Origin::Bundled(Source::Nxp) | Origin::Rt685AudSecure => "NXP MCUXpresso SDK",
+            Origin::Bundled(Source::Nxp) => "NXP MCUXpresso SDK",
             Origin::Bundled(Source::Inventory) => "CMSIS Device Family Pack",
             Origin::Stm32F1(_) => "ProbeX STM32F1",
-            Origin::Stm32H7(_) => "ProbeX STM32H7 Main Flash",
-            Origin::Stm32H7RsBoot => "ProbeX STM32H7RS Boot Flash",
-            Origin::Stm32H7RsXspi(_) => "ProbeX STM32H7RS XSPI2",
-            Origin::Stm32Radio(3) => "ProbeX STM32WL3",
-            Origin::Stm32Radio(4 | 5) => "ProbeX STM32WL43",
-            Origin::Stm32Radio(_) => "ProbeX STM32WB0",
-            Origin::Stm32N6(_) => "ProbeX STM32N6 XSPI",
-            Origin::Stm32U3a6 => "ProbeX STM32U396/U3A6",
-            Origin::Rt11xx(_) => "ProbeX i.MX RT11xx FlexSPI1",
-            #[cfg(feature = "bundled-catalog")]
-            Origin::NsingFlash(index) => NSING_LOADERS[index].source,
-            #[cfg(not(feature = "bundled-catalog"))]
-            Origin::NsingFlash(_) => "ProbeX NSING code flash",
-            Origin::NsingH76 => "ProbeX N32H76x Code Flash",
-            #[cfg(feature = "bundled-catalog")]
-            Origin::XhscEfm(index) => XHSC_EFM[index].label,
-            #[cfg(not(feature = "bundled-catalog"))]
-            Origin::XhscEfm(_) => "ProbeX XHSC EFM",
+            Origin::Asset(id) => crate::bundled_assets::source_label(id),
             #[cfg(feature = "bundled-catalog")]
             Origin::Gd32MainFlash(index) => GD32_MAIN_FLASH[index].0,
             #[cfg(not(feature = "bundled-catalog"))]
             Origin::Gd32MainFlash(_) => "ProbeX GD32 main flash",
-            Origin::RenesasLowPower(5..) => "ProbeX Renesas MF3",
-            Origin::RenesasLowPower(_) => "ProbeX Renesas MF4",
-            Origin::RenesasFaci(7..) => "ProbeX Renesas MF4 FACI",
-            Origin::RenesasFaci(_) => "ProbeX Renesas MF40",
-            Origin::RenesasRa8Mram => "ProbeX Renesas RA8 Code MRAM",
             Origin::WchF1(_) => "ch32-rs / probe-rs",
             Origin::Pyocd(_) | Origin::Psoc6 => "pyOCD 0.46.1",
         }
@@ -728,7 +537,19 @@ pub struct Device {
     pub ap: u8,
 }
 
+pub(crate) type DeviceKey = (String, String, String, Option<String>, u8);
+
 impl Device {
+    pub(crate) fn key(&self) -> DeviceKey {
+        (
+            self.vendor.clone(),
+            self.name.to_ascii_uppercase(),
+            self.core.clone(),
+            self.processor.clone(),
+            self.ap,
+        )
+    }
+
     #[cfg(feature = "bundled-catalog")]
     fn bind_stm32h7rs(&mut self) {
         let boot_flash = Range {
@@ -752,16 +573,21 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
-            loader: STM32H7RS_BOOT.0.into(),
+            loader: bundled_assets::get(bundled_assets::ASSET_STM32H7RS_BOOT)
+                .expect("STM32H7RS boot asset")
+                .filename
+                .into(),
             ownership: FlashOwnership::Unknown,
-            origin: Origin::Stm32H7RsBoot,
+            origin: Origin::Asset(bundled_assets::ASSET_STM32H7RS_BOOT),
         });
-        for (index, (part, board, chip, bytes)) in STM32H7RS_XSPI.iter().enumerate() {
-            if self.name != *part {
+        for &(part, board, chip, asset_id) in &STM32H7RS_XSPI {
+            if self.name != part {
                 continue;
             }
-            let loader = Loader::parse(bytes).expect("bundled STM32H7RS board Flashloader");
+            let asset = bundled_assets::get(asset_id).expect("STM32H7RS XSPI asset");
+            let loader = Loader::parse(asset.bytes).expect("bundled STM32H7RS board Flashloader");
             let name = format!("XSPI2 · {chip}");
             self.banks.push(Bank {
                 name: name.clone(),
@@ -775,10 +601,11 @@ impl Device {
                 setup: None,
                 board_profile: Some(format!("{board} · {name}")),
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
-                loader: format!("{board}-{chip}.FLM"),
+                loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::Stm32H7RsXspi(index),
+                origin: Origin::Asset(asset_id),
             });
         }
     }
@@ -820,10 +647,14 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
-            loader: STM32H7_FLASH[index].0.into(),
+            loader: bundled_assets::get(STM32H7_ASSETS[index])
+                .expect("STM32H7 asset")
+                .filename
+                .into(),
             ownership: FlashOwnership::Unknown,
-            origin: Origin::Stm32H7(index),
+            origin: Origin::Asset(STM32H7_ASSETS[index]),
         });
     }
 
@@ -867,10 +698,14 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
-            loader: STM32_RADIO_FLASH[index].0.into(),
+            loader: bundled_assets::get(STM32_RADIO_ASSETS[index])
+                .expect("STM32 radio asset")
+                .filename
+                .into(),
             ownership: FlashOwnership::Unknown,
-            origin: Origin::Stm32Radio(index),
+            origin: Origin::Asset(STM32_RADIO_ASSETS[index]),
         });
     }
 
@@ -900,10 +735,14 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
-            loader: STM32_RADIO_FLASH[index].0.into(),
+            loader: bundled_assets::get(STM32_RADIO_ASSETS[index])
+                .expect("STM32 radio asset")
+                .filename
+                .into(),
             ownership: FlashOwnership::Unknown,
-            origin: Origin::Stm32Radio(index),
+            origin: Origin::Asset(STM32_RADIO_ASSETS[index]),
         });
     }
 
@@ -927,10 +766,14 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
-            loader: STM32U3A6_FILE.into(),
+            loader: bundled_assets::get(bundled_assets::ASSET_STM32U3A6)
+                .expect("STM32U3A6 asset")
+                .filename
+                .into(),
             ownership: FlashOwnership::Unknown,
-            origin: Origin::Stm32U3a6,
+            origin: Origin::Asset(bundled_assets::ASSET_STM32U3A6),
         });
     }
 
@@ -982,6 +825,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: stm32f1_algorithm(id).0.into(),
             ownership: FlashOwnership::Unknown,
@@ -1036,22 +880,29 @@ impl Device {
         };
         let half = (size & !0xffff) / 2;
         let upper = base + RA_FACI_SECOND_BANK;
-        let bank = |index: usize, name: &str, start, size, default| Bank {
-            name: name.into(),
-            start,
-            size: Some(size),
-            default,
-            ram: Some(Range {
-                start: ram,
-                size: 0x2000,
-            }),
-            setup: None,
-            board_profile: None,
-            internal_board_flash: false,
-            stack_bytes: None,
-            loader: RA_FACI[index].0.into(),
-            ownership: FlashOwnership::Unknown,
-            origin: Origin::RenesasFaci(index),
+        let bank = |index: usize, name: &str, start, size, default| {
+            let asset_id = bundled_assets::ASSET_RA_FACI_BASE + index as u16;
+            Bank {
+                name: name.into(),
+                start,
+                size: Some(size),
+                default,
+                ram: Some(Range {
+                    start: ram,
+                    size: 0x2000,
+                }),
+                setup: None,
+                board_profile: None,
+                internal_board_flash: false,
+                routing: None,
+                stack_bytes: None,
+                loader: bundled_assets::get(asset_id)
+                    .expect("RA FACI asset")
+                    .filename
+                    .into(),
+                ownership: FlashOwnership::Unknown,
+                origin: Origin::Asset(asset_id),
+            }
         };
         self.flash_regions
             .retain(|range| range.start != base && range.start != upper);
@@ -1103,9 +954,13 @@ impl Device {
         self.jtag_bypass_ir_bits().unwrap_or(0)
     }
 
-    // STM32 SWJ-DP is followed by the boundary-scan TAP on these families.
-    // See OpenOCD tcl/target/st/stm32*.cfg (cpu IR 4, bs IR 5).
     pub fn jtag_bypass_ir_bits(&self) -> Option<u8> {
+        // The built-in PSoC 6 has a second, 18-bit IOSS TAP on both cores.
+        if self.banks.iter().any(Bank::is_psoc6) {
+            return Some(18);
+        }
+        // STM32 SWJ-DP is followed by the boundary-scan TAP on these families.
+        // See OpenOCD tcl/target/st/stm32*.cfg (cpu IR 4, bs IR 5).
         if self.vendor != "STMicroelectronics" || self.jtag_debug == Some(false) {
             return None;
         }
@@ -1198,16 +1053,35 @@ struct LocalPack {
     path: PathBuf,
     descriptor: Option<String>,
     nested: Option<String>,
+    /// In-memory archive/file bytes for `Catalog::open_bytes` (works on `wasm32`
+    /// and browser WebUSB drag-and-drop without host filesystem I/O).
+    bytes: Option<Arc<[u8]>>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Catalog {
     local_packs: Vec<LocalPack>,
+    /// Board definitions supplied by installed packs and sidecars.
+    pub pack_boards: Vec<BoardSpec>,
     pub version: Option<String>,
     pub devices: Vec<Device>,
 }
 
 impl Catalog {
+    /// Find an installed board by its ID, name or alias. Later packs take precedence.
+    pub fn pack_board(&self, name: &str) -> Option<&BoardSpec> {
+        // A persisted ID must not be redirected by another board's alias.
+        self.pack_boards
+            .iter()
+            .find(|b| b.id.eq_ignore_ascii_case(name))
+            .or_else(|| {
+                self.pack_boards.iter().rev().find(|b| {
+                    b.name.eq_ignore_ascii_case(name)
+                        || b.aliases.iter().any(|a| a.eq_ignore_ascii_case(name))
+                })
+            })
+    }
+
     pub fn match_pack_device(
         &self,
         part: &str,
@@ -1241,20 +1115,86 @@ impl Catalog {
         parse_pdsc(&parse_xml(&xml)?, true, true)
     }
 
+    pub fn empty() -> Self {
+        Self {
+            local_packs: Vec::new(),
+            pack_boards: Vec::new(),
+            version: None,
+            devices: Vec::new(),
+        }
+    }
+
+    pub(crate) fn local_pack_count(&self) -> usize {
+        self.local_packs.len()
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_inner(path, None, false)
+    }
+
+    /// Open a `.pack`, `.zip`, `.pdsc`, or XML file including inventory-only
+    /// (RAM-only / no-FLM) Cortex-M devices for offline inspection.
+    pub fn open_with_inventory(path: &Path) -> Result<Self, String> {
+        Self::open_inner(path, None, true)
+    }
+
+    /// Open a `.pack`, `.zip`, `.pdsc`, `.xml`, `.flm`, or `.elf` directly from
+    /// in-memory bytes (portable across native and `wasm32-unknown-unknown`).
+    pub fn open_bytes(filename: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_inner(Path::new(filename), Some(bytes), false)
+    }
+
+    /// Open from in-memory bytes including inventory-only (RAM-only / no-FLM)
+    /// Cortex-M devices.
+    pub fn open_bytes_with_inventory(filename: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_inner(Path::new(filename), Some(bytes), true)
+    }
+
+    fn open_inner(
+        path: &Path,
+        bytes: Option<&[u8]>,
+        include_inventory: bool,
+    ) -> Result<Self, String> {
         let kind = path
             .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or("");
-        let (devices, version) = match kind.to_ascii_lowercase().as_str() {
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let read = |limit| match bytes {
+            Some(data) => Ok(Cow::Borrowed(data)),
+            None => read_file(path, limit).map(Cow::Owned),
+        };
+        let (devices, version) = match kind.as_str() {
             "flm" | "elf" => {
-                let bytes = read_file(path, MAX_LOADER)?;
-                let loader = super::flm::Loader::parse(&bytes)?;
+                let loader = super::flm::Loader::parse(&read(MAX_LOADER)?)?;
+                // Preserve existing selection keys for standalone file and upload callers.
+                let (vendor, family, name, core, flash_regions) = if bytes.is_some() {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&loader.name);
+                    (
+                        "Custom",
+                        "Flashloader",
+                        name,
+                        "Cortex-M",
+                        vec![loader.flash],
+                    )
+                } else {
+                    (
+                        "External",
+                        "CMSIS Flashloader",
+                        loader.name.as_str(),
+                        "",
+                        Vec::new(),
+                    )
+                };
                 let devices = vec![Device {
-                    vendor: "External".into(),
-                    family: "CMSIS Flashloader".into(),
-                    name: loader.name.clone(),
-                    core: String::new(),
+                    vendor: vendor.into(),
+                    family: family.into(),
+                    name: name.into(),
+                    core: core.into(),
                     processor: None,
                     clock_hz: None,
                     jtag_debug: None,
@@ -1263,7 +1203,7 @@ impl Catalog {
                     pack_url: None,
                     source_url: None,
                     flash_aliases: Vec::new(),
-                    flash_regions: Vec::new(),
+                    flash_regions,
                     ram_regions: Vec::new(),
                     dfp_flash: Vec::new(),
                     dfp_flash_error: None,
@@ -1277,6 +1217,7 @@ impl Catalog {
                         setup: None,
                         board_profile: None,
                         internal_board_flash: false,
+                        routing: None,
                         stack_bytes: None,
                         loader: String::new(),
                         ownership: FlashOwnership::Unknown,
@@ -1286,17 +1227,18 @@ impl Catalog {
                 (devices, None)
             }
             "pack" | "zip" => {
-                let mut catalog = Self {
-                    local_packs: Vec::new(),
-                    version: None,
-                    devices: Vec::new(),
+                let descriptors = match bytes {
+                    Some(data) => pack_descriptors_from_reader(Cursor::new(data))?,
+                    None => pack_descriptors(path)?,
                 };
-                for (descriptor, nested, xml) in pack_descriptors(path)? {
+                let shared: Option<Arc<[u8]>> = bytes.map(Arc::from);
+                let mut catalog = Self::empty();
+                for (descriptor, nested, xml) in descriptors {
                     let document = parse_xml(&xml)?;
                     if catalog.version.is_none() {
                         catalog.version = pdsc_version(&document);
                     }
-                    let mut devices = parse_pdsc(&document, false, true)?;
+                    let mut devices = parse_pdsc(&document, include_inventory, true)?;
                     if devices.is_empty() {
                         continue;
                     }
@@ -1307,6 +1249,7 @@ impl Catalog {
                         path: path.to_owned(),
                         descriptor: Some(descriptor),
                         nested,
+                        bytes: shared.clone(),
                     });
                     catalog.devices.extend(devices);
                 }
@@ -1318,10 +1261,13 @@ impl Catalog {
                 return Ok(catalog);
             }
             "pdsc" | "xml" => {
-                let xml = read_file(path, MAX_DESCRIPTION)?;
+                let xml = read(MAX_DESCRIPTION)?;
                 let doc = parse_xml(&xml)?;
-                if kind.eq_ignore_ascii_case("pdsc") || doc.root_element().has_tag_name("package") {
-                    (parse_pdsc(&doc, false, true)?, pdsc_version(&doc))
+                if kind == "pdsc" || doc.root_element().has_tag_name("package") {
+                    (
+                        parse_pdsc(&doc, include_inventory, true)?,
+                        pdsc_version(&doc),
+                    )
                 } else {
                     (parse_jlink(&doc)?, None)
                 }
@@ -1338,10 +1284,12 @@ impl Catalog {
             );
         }
         Ok(Self {
+            pack_boards: Vec::new(),
             local_packs: vec![LocalPack {
                 path: path.to_owned(),
                 descriptor: None,
                 nested: None,
+                bytes: bytes.map(Arc::from),
             }],
             version,
             devices,
@@ -1381,6 +1329,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: String::new(),
                 ownership: FlashOwnership::Unknown,
@@ -1396,6 +1345,7 @@ impl Catalog {
         };
         Self {
             local_packs: Vec::new(),
+            pack_boards: Vec::new(),
             version: None,
             devices: vec![cm0, cm4],
         }
@@ -1417,23 +1367,20 @@ impl Catalog {
     pub fn install(&mut self, mut imported: Self) -> usize {
         let offset = self.local_packs.len();
         self.local_packs.append(&mut imported.local_packs);
+        for board in imported.pack_boards {
+            self.pack_boards
+                .retain(|b| !b.id.eq_ignore_ascii_case(&board.id));
+            self.pack_boards.push(board);
+        }
         for bank in imported.devices.iter_mut().flat_map(|d| &mut d.banks) {
             if let Origin::External(index) = bank.origin {
                 bank.origin = Origin::External(index + offset);
             }
         }
-        let key = |d: &Device| {
-            (
-                d.vendor.clone(),
-                d.name.to_ascii_uppercase(),
-                d.core.clone(),
-                d.processor.clone(),
-            )
-        };
         let mut incoming: std::collections::BTreeMap<_, _> =
-            imported.devices.iter_mut().map(|d| (key(d), d)).collect();
+            imported.devices.iter_mut().map(|d| (d.key(), d)).collect();
         self.devices.retain_mut(|d| {
-            let Some(new) = incoming.get_mut(&key(d)) else {
+            let Some(new) = incoming.get_mut(&d.key()) else {
                 return true;
             };
             if new.pack_url.is_none() {
@@ -1508,32 +1455,6 @@ impl Catalog {
                         }
                     }
                 }
-                if matches!(bank.origin, Origin::RenesasRa8Mram) {
-                    if new.script.is_none() {
-                        new.script = d.script.clone();
-                    }
-                    if !new
-                        .banks
-                        .iter()
-                        .any(|candidate| candidate.start == bank.start)
-                    {
-                        new.banks.push(bank.clone());
-                    }
-                }
-                if matches!(bank.origin, Origin::RenesasLowPower(_)) && d.name == "R7FA0E209" {
-                    if let Some(imported) = new.banks.iter_mut().find(|candidate| {
-                        candidate.start == 0
-                            && candidate.size == Some(64 << 10)
-                            && candidate.loader.rsplit(['/', '\\']).next() == Some("RA0E2_128K.FLM")
-                    }) {
-                        *imported = bank.clone();
-                        new.flash_regions.retain(|range| range.start != 0);
-                        new.flash_regions.push(Range {
-                            start: 0,
-                            size: 128 << 10,
-                        });
-                    }
-                }
                 if bank.source() == NSING_H47H48_SOURCE {
                     // The vendor FLMs advertise 2 KiB sectors for this controller's 8 KiB page erase.
                     let vendor_program_flash = |candidate: &Bank| {
@@ -1559,37 +1480,76 @@ impl Catalog {
                         new.flash_regions.sort_by_key(|region| region.start);
                     }
                 }
-                if matches!(bank.origin, Origin::NsingH76) {
-                    if let Some(candidate) = new.banks.iter_mut().find(|candidate| {
-                        candidate.start == bank.start
-                            && candidate.size == bank.size
-                            && candidate
-                                .loader
-                                .rsplit(['/', '\\'])
-                                .next()
-                                .is_some_and(|name| name.eq_ignore_ascii_case("N32H76x_2048.FLM"))
-                    }) {
-                        *candidate = bank.clone();
-                        new.script = d.script.clone();
-                        new.script_file = d.script_file.clone();
+                if let Origin::Asset(id) = bank.origin {
+                    if let Some(asset) = crate::bundled_assets::get(id) {
+                        match asset.install_replace {
+                        crate::bundled_assets::InstallReplace::None => {}
+                        crate::bundled_assets::InstallReplace::LoaderBasename(target) => {
+                            if let Some(candidate) = new.banks.iter_mut().find(|candidate| {
+                                candidate.start == bank.start
+                                    && candidate.size == bank.size
+                                    && candidate
+                                        .loader
+                                        .rsplit(['/', '\\'])
+                                        .next()
+                                        .is_some_and(|name| name.eq_ignore_ascii_case(target))
+                            }) {
+                                *candidate = bank.clone();
+                                new.script = d.script.clone();
+                                new.script_file = d.script_file.clone();
+                            }
+                        }
+                        crate::bundled_assets::InstallReplace::DefaultBankAt { start } => {
+                            if let Some(candidate) = new.banks.iter_mut().find(|candidate| {
+                                candidate.start == start
+                                    && candidate.default
+                                    && candidate.size == bank.size
+                            }) {
+                                *candidate = bank.clone();
+                                new.script = d.script.clone();
+                                new.script_file = d.script_file.clone();
+                            }
+                        }
+                        crate::bundled_assets::InstallReplace::AppendIfBoardProfileMissing => {
+                            if !new
+                                .banks
+                                .iter()
+                                .any(|candidate| candidate.board_profile == bank.board_profile)
+                            {
+                                new.banks.push(bank.clone());
+                            }
+                        }
+                        crate::bundled_assets::InstallReplace::AppendIfStartMissingWithScript => {
+                            if new.script.is_none() {
+                                new.script = d.script.clone();
+                            }
+                            if !new
+                                .banks
+                                .iter()
+                                .any(|candidate| candidate.start == bank.start)
+                            {
+                                new.banks.push(bank.clone());
+                            }
+                        }
+                        crate::bundled_assets::InstallReplace::RenesasR7fa0e209 => {
+                            if d.name == "R7FA0E209" {
+                                if let Some(imported) = new.banks.iter_mut().find(|candidate| {
+                                    candidate.start == 0
+                                        && candidate.size == Some(64 << 10)
+                                        && candidate.loader.rsplit(['/', '\\']).next()
+                                            == Some("RA0E2_128K.FLM")
+                                }) {
+                                    *imported = bank.clone();
+                                    new.flash_regions.retain(|range| range.start != 0);
+                                    new.flash_regions.push(Range {
+                                        start: 0,
+                                        size: 128 << 10,
+                                    });
+                                }
+                            }
+                        }
                     }
-                }
-                if matches!(bank.origin, Origin::XhscEfm(_)) {
-                    if let Some(candidate) = new.banks.iter_mut().find(|candidate| {
-                        candidate.start == 0 && candidate.default && candidate.size == bank.size
-                    }) {
-                        *candidate = bank.clone();
-                        new.script = d.script.clone();
-                        new.script_file = d.script_file.clone();
                     }
-                }
-                if matches!(bank.origin, Origin::Stm32N6(_))
-                    && !new
-                        .banks
-                        .iter()
-                        .any(|candidate| candidate.board_profile == bank.board_profile)
-                {
-                    new.banks.push(bank.clone());
                 }
             }
             false
@@ -1788,7 +1748,9 @@ impl Catalog {
             bank.name = name.into();
             bank.board_profile = Some(name.into());
             let mut secure = bank.clone();
-            let flash = Loader::parse(RT685_AUD_SECURE_LOADER)
+            let secure_asset =
+                bundled_assets::get(bundled_assets::ASSET_RT685_AUD_SECURE).expect("RT685 asset");
+            let flash = Loader::parse(secure_asset.bytes)
                 .expect("bundled RT685 Audio EVK Secure Flashloader")
                 .flash;
             secure.name = format!("{name} (Secure)");
@@ -1796,10 +1758,10 @@ impl Catalog {
             secure.start = flash.start;
             secure.size = Some(flash.size);
             secure.default = false;
-            secure.loader = RT685_AUD_SECURE_FILE.into();
+            secure.loader = secure_asset.filename.into();
             secure.ownership = FlashOwnership::Secure;
             bank.ownership = FlashOwnership::NonSecure;
-            secure.origin = Origin::Rt685AudSecure;
+            secure.origin = Origin::Asset(bundled_assets::ASSET_RT685_AUD_SECURE);
             device.banks.push(secure);
         }
         for device in catalog
@@ -1807,17 +1769,14 @@ impl Catalog {
             .iter_mut()
             .filter(|device| device.vendor == "NXP")
         {
-            let Some((index, board)) = RT11XX_BOARDS
-                .iter()
-                .enumerate()
-                .find(|(_, board)| device.name == board.part)
-            else {
+            let Some(board) = RT11XX_BOARDS.iter().find(|board| device.name == board.part) else {
                 continue;
             };
             let (script, source) =
                 match (device.core.as_str(), device.processor.as_deref(), device.ap) {
                     ("Cortex-M7", Some("cm7"), 0) => {
-                        let flash = Loader::parse(board.loader)
+                        let asset = bundled_assets::get(board.asset_id).expect("RT11xx asset");
+                        let flash = Loader::parse(asset.bytes)
                             .expect("bundled RT11xx Flashloader")
                             .flash;
                         device.banks.push(Bank {
@@ -1832,10 +1791,11 @@ impl Catalog {
                             setup: None,
                             board_profile: Some(board.nor.into()),
                             internal_board_flash: false,
+                            routing: None,
                             stack_bytes: None,
-                            loader: board.filename.into(),
+                            loader: asset.filename.into(),
                             ownership: FlashOwnership::Unknown,
-                            origin: Origin::Rt11xx(index),
+                            origin: Origin::Asset(board.asset_id),
                         });
                         (
                             "rt11xx-flexspi1-m7.hpscript",
@@ -1946,6 +1906,7 @@ impl Catalog {
                             setup: None,
                             board_profile: None,
                             internal_board_flash: false,
+                            routing: None,
                             stack_bytes: None,
                             ownership: match index {
                                 GD32_W515_NORMAL => FlashOwnership::Disabled,
@@ -1993,6 +1954,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: GD32_MAIN_FLASH[index].1.into(),
                 ownership: FlashOwnership::Unknown,
@@ -2055,6 +2017,7 @@ impl Catalog {
                 .flash_regions
                 .retain(|range| range.start != code.start);
             device.flash_regions.push(code);
+            let asset_id = bundled_assets::ASSET_RA_LOW_POWER_BASE + index as u16;
             device.banks.push(Bank {
                 name: "Code Flash".into(),
                 start: code.start,
@@ -2067,10 +2030,14 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
-                loader: RA_LOW_POWER[index].0.into(),
+                loader: bundled_assets::get(asset_id)
+                    .expect("RA low-power asset")
+                    .filename
+                    .into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::RenesasLowPower(index),
+                origin: Origin::Asset(asset_id),
             });
         }
         for device in catalog
@@ -2115,16 +2082,20 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: Some(4096),
-                loader: RA8_MRAM_FILE.into(),
+                loader: bundled_assets::get(bundled_assets::ASSET_RENESAS_RA8_MRAM)
+                    .expect("RA8 MRAM asset")
+                    .filename
+                    .into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::RenesasRa8Mram,
+                origin: Origin::Asset(bundled_assets::ASSET_RENESAS_RA8_MRAM),
             });
         }
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "NSING" && matches!(device.core.as_str(), "Cortex-M0" | "Cortex-M4")
         }) {
-            let Some((index, loader)) = NSING_LOADERS.iter().enumerate().find(|(_, loader)| {
+            let Some(loader) = NSING_LOADERS.iter().find(|loader| {
                 loader.families.contains(&device.family.as_str())
                     && device.flash_regions.contains(&Range {
                         start: 0x0800_0000,
@@ -2133,6 +2104,7 @@ impl Catalog {
             }) else {
                 continue;
             };
+            let asset = bundled_assets::get(loader.asset_id).expect("NSING asset");
             device.banks.push(Bank {
                 name: "Main Flash".into(),
                 start: 0x0800_0000,
@@ -2145,10 +2117,11 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
-                loader: loader.filename.into(),
+                loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::NsingFlash(index),
+                origin: Origin::Asset(loader.asset_id),
             });
         }
         let xhsc_script = Arc::from(include_str!(
@@ -2157,7 +2130,7 @@ impl Catalog {
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "XHSC" && device.core == "Cortex-M4" && device.ap == 0
         }) {
-            let Some((index, profile)) = XHSC_EFM.iter().enumerate().find(|(_, profile)| {
+            let Some(profile) = XHSC_EFM.iter().find(|profile| {
                 device.family == profile.family
                     && device.flash_regions.contains(&Range {
                         start: 0,
@@ -2166,6 +2139,7 @@ impl Catalog {
             }) else {
                 continue;
             };
+            let asset = bundled_assets::get(profile.asset_id).expect("XHSC EFM asset");
             device.jtag_debug = Some(true);
             device.script = Some(Ok(Arc::clone(&xhsc_script)));
             device.script_file = Some(XHSC_EFM_SCRIPT.into());
@@ -2178,13 +2152,15 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
-                loader: profile.filename.into(),
+                loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::XhscEfm(index),
+                origin: Origin::Asset(profile.asset_id),
             });
         }
         let h76_script = Arc::from(include_str!("../../../assets/nsing-h76/board.hpscript"));
+        let h76_asset = bundled_assets::get(bundled_assets::ASSET_NSING_H76).expect("H76 asset");
         for device in catalog.devices.iter_mut().filter(|device| {
             device.vendor == "NSING"
                 && device.core == "Cortex-M7"
@@ -2203,10 +2179,11 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
-                loader: NSING_H76_FILE.into(),
+                loader: h76_asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
-                origin: Origin::NsingH76,
+                origin: Origin::Asset(bundled_assets::ASSET_NSING_H76),
             });
         }
         for device in catalog.devices.iter_mut().filter(|device| {
@@ -2215,8 +2192,9 @@ impl Catalog {
                 && device.core == "Cortex-M55"
                 && device.ap == 1
         }) {
-            for (index, &(board, chip, bytes)) in STM32N6_XSPI.iter().enumerate() {
-                let flash = Loader::parse(bytes)
+            for &(board, chip, asset_id) in &STM32N6_XSPI {
+                let asset = bundled_assets::get(asset_id).expect("STM32N6 asset");
+                let flash = Loader::parse(asset.bytes)
                     .expect("bundled STM32N6 Flashloader")
                     .flash;
                 let profile = format!("{board} · {chip}");
@@ -2232,14 +2210,16 @@ impl Catalog {
                     setup: None,
                     board_profile: Some(profile),
                     internal_board_flash: false,
+                    routing: None,
                     stack_bytes: None,
-                    loader: format!("{board}-{chip}.FLM"),
+                    loader: asset.filename.into(),
                     ownership: FlashOwnership::Unknown,
-                    origin: Origin::Stm32N6(index),
+                    origin: Origin::Asset(asset_id),
                 });
             }
         }
         bundle::supply_ram(&mut catalog.devices).expect("bundled SRAM descriptions");
+        bundle::normalize_work_ram(&mut catalog.devices);
         catalog.hide_unmatched_gigadevice_banks();
         catalog
     }
@@ -2374,76 +2354,7 @@ impl Catalog {
                 return Ok(loader);
             }
             #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32H7(index) => {
-                let mut loader = Loader::parse(STM32H7_FLASH[index].1)?;
-                let range = Range::new(
-                    bank.start,
-                    bank.size.ok_or("Missing STM32H7 Main Flash size")?,
-                )?;
-                if range.start != loader.flash.start || !loader.flash.contains(range) {
-                    return Err("STM32H7 Main Flash profile exceeds the loader range".into());
-                }
-                loader.flash = range;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32Radio(index) => {
-                let mut loader = Loader::parse(STM32_RADIO_FLASH[index].1)?;
-                let range = Range::new(
-                    bank.start,
-                    bank.size.ok_or("Missing STM32 Main Flash size")?,
-                )?;
-                if range.start != loader.flash.start || !loader.flash.contains(range) {
-                    return Err("STM32 Main Flash profile exceeds the loader range".into());
-                }
-                loader.flash = range;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32U3a6 => {
-                return Loader::parse(include_bytes!(
-                    "../../../assets/stm32u3a6-flash/ProbeX-STM32U396-U3A6-1536K.FLM"
-                ))
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32H7RsBoot => return Loader::parse(STM32H7RS_BOOT.1),
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32H7RsXspi(index) => {
-                let mut loader = Loader::parse(STM32H7RS_XSPI[index].3)?;
-                loader.external_flash = true;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Stm32N6(index) => {
-                let mut loader = Loader::parse(STM32N6_XSPI[index].2)?;
-                loader.external_flash = true;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Rt11xx(index) => {
-                let mut loader = Loader::parse(RT11XX_BOARDS[index].loader)?;
-                loader.external_flash = true;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::Rt685AudSecure => {
-                let mut loader = Loader::parse(RT685_AUD_SECURE_LOADER)?;
-                loader.external_flash = true;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::NsingFlash(index) => return Loader::parse(NSING_LOADERS[index].bytes),
-            #[cfg(feature = "bundled-catalog")]
-            Origin::XhscEfm(index) => return Loader::parse(XHSC_EFM[index].bytes),
-            #[cfg(feature = "bundled-catalog")]
-            Origin::NsingH76 => {
-                let mut loader = Loader::parse(include_bytes!(
-                    "../../../assets/nsing-h76/ProbeX-N32H76x-Code.FLM"
-                ))?;
-                // The on-package Flash is mapped by xSPI, so readback needs Init(Verify).
-                loader.external_flash = true;
-                return Ok(loader);
-            }
+            Origin::Asset(id) => return bundled_assets::load(id, bank),
             #[cfg(feature = "bundled-catalog")]
             Origin::Gd32MainFlash(index) => {
                 let mut loader = Loader::parse(GD32_MAIN_FLASH[index].2)?;
@@ -2454,30 +2365,6 @@ impl Catalog {
                 loader.flash = range;
                 loader.regions.retain(|&(offset, _)| offset < range.size);
                 return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            origin @ (Origin::RenesasLowPower(index) | Origin::RenesasFaci(index)) => {
-                let bytes = if matches!(origin, Origin::RenesasFaci(_)) {
-                    RA_FACI[index].1
-                } else {
-                    RA_LOW_POWER[index].1
-                };
-                let mut loader = Loader::parse(bytes)?;
-                let range = Range::new(
-                    bank.start,
-                    bank.size.ok_or("Missing Renesas Code Flash size")?,
-                )?;
-                if range.start != loader.flash.start || !loader.flash.contains(range) {
-                    return Err("Renesas Code Flash profile exceeds the loader range".into());
-                }
-                loader.flash = range;
-                return Ok(loader);
-            }
-            #[cfg(feature = "bundled-catalog")]
-            Origin::RenesasRa8Mram => {
-                return Loader::parse(include_bytes!(
-                    "../../../assets/renesas-ra8/ProbeX-RA8-Code-MRAM.FLM"
-                ))
             }
             #[cfg(feature = "bundled-catalog")]
             Origin::Bundled(source) => {
@@ -2500,21 +2387,8 @@ impl Catalog {
             | Origin::Pyocd(_)
             | Origin::WchF1(_)
             | Origin::Stm32F1(_)
-            | Origin::Stm32H7(_)
-            | Origin::Stm32H7RsBoot
-            | Origin::Stm32H7RsXspi(_)
-            | Origin::Stm32Radio(_)
-            | Origin::Stm32N6(_)
-            | Origin::NsingFlash(_)
-            | Origin::RenesasLowPower(_)
-            | Origin::RenesasFaci(_)
-            | Origin::RenesasRa8Mram
             | Origin::Gd32MainFlash(_)
-            | Origin::NsingH76
-            | Origin::XhscEfm(_)
-            | Origin::Stm32U3a6
-            | Origin::Rt11xx(_)
-            | Origin::Rt685AudSecure
+            | Origin::Asset(_)
             | Origin::Bundled(_) => {
                 return Err(format!(
                     "{} requires the bundled-catalog feature; pass --dfp <pack> for an external pack",
@@ -2529,20 +2403,41 @@ impl Catalog {
         let base = local.path.parent().unwrap_or_else(|| Path::new("."));
         let path = Path::new(&bank.loader);
         let data = if bank.loader.is_empty() {
-            read_file(&local.path, MAX_LOADER)?
+            match &local.bytes {
+                Some(buf) => buf.to_vec(),
+                None => read_file(&local.path, MAX_LOADER)?,
+            }
         } else if let Some(descriptor) = &local.descriptor {
             let prefix = descriptor
                 .rfind('/')
                 .map_or("", |index| &descriptor[..=index]);
-            let mut archive =
-                zip::ZipArchive::new(File::open(&local.path).map_err(show)?).map_err(show)?;
-            if let Some(nested) = &local.nested {
-                let bytes = pack_file(&mut archive, "", nested, MAX_NESTED_PACK)?;
-                let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
-                pack_file(&mut inner, prefix, &bank.loader, MAX_LOADER)?
-            } else {
-                pack_file(&mut archive, prefix, &bank.loader, MAX_LOADER)?
+            fn load_from_archive<R: Read + Seek>(
+                archive: &mut zip::ZipArchive<R>,
+                nested: Option<&str>,
+                prefix: &str,
+                loader: &str,
+            ) -> Result<Vec<u8>, String> {
+                if let Some(nested) = nested {
+                    let bytes = pack_file(archive, "", nested, MAX_NESTED_PACK)?;
+                    let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
+                    pack_file(&mut inner, prefix, loader, MAX_LOADER)
+                } else {
+                    pack_file(archive, prefix, loader, MAX_LOADER)
+                }
             }
+            if let Some(buf) = &local.bytes {
+                let mut archive = zip::ZipArchive::new(Cursor::new(buf.as_ref())).map_err(show)?;
+                load_from_archive(&mut archive, local.nested.as_deref(), prefix, &bank.loader)?
+            } else {
+                let mut archive =
+                    zip::ZipArchive::new(File::open(&local.path).map_err(show)?).map_err(show)?;
+                load_from_archive(&mut archive, local.nested.as_deref(), prefix, &bank.loader)?
+            }
+        } else if local.bytes.is_some() {
+            return Err(format!(
+                "In-memory descriptor cannot load `{}` from disk. Supply a .pack containing the loader.",
+                bank.loader
+            ));
         } else {
             read_file(&base.join(path), MAX_LOADER)?
         };
@@ -2647,6 +2542,7 @@ impl PinnedDevice {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 ownership: FlashOwnership::from_label(&self.source),
                 loader: self.source.clone(),
@@ -2744,7 +2640,11 @@ fn read_pack_descriptor(
 type PackDescriptor = (String, Option<String>, Vec<u8>);
 
 fn pack_descriptors(path: &Path) -> Result<Vec<PackDescriptor>, String> {
-    let mut archive = zip::ZipArchive::new(File::open(path).map_err(show)?).map_err(show)?;
+    pack_descriptors_from_reader(File::open(path).map_err(show)?)
+}
+
+fn pack_descriptors_from_reader<R: Read + Seek>(reader: R) -> Result<Vec<PackDescriptor>, String> {
+    let mut archive = zip::ZipArchive::new(reader).map_err(show)?;
     if archive
         .file_names()
         .any(|s| s.to_ascii_lowercase().ends_with(".pdsc"))
@@ -3281,6 +3181,7 @@ fn parse_pdsc(
                             setup: None,
                             board_profile: board.map(str::to_owned),
                             internal_board_flash: affirmative(item.attribute("probeInternalFlash")),
+                            routing: None,
                             stack_bytes: None,
                             ownership: FlashOwnership::from_labels(&[
                                 bank_name,
@@ -3454,6 +3355,7 @@ fn parse_jlink(doc: &Document<'_>) -> Result<Vec<Device>, String> {
                         .map(str::to_owned),
                     board_profile: None,
                     internal_board_flash: false,
+                    routing: None,
                     stack_bytes: None,
                     ownership,
                     loader: loader.replace('\\', "/"),
@@ -3958,10 +3860,62 @@ mod tests {
         assert_eq!(loader.fixed.unwrap().memory_ap, 0);
         let cm4 = &catalog.devices[1];
         assert_eq!(cm4.ap, 2);
+        assert_eq!(device.default_bypass_ir_bits(), 18);
+        assert_eq!(cm4.default_bypass_ir_bits(), 18);
         let cm4_loader = catalog.loader(&cm4.banks[0]).unwrap();
         assert_eq!(cm4_loader.fixed.unwrap().program_ap, device.ap);
         assert_eq!(cm4_loader.fixed.unwrap().secondary_ap, cm4.ap);
         assert_eq!(loader.flash, Range::new(0x10000000, 0x200000).unwrap());
         assert_eq!(loader.sector(0x101fffff).unwrap().start, 0x101ffe00);
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn bundled_catalog_export_has_no_validation_findings() {
+        let outcome = crate::catalog_export::export_bundled();
+        let device = outcome
+            .doc
+            .devices
+            .iter()
+            .find(|d| d.part == "MIMXRT533S")
+            .unwrap();
+        let scratch = device
+            .memory_regions
+            .iter()
+            .find(|r| r.range.start == 0x1001_c000)
+            .unwrap();
+        assert!(scratch.loader_work_ram && !scratch.gdb_exposed);
+        let mut report = probex_targets::catalog::validate(&outcome.doc);
+        report.diagnostics.extend(outcome.diagnostics);
+        assert!(
+            report.diagnostics.is_empty(),
+            "{:#?}",
+            report.diagnostics.iter().take(20).collect::<Vec<_>>()
+        );
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn bundled_work_ram_stays_inside_declared_sram() {
+        let catalog = Catalog::bundled();
+        for (name, start, size) in [
+            ("STM32F429xx", 0x2000_0000, 0x30000),
+            ("STM32WB10CCUx", 0x2000_0000, 0x3000),
+            ("STM32WBA50KEUx", 0x2000_0000, 0x4000),
+            ("MCXC141", 0x1fff_f800, 0x800),
+            ("MKE18F256xxx16", 0x1fff_c000, 0x8000),
+            ("HC32F4A0SITB", 0x1fff_e000, 0x62000),
+        ] {
+            let device = catalog
+                .devices
+                .iter()
+                .find(|device| device.name == name)
+                .unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(
+                device.banks[0].ram,
+                Some(Range { start, size }),
+                "{name} loader work RAM"
+            );
+        }
     }
 }

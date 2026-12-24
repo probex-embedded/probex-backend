@@ -43,10 +43,19 @@ const AP_IDR: u8 = 0xfc;
 const ADIV6_AP_CSW: u64 = 0xd00;
 const ADIV6_AP_IDR: u64 = 0xdfc;
 const DHCSR: u32 = 0xe000_edf0;
+const S_RESET_ST: u32 = 1 << 25;
+const S_HALT: u32 = 1 << 17;
 const DFSR: u32 = 0xe000_ed30;
 const CPUID: u32 = 0xe000_ed00;
 const VTOR: u32 = 0xe000_ed08;
 const AIRCR: u32 = 0xe000_ed0c;
+
+enum ResetGoal {
+    Release,
+    VectorCatch,
+    Boot(u32),
+}
+
 // C_STEP can remain set after a completed hardware step. Hold the core
 // halted, preserve C_MASKINTS and never consume DFSR or replay the step.
 pub fn completed_step_control(status: u32) -> Option<u32> {
@@ -134,7 +143,7 @@ impl CortexSecurityState {
     /// through the Secure view. Keep `Disabled` untouched for cores without
     /// TrustZone.
     pub fn security_view_for_core(self, core: &str) -> Option<SecurityView> {
-        if self == Self::Disabled && core_has_trust_zone(core) {
+        if self == Self::Disabled && core_is_armv8m(core) {
             Some(SecurityView::Secure)
         } else {
             self.security_view()
@@ -150,7 +159,7 @@ impl CortexSecurityState {
     }
 }
 
-fn core_has_trust_zone(core: &str) -> bool {
+fn core_is_armv8m(core: &str) -> bool {
     let upper = core.trim().to_ascii_uppercase();
     matches!(
         upper.as_str(),
@@ -176,7 +185,7 @@ pub fn flash_ownership_matches(
         (None, _) => true,
         (Some(_), FlashOwnership::Unknown) => match state {
             Some(CortexSecurityState::Disabled) => true,
-            _ => !core.is_some_and(core_has_trust_zone),
+            _ => !core.is_some_and(core_is_armv8m),
         },
         (
             Some(CortexSecurityState::Disabled | CortexSecurityState::NonSecure),
@@ -269,7 +278,7 @@ pub enum ArmLink {
 }
 
 impl ArmLink {
-    fn batch_transport(self) -> ArmDapBatchTransport {
+    pub fn batch_transport(self) -> ArmDapBatchTransport {
         match self {
             Self::Swd => ArmDapBatchTransport::Swd,
             Self::Jtag { .. } => ArmDapBatchTransport::Jtag,
@@ -590,6 +599,15 @@ fn state_label(state: Option<CortexSecurityState>) -> &'static str {
     state.map_or("default", CortexSecurityState::label)
 }
 
+// PSoC 6 uses the CM0+ ROM service even when the debugger targets CM4.
+fn flm_core<'a>(loader: &Loader, target: &'a str) -> &'a str {
+    if loader.fixed.is_some() {
+        "Cortex-M0+"
+    } else {
+        target
+    }
+}
+
 fn core_may_have_fpu(core: &str) -> bool {
     matches!(
         core.trim().to_ascii_uppercase().as_str(),
@@ -786,11 +804,7 @@ impl<'a> Arm<'a> {
         } = hooks;
         self.apply_security_view(settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
-        self.check_core(if loader.fixed.is_some() {
-            "Cortex-M0+"
-        } else {
-            &settings.core
-        })?;
+        self.check_core(flm_core(loader, &settings.core))?;
         self.check_device_id(plan)?;
         self.halt()?;
         if loader.fixed.is_some() {
@@ -863,28 +877,22 @@ impl<'a> Arm<'a> {
                 "Releasing Flashloader RAM initialization resources",
             )?;
         }
-        self.with_flash_work_area(
-            loader,
-            &plan.layout,
-            core_may_have_fpu(&settings.core),
-            core_has_cache(&settings.core),
-            |arm| {
-                arm.run_loader(
-                    loader,
-                    &plan.layout,
-                    &plan.sectors,
-                    image,
-                    settings.cpu_hz,
-                    plan.stm32f1_device_id.is_some(),
-                    core_has_cache(&settings.core),
-                    FlashHooks {
-                        script,
-                        globals,
-                        report,
-                    },
-                )
-            },
-        )
+        self.with_flash_work_area(loader, &plan.layout, &settings.core, |arm| {
+            arm.run_loader(
+                loader,
+                &plan.layout,
+                &plan.sectors,
+                image,
+                settings.cpu_hz,
+                plan.stm32f1_device_id.is_some(),
+                core_has_cache(&settings.core),
+                FlashHooks {
+                    script,
+                    globals,
+                    report,
+                },
+            )
+        })
     }
     pub fn read_bytes(&mut self, address: u32, bytes: usize) -> Result<Vec<u8>, String> {
         self.read(address, bytes)
@@ -928,11 +936,7 @@ impl<'a> Arm<'a> {
         if loader.external_flash {
             let (_, layout) = flm_layout(loader, bank, settings)?;
             self.check_identity(loader, dpidr)?;
-            self.check_core(if loader.fixed.is_some() {
-                "Cortex-M0+"
-            } else {
-                &settings.core
-            })?;
+            self.check_core(flm_core(loader, &settings.core))?;
             self.halt()?;
             self.hook(script, "AfterHalt", globals, report)?;
             self.hook(script, "HandleBeforeFlashProg", globals, report)?;
@@ -953,19 +957,13 @@ impl<'a> Arm<'a> {
                         "Releasing Flashloader RAM initialization resources",
                     )?;
                 }
-                self.with_flash_work_area(
-                    loader,
-                    &layout,
-                    core_may_have_fpu(&settings.core),
-                    core_has_cache(&settings.core),
-                    |arm| {
-                        arm.upload_loader(loader, &layout)?;
-                        arm.phase(loader, &layout, settings.cpu_hz, 3, |arm| {
-                            let mut reader = |address: u32, size: usize| arm.read(address, size);
-                            read(&mut reader)
-                        })
-                    },
-                )
+                self.with_flash_work_area(loader, &layout, &settings.core, |arm| {
+                    arm.upload_loader(loader, &layout)?;
+                    arm.phase(loader, &layout, settings.cpu_hz, 3, |arm| {
+                        let mut reader = |address: u32, size: usize| arm.read(address, size);
+                        read(&mut reader)
+                    })
+                })
             })();
             let after = self.hook(script, "HandleAfterFlashProg", globals, report);
             combine(outcome, after, "HandleAfterFlashProg")
@@ -1078,7 +1076,156 @@ impl<'a> Arm<'a> {
         }
     }
 
+    /// Reset the built-in PSoC 6 on its selected core. The system reset affects both cores.
+    #[cfg(feature = "bundled-catalog")]
+    pub fn reset_psoc6(&mut self, halt: bool, timeout: Duration) -> Result<(), String> {
+        if !matches!(self.ap, 1 | 2) {
+            return Err("PSoC 6 reset requires AP1 or AP2".into());
+        }
+        let loader = Loader::psoc6();
+        let id = self.reconnect_psoc6()?;
+        self.check_identity(&loader, id)?;
+        if halt {
+            return self.reset_with_catch(Some(&loader), timeout);
+        }
+        self.check_reset_idle()?;
+        // Reset & Run bypasses resume(), so acknowledge the previous stop here.
+        self.write_word(DFSR, 0x1f)?;
+        let mut status = self.request_reset(Some(&loader), timeout, ResetGoal::Release)?;
+        if status & S_HALT != 0 {
+            self.resume()?;
+            status = self.word(DHCSR)?;
+        }
+        if status & (S_RESET_ST | (1 << 19) | S_HALT) != 0 {
+            return Err("PSoC 6 did not resume after reset".into());
+        }
+        Ok(())
+    }
+
+    /// Reset a connected Cortex-M with vector catch, restoring DEMCR on every exit.
+    pub fn reset_halt(&mut self, timeout: Duration) -> Result<(), String> {
+        self.reset_with_catch(None, timeout)
+    }
+
+    fn reset_with_catch(
+        &mut self,
+        loader: Option<&Loader>,
+        timeout: Duration,
+    ) -> Result<(), String> {
+        const DEMCR: u32 = 0xe000_edfc;
+        let demcr = self.word(DEMCR)?;
+        let reset = (|| {
+            self.write_word(DEMCR, demcr | 1)?;
+            if self.word(DEMCR)? & 1 == 0 {
+                return Err("Cortex-M vector catch unavailable".into());
+            }
+            self.write_word(DFSR, 0x1f)?;
+            let before = self.check_reset_idle()?;
+            // On a fresh attach, vector catch needs C_DEBUGEN before SYSRESETREQ.
+            if loader.is_some() && before & 1 == 0 {
+                self.write_word(DHCSR, 0xa05f_0001)?;
+            }
+            if loader.is_some() {
+                self.request_reset(loader, timeout, ResetGoal::VectorCatch)?;
+                Ok(())
+            } else {
+                self.request_reset(None, timeout, ResetGoal::Release)?;
+                self.halt()
+            }
+        })();
+        let restore = self.write_word(DEMCR, demcr).and_then(|_| {
+            if (self.word(DEMCR)? ^ demcr) & 1 != 0 {
+                return Err("DEMCR vector catch restore failed".into());
+            }
+            Ok(())
+        });
+        combine(reset, restore, "DEMCR restore failed")
+    }
+
+    fn check_reset_idle(&mut self) -> Result<u32, String> {
+        // S_RESET_ST is read-to-clear. Discard a stale latch but reject a held reset.
+        let mut status = self.word(DHCSR)?;
+        if status & S_RESET_ST != 0 {
+            status = self.word(DHCSR)?;
+            if status & S_RESET_ST != 0 {
+                return Err("Cortex-M reset already active".into());
+            }
+        }
+        Ok(status)
+    }
+
+    fn request_reset(
+        &mut self,
+        psoc6: Option<&Loader>,
+        timeout: Duration,
+        goal: ResetGoal,
+    ) -> Result<u32, String> {
+        // SYSRESETREQ can interrupt the following RDBUFF. Never repeat the write.
+        let mut last_error = self.write_word(AIRCR, 0x05fa_0004).err();
+        let deadline = Instant::now() + timeout;
+        let mut seen = false;
+        loop {
+            let status = if let Some(loader) = psoc6 {
+                thread::sleep(Duration::from_millis(20));
+                self.reconnect_psoc6().and_then(|id| {
+                    self.check_identity(loader, id)?;
+                    // S_RESET_ST is read-to-clear. Confirm release on the same
+                    // connection before the application can reclaim TDI/TDO.
+                    let status = self.word(DHCSR)?;
+                    if status & S_RESET_ST != 0
+                        && matches!(goal, ResetGoal::Release)
+                        && matches!(self.link, ArmLink::Jtag { .. })
+                    {
+                        seen = true;
+                        return self.word(DHCSR);
+                    }
+                    Ok(status)
+                })
+            } else {
+                self.word(DHCSR)
+            };
+            match status {
+                Ok(s) if s & S_RESET_ST != 0 => seen = true,
+                Ok(s) if seen => {
+                    // Reset release can precede the hardware vector catch.
+                    let ready = match goal {
+                        ResetGoal::Release => true,
+                        ResetGoal::VectorCatch => s & S_HALT != 0,
+                        ResetGoal::Boot(entry) => {
+                            s & S_HALT != 0
+                                && self
+                                    .regs(&[Reg::Read(15)])
+                                    .is_ok_and(|r| r[0] & !1 == entry)
+                        }
+                    };
+                    if ready {
+                        return Ok(s);
+                    }
+                }
+                Ok(_) => {}
+                Err(error) => last_error = Some(error),
+            }
+            if Instant::now() >= deadline {
+                let reason = if !seen {
+                    "DHCSR.S_RESET_ST did not assert"
+                } else {
+                    match goal {
+                        ResetGoal::Release => "DHCSR.S_RESET_ST did not clear",
+                        ResetGoal::VectorCatch => "PSoC 6 missed reset vector catch",
+                        ResetGoal::Boot(_) => "PSoC 6 did not stop at boot after system reset",
+                    }
+                };
+                let detail = last_error.map(|e| format!(" ({e})")).unwrap_or_default();
+                return Err(format!("Cortex reset did not complete: {reason}{detail}"));
+            }
+            if psoc6.is_none() {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
     fn reset_psoc6_for_flash(&mut self, loader: &Loader) -> Result<(), String> {
+        self.check_reset_idle()?;
         let vectors = self.word(PSOC6_CM0_BOOT_VECTOR)? & !0xff;
         let flash_address =
             |address| loader.flash.start <= address && u64::from(address) < loader.flash.end();
@@ -1092,42 +1239,19 @@ impl<'a> Arm<'a> {
         } else {
             None
         };
-        // A reset can interrupt the MEM-AP write's final acknowledgement.
-        // Confirm the reset latch or the boot breakpoint after reconnecting.
-        let reset = self.write_word(AIRCR, 0x05fa_0004);
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let mut reset_seen = reset.is_ok();
-        let caught = loop {
-            thread::sleep(Duration::from_millis(20));
-            let status = self.reconnect_psoc6().and_then(|dpidr| {
-                self.check_identity(loader, dpidr)?;
-                self.word(DHCSR)
-            });
-            if let Ok(dhcsr) = status {
-                reset_seen |= dhcsr & (1 << 25) != 0;
-                if let Some((entry, _)) = breakpoint {
-                    if reset_seen
-                        && dhcsr & (1 << 17) != 0
-                        && self
-                            .regs(&[Reg::Read(15)])
-                            .is_ok_and(|r| r[0] & !1 == entry)
-                    {
-                        break Ok(());
-                    }
-                } else if reset_seen {
-                    break self.halt();
+        let caught = self
+            .request_reset(
+                Some(loader),
+                Duration::from_secs(3),
+                breakpoint.map_or(ResetGoal::Release, |(pc, _)| ResetGoal::Boot(pc)),
+            )
+            .and_then(|_| {
+                if breakpoint.is_some() {
+                    Ok(())
+                } else {
+                    self.halt()
                 }
-            }
-            if Instant::now() >= deadline {
-                let details = reset
-                    .err()
-                    .map(|error| format!(" ({error})"))
-                    .unwrap_or_default();
-                break Err(format!(
-                    "PSoC 6 did not stop at boot after system reset{details}"
-                ));
-            }
-        };
+            });
         if let Some((_, (register, original, enabled))) = breakpoint {
             let restore = self.write_word(register, original);
             let disable = if enabled {
@@ -1692,42 +1816,31 @@ impl<'a> Arm<'a> {
             }
             return Ok(result);
         }
-        // High TCK relative to HCLK can fault the probe's pipelined BD1/BD0
-        // register window. Single reads use the paced DCRSR/DHCSR path and
-        // restore DCRDR independently. Never replay a failed batch.
-        if matches!(self.link, ArmLink::Jtag { .. })
-            && self.clock > 1_000_000
-            && ops.len() > 1
-            && ops.iter().all(|op| matches!(op, Reg::Read(_)))
-        {
-            let mut values = Vec::with_capacity(ops.len());
-            for op in ops {
-                values.extend(self.register_batch(std::slice::from_ref(op))?);
-            }
-            return Ok(values);
-        }
-        self.register_batch(ops)
-    }
-
-    fn register_batch(&mut self, ops: &[Reg]) -> Result<Vec<u32>, String> {
-        let result = self
-            .wire
-            .arm_core_registers_batch(self.clock, self.ap, ops)
+        let limit = self
+            .link
+            .batch_transport()
+            .core_register_limit(self.clock, ops, &mut *self.wire)
             .map_err(error)?;
-        if let Some(status) = result.cleanup_status {
-            return Err(format!("Cortex core register batch cleanup: {status:?}"));
+        let mut values = Vec::with_capacity(ops.len());
+        for chunk in Reg::batches(ops, limit) {
+            let result = self
+                .wire
+                .arm_core_registers_batch(self.clock, self.ap, chunk)
+                .map_err(error)?;
+            if let Some(status) = result.cleanup_status {
+                return Err(format!("Cortex core register batch cleanup: {status:?}"));
+            }
+            for item in result.items {
+                if let Some(status) = item.status {
+                    return Err(format!(
+                        "Cortex core register {}: {status:?}",
+                        item.selector
+                    ));
+                }
+                values.push(item.value);
+            }
         }
-        result
-            .items
-            .into_iter()
-            .map(|item| match item.status {
-                Some(status) => Err(format!(
-                    "Cortex core register {}: {status:?}",
-                    item.selector
-                )),
-                None => Ok(item.value),
-            })
-            .collect()
+        Ok(values)
     }
 
     fn read(&mut self, address: u32, bytes: usize) -> Result<Vec<u8>, String> {
@@ -2265,32 +2378,37 @@ impl<'a> Arm<'a> {
         &mut self,
         loader: &Loader,
         layout: &Layout,
-        preserve_fpu: bool,
-        invalidate_cache: bool,
+        target_core: &str,
         execute: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
+        let core = flm_core(loader, target_core);
+        let invalidate_cache = core_has_cache(core);
         let registers: Vec<_> = (0..=18).chain(std::iter::once(20)).map(Reg::Read).collect();
         let saved = self.regs(&registers)?;
         // Armv8.1-M MVE Q0-Q7 alias S0-S31, so saving FPSCR and S0-S31 also
         // preserves Helium vector state on M52/M55/M85/M42/STAR targets.
-        let fpu_reads: Vec<_> = std::iter::once(Reg::Read(0x21))
-            .chain((0..32).map(|index| Reg::Read(0x40 + index)))
-            .collect();
-        let saved_fpu = if preserve_fpu {
-            self.regs(&fpu_reads).ok()
+        let saved_fpu = if core_may_have_fpu(core) {
+            let reads: Vec<_> = std::iter::once(Reg::Read(0x21))
+                .chain((0x40..=0x5f).map(Reg::Read))
+                .collect();
+            self.regs(&reads).ok()
         } else {
             None
         };
-        // Armv8-M stack limits (secure and non-secure selectors; best effort
-        // on cores where a selector is unavailable).
-        let saved_limits: Vec<(u8, u32)> = [0x1Cu8, 0x1D, 0x1E, 0x1F]
-            .into_iter()
-            .filter_map(|selector| {
-                self.regs(&[Reg::Read(selector)])
+        // On older cores reserved selectors can alias SP and CONTROL.
+        // Successful register access does not imply stack-limit support.
+        let mut saved_limits = Vec::new();
+        if core_is_armv8m(core) {
+            for selector in 0x1c..=0x1f {
+                if let Some(value) = self
+                    .regs(&[Reg::Read(selector)])
                     .ok()
-                    .and_then(|values| values.first().copied().map(|value| (selector, value)))
-            })
-            .collect();
+                    .and_then(|mut r| r.pop())
+                {
+                    saved_limits.push(Reg::Write(selector, value));
+                }
+            }
+        }
         if invalidate_cache {
             let _ = self.cache_clean_invalidate();
         }
@@ -2364,11 +2482,7 @@ impl<'a> Arm<'a> {
             );
             self.regs(&registers)?;
             if !saved_limits.is_empty() {
-                let operations: Vec<_> = saved_limits
-                    .iter()
-                    .map(|&(selector, value)| Reg::Write(selector, value))
-                    .collect();
-                self.regs(&operations)?;
+                self.regs(&saved_limits)?;
             }
             if let Some(saved_fpu) = saved_fpu {
                 let mut operations = Vec::with_capacity(saved_fpu.len());
@@ -3085,6 +3199,111 @@ mod tests {
 
     #[cfg(feature = "bundled-catalog")]
     #[test]
+    fn psoc6_cm4_download_uses_only_cm0_registers() {
+        let loader = Loader::psoc6();
+        let core = flm_core(&loader, "Cortex-M4");
+        assert_eq!(core, "Cortex-M0+");
+        assert!(!core_may_have_fpu(core));
+        assert!(!core_is_armv8m(core));
+        assert!(!core_is_armv8m("Cortex-M4"));
+        assert!(core_is_armv8m("Cortex-M85"));
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn psoc6_flash_requires_a_fresh_reset_and_release_even_with_an_ack() {
+        const RESET: u32 = 1 << 25;
+        let loader = Loader::psoc6();
+        for lost_reset_ack in [false, true] {
+            // Stale latch and clear, then delayed reset, held reset, release and halt.
+            let samples = vec![RESET, 0, 0, RESET, RESET, 0, 1 << 17];
+            let dap = Dap {
+                psoc6_status: Some(samples.into_iter()),
+                lost_reset_ack,
+                ..Dap::default()
+            };
+            let commands = dap.commands.clone();
+            test_arm(dap).reset_psoc6_for_flash(&loader).unwrap();
+            // One SYSRESETREQ and one halt. A lost ACK must not replay the write.
+            let calls = commands.lock().unwrap();
+            assert_eq!(calls.iter().filter(|&&op| op == 4).count(), 2);
+        }
+        let dap = Dap {
+            psoc6_status: Some(vec![RESET, RESET].into_iter()),
+            ..Dap::default()
+        };
+        let commands = dap.commands.clone();
+        let error = test_arm(dap).reset_psoc6_for_flash(&loader).unwrap_err();
+        assert!(error.contains("reset already active"));
+        assert!(!commands.lock().unwrap().contains(&4));
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn psoc6_run_checks_release_without_halting_or_replaying_the_write() {
+        for (sample, expected) in [(0, None), (1 << 19, Some("did not resume"))] {
+            let dap = Dap {
+                psoc6_status: Some(
+                    vec![S_RESET_ST, 0, 0, S_RESET_ST, S_RESET_ST, sample, 0].into_iter(),
+                ),
+                lost_reset_ack: true,
+                ..Dap::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.ap = 2;
+            let result = arm.reset_psoc6(false, Duration::from_secs(1));
+            if let Some(reason) = expected {
+                assert!(result.unwrap_err().contains(reason));
+            } else {
+                result.unwrap();
+            }
+            let calls = commands.lock().unwrap();
+            // Clear the previous stop, issue one reset, then reselect SWD.
+            assert_eq!(calls.iter().filter(|&&op| op == 4).count(), 2);
+            assert!(calls.windows(3).any(|w| w == [4, 4, 1]));
+        }
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn psoc6_jtag_confirms_release_before_uart_reclaims_the_pins() {
+        let dap = Dap {
+            psoc6_status: Some(vec![0, S_RESET_ST, 0, 0, 0, 0].into_iter()),
+            lost_reset_ack: true,
+            ..Dap::default()
+        };
+        let commands = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.link = ArmLink::Jtag { bypass_ir_bits: 18 };
+        arm.ap = 1;
+        arm.reset_psoc6(false, Duration::from_secs(1)).unwrap();
+        // One post-reset attach, silicon identity, then both DHCSR reads.
+        assert!(commands.lock().unwrap().ends_with(&[6, 3, 3, 3]));
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn psoc6_waits_for_vector_catch_after_reset_release() {
+        let dap = Dap {
+            psoc6_status: Some(vec![S_RESET_ST, 0, S_RESET_ST, S_HALT, 0].into_iter()),
+            ..Dap::default()
+        };
+        let mut arm = test_arm(dap);
+        arm.link = ArmLink::Jtag { bypass_ir_bits: 18 };
+        arm.ap = 2;
+        let status = arm
+            .request_reset(
+                Some(&Loader::psoc6()),
+                Duration::from_secs(1),
+                ResetGoal::VectorCatch,
+            )
+            .unwrap();
+        assert_eq!(status, S_HALT);
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
     fn psoc6_jtag_flash_uses_the_dual_tap_and_reconnects_without_swd() {
         let profile = crate::profile::Profile::load(
             "CY8C624ABZI-S2D44",
@@ -3156,6 +3375,8 @@ mod tests {
         extended_dfp: bool,
         typed_registers: bool,
         flash_io: bool,
+        psoc6_status: Option<std::vec::IntoIter<u32>>,
+        lost_reset_ack: bool,
         f_size_word: Option<u32>,
         obr: Option<u32>,
     }
@@ -3171,7 +3392,45 @@ mod tests {
                 (0, 0x23) => {}
                 (3, 1) => {
                     response.extend([1, 0, 0, 0]);
-                    response.extend(0x2ba0_1477u32.to_le_bytes());
+                    let id: u32 = if self.psoc6_status.is_some() {
+                        0x6ba0_2477
+                    } else {
+                        0x2ba0_1477
+                    };
+                    response.extend(id.to_le_bytes());
+                }
+                (3, 2) if self.psoc6_status.is_some() => {
+                    response.extend([1, 0, 0, 0]);
+                    response.extend(0xa000_0000u32.to_le_bytes());
+                }
+                (3, 3) if self.psoc6_status.is_some() => {
+                    let word = match u32::from_le_bytes(request[5..9].try_into().unwrap()) {
+                        DHCSR => self.psoc6_status.as_mut().unwrap().next().unwrap(),
+                        PSOC6_CM0_BOOT_VECTOR | DFSR => 0,
+                        0x1600_0000 => 0xe453_1200,
+                        other => panic!("unexpected read {other:#x}"),
+                    };
+                    response.extend(word.to_le_bytes());
+                }
+                (3, 4) if self.psoc6_status.is_some() => {
+                    let remaining = self.psoc6_status.as_ref().unwrap().len();
+                    match u32::from_le_bytes(request[5..9].try_into().unwrap()) {
+                        DFSR => {
+                            assert_eq!(remaining, 5);
+                            assert_eq!(&request[13..], &0x1fu32.to_le_bytes());
+                        }
+                        AIRCR => {
+                            assert_eq!(remaining, 5, "clear old reset before SYSRESETREQ");
+                            if self.lost_reset_ack {
+                                response[1] = probex_core::FirmwareStatus::IoFault as u8;
+                            }
+                        }
+                        DHCSR => assert_eq!(remaining, 1, "halt only after reset release"),
+                        other => panic!("unexpected write {other:#x}"),
+                    }
+                }
+                (3, 0x0e) if self.psoc6_status.is_some() => {
+                    response[1] = probex_core::FirmwareStatus::UnsupportedOpcode as u8;
                 }
                 (3, 2) if self.extended_dfp => match request[5] {
                     8 => {
@@ -3206,6 +3465,10 @@ mod tests {
                         _ => panic!("unexpected register {addr:#010x}"),
                     };
                     response.extend(value.to_le_bytes());
+                }
+                (3, 0x06) if self.psoc6_status.is_some() => {
+                    assert_eq!(request[5], 18);
+                    response.extend(0x6ba0_0477u32.to_le_bytes());
                 }
                 (3, 0x06) => {
                     assert_eq!(request, [6, 0x40, 0x42, 0x0f, 0, 4, 1, 0, 0]);
@@ -3988,6 +4251,7 @@ mod tests {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: "internal.flm".into(),
             origin: crate::types::Origin::External(0),

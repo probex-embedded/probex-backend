@@ -508,7 +508,8 @@ impl UsbTransport {
             && payload.get(1).is_some_and(|width| width & 0x80 != 0);
         let structured_status = exact
             || (tunnel == probex_core::TUNNEL_RISCV && payload[0] == 0x30)
-            || (tunnel == probex_core::TUNNEL_ARM && matches!(payload[0], 0x01 | 0x02 | 0x09));
+            // Session decodes ARM receipts, including unsupported GET_DFP_CAPS on old probes.
+            || (tunnel == probex_core::TUNNEL_ARM && matches!(payload[0], 0x01 | 0x02 | 0x09 | 0x0a | 0x0b));
         let result = self.read_response_frame(tunnel, payload[0], structured_status);
         #[cfg(feature = "usb-stop-trace")]
         if let Some(trace) = trace {
@@ -1198,7 +1199,7 @@ mod tests {
         let server = std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
             let _ = sock.set_nodelay(true);
-            for round in 0..2 {
+            for round in 0..4 {
                 let mut hdr = [0u8; 8];
                 sock.read_exact(&mut hdr).unwrap();
                 let tunnel = hdr[0];
@@ -1210,16 +1211,18 @@ mod tests {
                     sock.read_exact(&mut body).unwrap();
                 }
 
-                let reply_body = if round == 0 {
-                    vec![0xAA, 0xBB, 0xCC]
-                } else {
-                    (0..8168).map(|i| (i & 0xFF) as u8).collect()
+                let (status, reply_body) = match round {
+                    0 => (0, vec![0xAA, 0xBB, 0xCC]),
+                    1 => (0, (0..8168).map(|i| (i & 0xFF) as u8).collect()),
+                    // DAP batch stopped on its first transfer with SWD_NO_ACK.
+                    2 => (0x08, vec![0, 0, 0, 0, 7, 0, 0, 0]),
+                    _ => (1, Vec::new()),
                 };
                 let mut out = Vec::with_capacity(8 + reply_body.len());
-                out.extend_from_slice(&[tunnel, 0x01]);
+                out.extend_from_slice(&[tunnel, if status == 0 { 0x01 } else { 0x05 }]);
                 out.extend_from_slice(&tag.to_le_bytes());
                 out.extend_from_slice(&(reply_body.len() as u16).to_le_bytes());
-                out.extend_from_slice(&[op, 0x00]);
+                out.extend_from_slice(&[op, status]);
                 out.extend_from_slice(&reply_body);
 
                 if round == 0 {
@@ -1250,6 +1253,10 @@ mod tests {
         assert_eq!(r1[2], 0x00);
         assert_eq!(r1[2 + 8167], (8167 & 0xFF) as u8);
 
+        let batch = tr.exchange(3, &[0x0b]).unwrap();
+        assert_eq!(batch, [0x0b, 0x08, 0, 0, 0, 0, 7, 0, 0, 0]);
+
+        assert_eq!(tr.exchange(3, &[0x0a]).unwrap(), [0x0a, 1]);
         server.join().unwrap();
     }
 }
