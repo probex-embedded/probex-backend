@@ -3,28 +3,53 @@
 //! self-contained ProbeX pack directories (`pack.json`), and thin
 //! `probex-ext.json` sidecar extensions.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::fs;
 use std::{
-    fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+#[cfg(feature = "bundled-catalog")]
+use probex_targets::catalog::apply_rules;
+#[cfg(not(target_arch = "wasm32"))]
+use probex_targets::catalog::PackManifest;
 use probex_targets::catalog::{
-    apply_rules, OverlayAction, OverlayStage, PackManifest, ProbexExtension, SecurityDomain,
+    LoaderExtOverride, OverlayAction, OverlayStage, ProbexExtension, SecurityDomain,
 };
+use serde::Serialize;
 
 use crate::{
     catalog::Catalog,
-    types::{FlashOwnership, Range},
+    profile::Profile,
+    types::{Bank, FlashOwnership, Range},
 };
 
 /// Metadata about one loaded pack (either a raw `.pack`/`.pdsc` or a ProbeX pack dir).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct LoadedPackInfo {
     pub id: String,
     pub path: PathBuf,
     pub device_count: usize,
     pub has_extension: bool,
+}
+
+/// Frontend-friendly summary DTO for device pickers (Tauri IPC, WebUSB WASM,
+/// `probex-device-picker`, MCP).
+#[derive(Clone, Debug, Serialize)]
+pub struct DeviceSummary {
+    pub vendor: String,
+    pub family: String,
+    pub part: String,
+    pub core: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub processor: Option<String>,
+    pub ap: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jtag_debug: Option<bool>,
+    pub bank_count: usize,
+    pub has_script: bool,
+    pub ping_pong_available: bool,
 }
 
 /// A layered collection of CMSIS DFP packs and ProbeX extension packs loaded
@@ -56,9 +81,105 @@ impl PackStore {
         }
     }
 
+    /// Load a CMSIS `.pack`, `.zip`, `.pdsc`, or `.flm` from in-memory bytes
+    /// with an optional `probex-ext.json` sidecar string.
+    ///
+    /// Portable across native and `wasm32-unknown-unknown` (e.g. browser
+    /// WebUSB drag-and-drop).
+    pub fn load_pack_bytes(
+        &mut self,
+        filename: &str,
+        bytes: &[u8],
+        extension_json: Option<&str>,
+    ) -> Result<(), String> {
+        let imported = Catalog::open_bytes_with_inventory(filename, bytes)?;
+        let device_count = imported.devices.len();
+        self.catalog.install(imported);
+
+        let stem = Path::new(filename)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(filename);
+        let has_extension = if let Some(raw_ext) = extension_json {
+            let ext: ProbexExtension = serde_json::from_str(raw_ext)
+                .map_err(|e| format!("invalid probex-ext.json for {filename}: {e}"))?;
+            self.apply_runtime_extension(&ext, None)?;
+            self.extensions.push((stem.to_owned(), ext));
+            true
+        } else {
+            false
+        };
+
+        self.packs.push(LoadedPackInfo {
+            id: stem.to_owned(),
+            path: PathBuf::from(filename),
+            device_count,
+            has_extension,
+        });
+        Ok(())
+    }
+
+    /// Look up any [`LoaderExtOverride`] (e.g. `ping_pong`, `trustzone`,
+    /// `stack_policy`, `lifecycle`) attached to `bank`'s loader by basename.
+    pub fn loader_extension(&self, bank: &Bank) -> Option<&LoaderExtOverride> {
+        let bank_base = bank
+            .loader
+            .rsplit(['/', '\\', ':'])
+            .next()
+            .unwrap_or(&bank.loader);
+        for (_pack_id, ext) in self.extensions.iter().rev() {
+            for (name, ov) in &ext.loader_overrides {
+                if name.eq_ignore_ascii_case(bank_base) || name.eq_ignore_ascii_case(&bank.name) {
+                    return Some(ov);
+                }
+            }
+        }
+        None
+    }
+
+    /// Return structured device summaries ready for frontend pickers (Tauri,
+    /// WebUSB WASM, `probex-device-picker`).
+    pub fn device_summaries(&self) -> Vec<DeviceSummary> {
+        self.catalog
+            .devices
+            .iter()
+            .map(|d| {
+                let ping_pong_available = d.banks.iter().any(|b| {
+                    self.loader_extension(b)
+                        .and_then(|ext| ext.ping_pong)
+                        .is_some()
+                });
+                DeviceSummary {
+                    vendor: d.vendor.clone(),
+                    family: d.family.clone(),
+                    part: d.name.clone(),
+                    core: d.core.clone(),
+                    processor: d.processor.clone(),
+                    ap: d.ap,
+                    jtag_debug: d.jtag_debug,
+                    bank_count: d.banks.len(),
+                    has_script: d.script.as_ref().is_some_and(Result::is_ok),
+                    ping_pong_available,
+                }
+            })
+            .collect()
+    }
+
+    /// Resolve a runnable [`Profile`] directly from this layered [`PackStore`].
+    pub fn profile(
+        &self,
+        part: &str,
+        vendor: Option<&str>,
+        processor: Option<&str>,
+        ap: Option<u8>,
+    ) -> Result<Profile, String> {
+        Profile::from_catalog(Arc::new(self.catalog.clone()), part, vendor, processor, ap)
+    }
+
     /// Scan `dir` for unmodified CMSIS `.pack`/`.pdsc` files (with optional
     /// `<stem>.probex-ext.json` sidecars) and self-contained ProbeX pack
     /// directories (`pack.json`), layering them in deterministic sorted order.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load_dir(&mut self, dir: &Path) -> Result<(), String> {
         let mut entries: Vec<PathBuf> = fs::read_dir(dir)
             .map_err(|e| format!("failed to read pack directory {}: {e}", dir.display()))?
@@ -85,6 +206,7 @@ impl PackStore {
 
     /// Load a single unmodified CMSIS `.pack` or `.pdsc` file, plus an optional
     /// `<stem>.probex-ext.json` sidecar if present next to it.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load_pack_file(&mut self, path: &Path) -> Result<(), String> {
         let imported = Catalog::open_with_inventory(path)?;
         let device_count = imported.devices.len();
@@ -97,7 +219,10 @@ impl PackStore {
         let sidecar_path = path.with_file_name(format!("{stem}.probex-ext.json"));
         let has_extension = if sidecar_path.is_file() {
             let ext = read_extension(&sidecar_path)?;
-            self.apply_runtime_extension(&ext, path.parent().unwrap_or_else(|| Path::new(".")))?;
+            self.apply_runtime_extension(
+                &ext,
+                Some(path.parent().unwrap_or_else(|| Path::new("."))),
+            )?;
             self.extensions.push((stem.to_owned(), ext));
             true
         } else {
@@ -114,6 +239,7 @@ impl PackStore {
     }
 
     /// Load a self-contained ProbeX pack directory containing `pack.json`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load_pack_dir(&mut self, dir: &Path) -> Result<(), String> {
         let manifest_path = dir.join("pack.json");
         let raw = fs::read_to_string(&manifest_path)
@@ -132,7 +258,7 @@ impl PackStore {
         let ext_path = dir.join(manifest.extensions.as_deref().unwrap_or("probex-ext.json"));
         let has_extension = if ext_path.is_file() {
             let ext = read_extension(&ext_path)?;
-            self.apply_runtime_extension(&ext, dir)?;
+            self.apply_runtime_extension(&ext, Some(dir))?;
             self.extensions.push((manifest.id.clone(), ext));
             true
         } else {
@@ -154,7 +280,7 @@ impl PackStore {
     fn apply_runtime_extension(
         &mut self,
         ext: &ProbexExtension,
-        base_dir: &Path,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] base_dir: Option<&Path>,
     ) -> Result<(), String> {
         for rule in &ext.overlays {
             if !rule.stages.contains(&OverlayStage::ExternalPack) {
@@ -218,14 +344,17 @@ impl PackStore {
                                 _ => {}
                             }
                         }
+                        #[cfg(not(target_arch = "wasm32"))]
                         OverlayAction::SetScript { binding } => {
-                            let script_path = base_dir.join(&binding.script_id);
-                            if script_path.is_file() {
-                                let src = fs::read_to_string(&script_path).map_err(|e| {
-                                    format!("failed to read {}: {e}", script_path.display())
-                                })?;
-                                device.script = Some(Ok(Arc::from(src)));
-                                device.script_file = Some(binding.script_id.clone());
+                            if let Some(dir) = base_dir {
+                                let script_path = dir.join(&binding.script_id);
+                                if script_path.is_file() {
+                                    let src = fs::read_to_string(&script_path).map_err(|e| {
+                                        format!("failed to read {}: {e}", script_path.display())
+                                    })?;
+                                    device.script = Some(Ok(Arc::from(src)));
+                                    device.script_file = Some(binding.script_id.clone());
+                                }
                             }
                         }
                         _ => {}
@@ -280,6 +409,7 @@ impl PackStore {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn read_extension(path: &Path) -> Result<ProbexExtension, String> {
     let raw =
         fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
@@ -514,5 +644,48 @@ mod tests {
         assert_eq!(store.packs[0].id, "probex-acme");
         assert!(store.packs[0].has_extension);
         assert!(store.catalog.devices[0].script.is_some());
+
+        // Existing Profile::load(--dfp <pack_dir>) resolves directly from the pack directory.
+        let profile = Profile::load("ACME32M33A", None, None, Some(dir.path())).unwrap();
+        assert_eq!(profile.device().name, "ACME32M33A");
+        assert!(profile.device().script.is_some());
+    }
+
+    #[test]
+    fn load_pack_bytes_resolves_profile_and_device_summaries_for_wasm_host() {
+        let ext_json = serde_json::to_string(&ProbexExtension {
+            schema_version: 1,
+            overlays: vec![OverlayRule {
+                id: "wasm-sidecar".into(),
+                stages: vec![OverlayStage::ExternalPack],
+                matcher: DeviceMatcher {
+                    parts: vec!["ACME32M33A".into()],
+                    ..Default::default()
+                },
+                actions: vec![OverlayAction::SetJtagDebug { enabled: true }],
+                rationale: None,
+            }],
+            loader_overrides: Default::default(),
+            boards: vec![],
+        })
+        .unwrap();
+
+        let mut store = PackStore::empty();
+        store
+            .load_pack_bytes(
+                "AcmeSemi.ACME32_DFP.pdsc",
+                SAMPLE_PDSC.as_bytes(),
+                Some(&ext_json),
+            )
+            .unwrap();
+
+        let summaries = store.device_summaries();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].part, "ACME32M33A");
+        assert_eq!(summaries[0].jtag_debug, Some(true));
+
+        let profile = store.profile("ACME32M33A", None, None, Some(0)).unwrap();
+        assert_eq!(profile.device().vendor, "AcmeSemi");
+        assert_eq!(profile.device().jtag_debug, Some(true));
     }
 }

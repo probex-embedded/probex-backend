@@ -75,6 +75,49 @@ NVMC `uncertain = true` tracking).
 | `probex-step` | `rv32` | on | Enables `hpm_step` backed by `rv32-breakpoint-step`. |
 | `probex-transport-native` | `usb-stop-trace` | off | Enables USB stop-timing trace instrumentation. |
 
+## Direct DFP & `PackStore` Host Integration
+
+Frontends (`probex-host-tools` and `probex-insight`) can load unmodified CMSIS `.pack` files,
+`<PackStem>.probex-ext.json` sidecars, and self-contained ProbeX pack directories through
+`probex_cortex::pack_store::PackStore` and `probex_cortex::profile::Profile`:
+
+### Native Desktop / CLI / GDBServer (`probex-host-tools`, `probex-insight` Tauri)
+
+```rust
+use std::path::Path;
+use probex_cortex::pack_store::PackStore;
+
+// 1. Start from bundled catalog (or PackStore::empty()) and layer user packs directory
+let mut store = PackStore::with_bundled();
+store.load_dir(Path::new("/path/to/user-packs"))?;
+
+// 2. Feed structured DTOs to device picker / Tauri IPC
+let devices = store.device_summaries();
+
+// 3. Resolve a runnable Profile directly from the layered store
+let profile = store.profile("STM32H563ZITx", Some("STMicroelectronics"), None, Some(0))?;
+
+// 4. Optional: query Ping-Pong / TrustZone / stack overrides for a selected bank
+let ext = store.loader_extension(&profile.device().banks[0]);
+```
+
+Existing CLI flags that pass `pack: Option<&Path>` to `Profile::load` / `Profile::load_with_ap`
+automatically accept either a single `.pack` file (with optional `<stem>.probex-ext.json` sidecar)
+or a pack directory.
+
+### Browser WebUSB (`probex-insight` `web-cortex`, `wasm32-unknown-unknown`)
+
+```rust
+use probex_cortex::pack_store::PackStore;
+
+// Drag-and-drop an unmodified .pack (and optional probex-ext.json) in the browser — zero FS I/O
+let mut store = PackStore::with_bundled();
+store.load_pack_bytes("Vendor.Family_DFP.pack", &pack_bytes, optional_ext_json)?;
+
+let devices = store.device_summaries(); // Serialize straight to JS
+let profile = store.profile("PartName", None, None, None)?;
+```
+
 ## Standard Update Workflow
 
 1. Make changes in `probex-backend` on a branch.

@@ -27,7 +27,7 @@ mod dfp;
 mod dfp_buffers;
 mod dfp_files;
 pub mod flm;
-#[cfg(all(feature = "catalog", not(target_arch = "wasm32")))]
+#[cfg(feature = "catalog")]
 pub mod pack_store;
 #[cfg(feature = "catalog")]
 pub mod profile;

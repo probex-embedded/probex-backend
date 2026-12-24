@@ -1025,6 +1025,9 @@ struct LocalPack {
     path: PathBuf,
     descriptor: Option<String>,
     nested: Option<String>,
+    /// In-memory archive/file bytes for `Catalog::open_bytes` (works on `wasm32`
+    /// and browser WebUSB drag-and-drop without host filesystem I/O).
+    bytes: Option<Arc<[u8]>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1084,6 +1087,137 @@ impl Catalog {
     /// (RAM-only / no-FLM) Cortex-M devices for offline inspection.
     pub fn open_with_inventory(path: &Path) -> Result<Self, String> {
         Self::open_inner(path, true)
+    }
+
+    /// Open a `.pack`, `.zip`, `.pdsc`, `.xml`, `.flm`, or `.elf` directly from
+    /// in-memory bytes (portable across native and `wasm32-unknown-unknown`).
+    pub fn open_bytes(filename: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_bytes_inner(filename, bytes, false)
+    }
+
+    /// Open from in-memory bytes including inventory-only (RAM-only / no-FLM)
+    /// Cortex-M devices.
+    pub fn open_bytes_with_inventory(filename: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_bytes_inner(filename, bytes, true)
+    }
+
+    fn open_bytes_inner(
+        filename: &str,
+        bytes: &[u8],
+        include_inventory: bool,
+    ) -> Result<Self, String> {
+        let path = Path::new(filename);
+        let kind = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let shared: Arc<[u8]> = Arc::from(bytes);
+        let (devices, version) = match kind.as_str() {
+            "flm" | "elf" => {
+                let loader = super::flm::Loader::parse(bytes)?;
+                let name = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&loader.name)
+                    .to_owned();
+                let devices = vec![Device {
+                    vendor: "Custom".into(),
+                    family: "Flashloader".into(),
+                    name,
+                    core: "Cortex-M".into(),
+                    processor: None,
+                    clock_hz: None,
+                    jtag_debug: None,
+                    script: None,
+                    script_file: None,
+                    pack_url: None,
+                    source_url: None,
+                    flash_regions: vec![loader.flash],
+                    flash_aliases: Vec::new(),
+                    ram_regions: Vec::new(),
+                    dfp_flash: Vec::new(),
+                    dfp_flash_error: None,
+                    ap: 0,
+                    banks: vec![Bank {
+                        name: loader.name,
+                        start: loader.flash.start,
+                        size: Some(loader.flash.size),
+                        default: true,
+                        ram: None,
+                        setup: None,
+                        board_profile: None,
+                        internal_board_flash: false,
+                        stack_bytes: None,
+                        loader: String::new(),
+                        ownership: FlashOwnership::Unknown,
+                        origin: Origin::External(0),
+                    }],
+                }];
+                (devices, None)
+            }
+            "pack" | "zip" => {
+                let mut catalog = Self::empty();
+                for (descriptor, nested, xml) in pack_descriptors_from_reader(Cursor::new(bytes))? {
+                    let document = parse_xml(&xml)?;
+                    if catalog.version.is_none() {
+                        catalog.version = pdsc_version(&document);
+                    }
+                    let mut devices = parse_pdsc(&document, include_inventory, true)?;
+                    if devices.is_empty() {
+                        continue;
+                    }
+                    for bank in devices.iter_mut().flat_map(|d| &mut d.banks) {
+                        bank.origin = Origin::External(catalog.local_packs.len());
+                    }
+                    catalog.local_packs.push(LocalPack {
+                        path: path.to_owned(),
+                        descriptor: Some(descriptor),
+                        nested,
+                        bytes: Some(Arc::clone(&shared)),
+                    });
+                    catalog.devices.extend(devices);
+                }
+                if catalog.devices.is_empty() {
+                    return Err(
+                        "No Cortex-M devices with debug scripts or Flash support were found".into(),
+                    );
+                }
+                return Ok(catalog);
+            }
+            "pdsc" | "xml" => {
+                let doc = parse_xml(bytes)?;
+                if kind == "pdsc" || doc.root_element().has_tag_name("package") {
+                    (
+                        parse_pdsc(&doc, include_inventory, true)?,
+                        pdsc_version(&doc),
+                    )
+                } else {
+                    (parse_jlink(&doc)?, None)
+                }
+            }
+            _ => {
+                return Err(
+                    "Choose a .pack, .zip, .pdsc, J-Link device XML, .flm or CMSIS ELF".into(),
+                );
+            }
+        };
+        if devices.is_empty() {
+            return Err(
+                "No Cortex-M devices with debug scripts or Flash support were found".into(),
+            );
+        }
+        Ok(Self {
+            local_packs: vec![LocalPack {
+                path: path.to_owned(),
+                descriptor: None,
+                nested: None,
+                bytes: Some(shared),
+            }],
+            version,
+            devices,
+        })
     }
 
     fn open_inner(path: &Path, include_inventory: bool) -> Result<Self, String> {
@@ -1152,6 +1286,7 @@ impl Catalog {
                         path: path.to_owned(),
                         descriptor: Some(descriptor),
                         nested,
+                        bytes: None,
                     });
                     catalog.devices.extend(devices);
                 }
@@ -1190,6 +1325,7 @@ impl Catalog {
                 path: path.to_owned(),
                 descriptor: None,
                 nested: None,
+                bytes: None,
             }],
             version,
             devices,
@@ -2294,19 +2430,35 @@ impl Catalog {
         let base = local.path.parent().unwrap_or_else(|| Path::new("."));
         let path = Path::new(&bank.loader);
         let data = if bank.loader.is_empty() {
-            read_file(&local.path, MAX_LOADER)?
+            match &local.bytes {
+                Some(buf) => buf.to_vec(),
+                None => read_file(&local.path, MAX_LOADER)?,
+            }
         } else if let Some(descriptor) = &local.descriptor {
             let prefix = descriptor
                 .rfind('/')
                 .map_or("", |index| &descriptor[..=index]);
-            let mut archive =
-                zip::ZipArchive::new(File::open(&local.path).map_err(show)?).map_err(show)?;
-            if let Some(nested) = &local.nested {
-                let bytes = pack_file(&mut archive, "", nested, MAX_NESTED_PACK)?;
-                let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
-                pack_file(&mut inner, prefix, &bank.loader, MAX_LOADER)?
+            fn load_from_archive<R: Read + Seek>(
+                archive: &mut zip::ZipArchive<R>,
+                nested: Option<&str>,
+                prefix: &str,
+                loader: &str,
+            ) -> Result<Vec<u8>, String> {
+                if let Some(nested) = nested {
+                    let bytes = pack_file(archive, "", nested, MAX_NESTED_PACK)?;
+                    let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
+                    pack_file(&mut inner, prefix, loader, MAX_LOADER)
+                } else {
+                    pack_file(archive, prefix, loader, MAX_LOADER)
+                }
+            }
+            if let Some(buf) = &local.bytes {
+                let mut archive = zip::ZipArchive::new(Cursor::new(buf.as_ref())).map_err(show)?;
+                load_from_archive(&mut archive, local.nested.as_deref(), prefix, &bank.loader)?
             } else {
-                pack_file(&mut archive, prefix, &bank.loader, MAX_LOADER)?
+                let mut archive =
+                    zip::ZipArchive::new(File::open(&local.path).map_err(show)?).map_err(show)?;
+                load_from_archive(&mut archive, local.nested.as_deref(), prefix, &bank.loader)?
             }
         } else {
             read_file(&base.join(path), MAX_LOADER)?
@@ -2509,7 +2661,11 @@ fn read_pack_descriptor(
 type PackDescriptor = (String, Option<String>, Vec<u8>);
 
 fn pack_descriptors(path: &Path) -> Result<Vec<PackDescriptor>, String> {
-    let mut archive = zip::ZipArchive::new(File::open(path).map_err(show)?).map_err(show)?;
+    pack_descriptors_from_reader(File::open(path).map_err(show)?)
+}
+
+fn pack_descriptors_from_reader<R: Read + Seek>(reader: R) -> Result<Vec<PackDescriptor>, String> {
+    let mut archive = zip::ZipArchive::new(reader).map_err(show)?;
     if archive
         .file_names()
         .any(|s| s.to_ascii_lowercase().ends_with(".pdsc"))
