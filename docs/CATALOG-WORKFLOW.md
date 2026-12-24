@@ -38,6 +38,10 @@ The catalog schema lives in `probex-targets::catalog` (Layer 1, pure data + vali
 ## Standard Maintenance Workflow
 
 ```bash
+# 0. Inspect a new upstream CMSIS DFP (.pack) before onboarding
+cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- \
+  inspect-dfp /path/to/Vendor.Family_DFP.pack --explain <PartName> --export /tmp/dfp.json
+
 # 1. Inspect catalog summary & health
 cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- stats
 

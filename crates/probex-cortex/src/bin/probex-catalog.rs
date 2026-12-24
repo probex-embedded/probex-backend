@@ -4,10 +4,15 @@
 //! Uses only `std::env::args` (no `clap`) to respect workspace architecture
 //! constraints.
 
-use std::{collections::BTreeMap, env, fs, process};
+use std::{collections::BTreeMap, env, fs, path::Path, process};
 
-use probex_cortex::catalog_export::export_bundled;
-use probex_targets::catalog::{explain_board, explain_device, validate, CatalogDocument, Severity};
+use probex_cortex::{
+    catalog::Catalog,
+    catalog_export::{export_bundled, export_catalog},
+};
+use probex_targets::catalog::{
+    explain_board, explain_device, validate, CatalogDocument, MemoryKind, SecurityDomain, Severity,
+};
 use sha2::{Digest, Sha256};
 
 fn usage() -> ! {
@@ -17,7 +22,8 @@ fn usage() -> ! {
          \x20 probex-catalog validate [--errors-only] [--limit N]\n\
          \x20 probex-catalog explain <part-or-board>\n\
          \x20 probex-catalog export <output.json>\n\
-         \x20 probex-catalog compile <output.json> [--strict] [--check-against <baseline.json>]"
+         \x20 probex-catalog compile <output.json> [--strict] [--check-against <baseline.json>]\n\
+         \x20 probex-catalog inspect-dfp <file.pack> [--explain <part>] [--export <out.json>] [--limit N]"
     );
     process::exit(2);
 }
@@ -27,6 +33,11 @@ fn main() {
     let Some(cmd) = args.first().map(String::as_str) else {
         usage();
     };
+
+    if cmd == "inspect-dfp" {
+        cmd_inspect_dfp(&args[1..]);
+        return;
+    }
 
     let doc = export_bundled();
     match cmd {
@@ -296,4 +307,142 @@ fn cmd_compile(doc: &CatalogDocument, args: &[String]) {
         json.len(),
         report.warning_count(),
     );
+}
+
+fn cmd_inspect_dfp(args: &[String]) {
+    let Some(pack_path) = args.first() else {
+        usage();
+    };
+    let mut explain_part: Option<&str> = None;
+    let mut export_path: Option<&str> = None;
+    let mut limit = 20usize;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--explain" => {
+                i += 1;
+                explain_part = args.get(i).map(String::as_str);
+                if explain_part.is_none() {
+                    usage();
+                }
+            }
+            "--export" => {
+                i += 1;
+                export_path = args.get(i).map(String::as_str);
+                if export_path.is_none() {
+                    usage();
+                }
+            }
+            "--limit" => {
+                i += 1;
+                limit = args
+                    .get(i)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or_else(|| usage());
+            }
+            _ => usage(),
+        }
+        i += 1;
+    }
+
+    let catalog = Catalog::open(Path::new(pack_path)).unwrap_or_else(|e| {
+        eprintln!("failed to open DFP {pack_path}: {e}");
+        process::exit(1);
+    });
+    let doc = export_catalog(&catalog, &format!("dfp:{pack_path}"));
+
+    println!("=== DFP Onboarding Report: {pack_path} ===");
+    if let Some(version) = &catalog.version {
+        println!("Pack Version:          {version}");
+    }
+    cmd_stats(&doc);
+
+    // Onboarding checklist metrics
+    let armv8m_devices: Vec<_> = doc
+        .devices
+        .iter()
+        .filter(|d| {
+            matches!(
+                d.core.as_str(),
+                "Cortex-M23" | "Cortex-M33" | "Cortex-M55" | "Cortex-M85"
+            )
+        })
+        .collect();
+    if !armv8m_devices.is_empty() {
+        let mut by_ownership: BTreeMap<SecurityDomain, usize> = BTreeMap::new();
+        for d in &armv8m_devices {
+            for b in &d.flash_banks {
+                *by_ownership.entry(b.ownership).or_default() += 1;
+            }
+        }
+        println!(
+            "\nARMv8-M / ARMv8.1-M TrustZone summary ({} profiles):",
+            armv8m_devices.len()
+        );
+        for (domain, count) in by_ownership {
+            println!("  bank ownership {domain:<22?} {count}");
+        }
+    }
+
+    let missing_ram: Vec<_> = doc
+        .devices
+        .iter()
+        .filter(|d| !d.memory_regions.iter().any(|r| r.kind == MemoryKind::Ram))
+        .map(|d| d.part.as_str())
+        .take(5)
+        .collect();
+    if !missing_ram.is_empty() {
+        println!(
+            "\n[Action Needed] Devices missing SRAM declarations (sample): {}",
+            missing_ram.join(", ")
+        );
+    }
+
+    let no_uninit: Vec<_> = doc
+        .loaders
+        .values()
+        .filter(|l| !l.ops.has_uninit)
+        .map(|l| l.name.as_str())
+        .take(5)
+        .collect();
+    if !no_uninit.is_empty() {
+        println!(
+            "[Note] Loaders without UnInit (cannot be used for in-session soft breakpoints, sample): {}",
+            no_uninit.join(", ")
+        );
+    }
+
+    println!();
+    let report = validate(&doc);
+    let mut by_code: BTreeMap<(&str, Severity), usize> = BTreeMap::new();
+    for d in &report.diagnostics {
+        *by_code.entry((d.code, d.severity)).or_default() += 1;
+    }
+    println!(
+        "Validation: {} errors, {} warnings",
+        report.error_count(),
+        report.warning_count()
+    );
+    for ((code, sev), count) in by_code {
+        println!("  [{sev:?}] {code:<36} {count}");
+    }
+    for d in report.diagnostics.iter().take(limit) {
+        println!(
+            "  [{:?}] {} @ {}: {}",
+            d.severity, d.code, d.entity, d.message
+        );
+    }
+
+    if let Some(part) = explain_part {
+        println!();
+        cmd_explain(&doc, part);
+    }
+    if let Some(out) = export_path {
+        let json = serde_json::to_string_pretty(&doc).expect("serialize DFP catalog");
+        fs::write(out, json).unwrap_or_else(|e| {
+            eprintln!("failed to write {out}: {e}");
+            process::exit(1);
+        });
+        println!("\nExported DFP CatalogDocument -> {out}");
+    }
 }

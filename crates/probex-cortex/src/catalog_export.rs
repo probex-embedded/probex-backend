@@ -53,8 +53,8 @@ const BUNDLED_OVERLAYS: &[&str] = &[include_str!("../../../catalog/overlays/stm3
 /// Export all currently bundled targets (Cortex-M + HPM/RISC-V/WCH boards)
 /// into a single [`CatalogDocument`] and apply bundled declarative overlays.
 pub fn export_bundled() -> CatalogDocument {
-    let mut doc = CatalogDocument::default();
-    export_cortex(&mut doc);
+    let mut doc = export_catalog(&Catalog::bundled_shared(), "legacy:cortex-bundled");
+    export_cortex_boards(&mut doc);
     export_riscv_targets(&mut doc);
     for raw in BUNDLED_OVERLAYS {
         let rules: Vec<OverlayRule> =
@@ -62,6 +62,14 @@ pub fn export_bundled() -> CatalogDocument {
         doc.overlays.extend(rules);
     }
     apply_overlays(&mut doc, OverlayStage::Bundled);
+    doc
+}
+
+/// Export any [`Catalog`] (bundled or opened from an external `.pack` via
+/// [`Catalog::open`]) into a [`CatalogDocument`] for inspection and validation.
+pub fn export_catalog(catalog: &Catalog, provenance: &str) -> CatalogDocument {
+    let mut doc = CatalogDocument::default();
+    export_cortex_devices(&mut doc, catalog, provenance);
     doc
 }
 
@@ -318,8 +326,7 @@ fn register_script(doc: &mut CatalogDocument, device: &Device) -> Option<ScriptB
     })
 }
 
-fn export_cortex(doc: &mut CatalogDocument) {
-    let catalog = Catalog::bundled_shared();
+fn export_cortex_devices(doc: &mut CatalogDocument, catalog: &Catalog, provenance: &str) {
     let mut used_device_ids = BTreeSet::new();
 
     for device in &catalog.devices {
@@ -391,7 +398,7 @@ fn export_cortex(doc: &mut CatalogDocument) {
 
         let mut flash_banks = Vec::new();
         for (idx, bank) in device.banks.iter().enumerate() {
-            let loader_id = register_loader(doc, &catalog, bank);
+            let loader_id = register_loader(doc, catalog, bank);
             let window_size = bank
                 .size
                 .or_else(|| {
@@ -501,10 +508,12 @@ fn export_cortex(doc: &mut CatalogDocument) {
             memory_regions,
             flash_banks,
             script,
-            provenance: vec!["legacy:cortex-bundled".into()],
+            provenance: vec![provenance.to_owned()],
         });
     }
+}
 
+fn export_cortex_boards(doc: &mut CatalogDocument) {
     let mut used_board_ids = BTreeSet::new();
     for board in development_boards::supported() {
         let base_id = format!("{}:{}", slug(board.vendor), slug(board.name));
