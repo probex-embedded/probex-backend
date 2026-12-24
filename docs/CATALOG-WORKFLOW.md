@@ -48,10 +48,16 @@ Profiles on different access ports (APs) remain distinct.
 - Loader overrides match FLM basenames case-insensitively. Later packs override
   individual fields. Stack size and TrustZone ownership affect runtime banks.
   `loader_extension()` exposes the merged loader policy. The host can inspect
-  `device_summaries().ping_pong_available` for declared double-buffer support.
+  `device_summaries().ping_pong_declared` for declared double-buffer support.
 - `export_document()` retains memory tags, script parameters and full TrustZone
   metadata. Work RAM policy, lifecycle and ping-pong metadata describe loader
-  capabilities. Loading a pack does not enable pipelined programming.
+  capabilities. The executor currently runs sequentially, so `ping_pong_available`
+  is false even if parameters have been declared.
+- Pack boards are available on `store.catalog.pack_boards` and resolve by ID,
+  name or alias. The runtime selects installed banks using vendor, part,
+  program core, boot bases and allowed bank IDs or loader names. Define new
+  banks and scripts through overlays. Board-level `external_banks` and
+  `script_override` remain descriptive metadata.
 - File-based extensions resolve `set-script` paths relative to the pack directory.
   For `load_pack_bytes`, use a `.pack` containing the FLMs. A standalone in-memory
   PDSC cannot open neighboring files, and in-memory sidecars cannot load scripts.

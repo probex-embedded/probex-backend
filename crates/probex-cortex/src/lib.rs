@@ -6,6 +6,7 @@
 
 pub mod bundled_assets;
 pub mod debug_mcu;
+pub mod gdb_flash;
 pub mod image;
 pub mod programmer;
 pub mod types;

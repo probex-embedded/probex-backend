@@ -12,10 +12,10 @@ use std::{
 };
 
 #[cfg(not(target_arch = "wasm32"))]
-use probex_targets::catalog::PackManifest;
+use probex_targets::catalog::{BoardSpec, PackManifest};
 use probex_targets::catalog::{
-    BoardSpec, DeviceSpec, FlashBankSpec, LoaderExtOverride, MemoryKind, OverlayAction,
-    OverlayStage, ProbexExtension, SecurityDomain, StackPolicy,
+    DeviceSpec, FlashBankSpec, LoaderExtOverride, MemoryKind, OverlayAction, OverlayStage,
+    ProbexExtension, SecurityDomain, StackPolicy,
 };
 use serde::Serialize;
 
@@ -50,6 +50,9 @@ pub struct DeviceSummary {
     pub jtag_debug: Option<bool>,
     pub bank_count: usize,
     pub has_script: bool,
+    /// The pack provides double-buffer parameters. This does not enable pipelining.
+    pub ping_pong_declared: bool,
+    /// Whether the current executor can actually use double buffering.
     pub ping_pong_available: bool,
 }
 
@@ -59,11 +62,9 @@ type Scripts = BTreeMap<String, Arc<str>>;
 /// from one or more directories.
 #[derive(Clone, Debug)]
 pub struct PackStore {
-    pub catalog: Catalog,
+    pub catalog: Arc<Catalog>,
     pub packs: Vec<LoadedPackInfo>,
     pub extensions: Vec<(String, ProbexExtension)>,
-    /// Pack-local board definitions from `pack.json` `boards` manifests.
-    pub boards: Vec<BoardSpec>,
     // Read each referenced script once, including for rules matching future packs.
     scripts: Vec<Scripts>,
     // Only matched profiles need richer metadata than the runtime Device stores.
@@ -78,10 +79,9 @@ impl PackStore {
     /// Create an empty [`PackStore`].
     pub fn empty() -> Self {
         Self {
-            catalog: Catalog::empty(),
+            catalog: Arc::new(Catalog::empty()),
             packs: Vec::new(),
             extensions: Vec::new(),
-            boards: Vec::new(),
             scripts: Vec::new(),
             resolved: BTreeMap::new(),
             loader_overrides: BTreeMap::new(),
@@ -94,7 +94,7 @@ impl PackStore {
     #[cfg(feature = "bundled-catalog")]
     pub fn with_bundled() -> Self {
         Self {
-            catalog: Catalog::bundled(),
+            catalog: Catalog::bundled_shared(),
             has_bundled: true,
             ..Self::empty()
         }
@@ -137,7 +137,7 @@ impl PackStore {
             .devices
             .iter()
             .map(|d| {
-                let ping_pong_available = d.banks.iter().any(|b| {
+                let ping_pong_declared = d.banks.iter().any(|b| {
                     self.loader_extension(b)
                         .and_then(|ext| ext.ping_pong)
                         .is_some()
@@ -152,7 +152,8 @@ impl PackStore {
                     jtag_debug: d.jtag_debug,
                     bank_count: d.banks.len(),
                     has_script: d.script.as_ref().is_some_and(Result::is_ok),
-                    ping_pong_available,
+                    ping_pong_declared,
+                    ping_pong_available: false,
                 }
             })
             .collect()
@@ -166,7 +167,20 @@ impl PackStore {
         processor: Option<&str>,
         ap: Option<u8>,
     ) -> Result<Profile, String> {
-        Profile::from_catalog(Arc::new(self.catalog.clone()), part, vendor, processor, ap)
+        Profile::from_catalog(self.catalog.clone(), part, vendor, processor, ap)
+    }
+
+    /// Load a single file, a self-contained pack or a directory of packs.
+    pub fn load_path(&mut self, path: &Path) -> Result<(), String> {
+        if path.is_file() && path.ends_with("pack.json") {
+            self.load_pack_dir(path.parent().unwrap_or(Path::new(".")))
+        } else if !path.is_dir() {
+            self.load_pack_file(path)
+        } else if path.join("pack.json").is_file() {
+            self.load_pack_dir(path)
+        } else {
+            self.load_dir(path)
+        }
     }
 
     /// Scan `dir` for unmodified CMSIS `.pack`/`.pdsc` files (with optional
@@ -181,9 +195,12 @@ impl PackStore {
             .map_err(|e| format!("failed to list {}: {e}", dir.display()))?;
         entries.sort();
 
+        // A saved directory is a single import. Don't leave a partial selection
+        // when a later pack fails to load.
+        let mut next = self.clone();
         for path in entries {
             if path.is_dir() && path.join("pack.json").is_file() {
-                self.load_pack_dir(&path)?;
+                next.load_pack_dir(&path)?;
             } else if path.is_file() {
                 let ext = path
                     .extension()
@@ -191,10 +208,11 @@ impl PackStore {
                     .unwrap_or("")
                     .to_ascii_lowercase();
                 if matches!(ext.as_str(), "pack" | "pdsc") {
-                    self.load_pack_file(&path)?;
+                    next.load_pack_file(&path)?;
                 }
             }
         }
+        *self = next;
         Ok(())
     }
 
@@ -223,7 +241,7 @@ impl PackStore {
         } else {
             Vec::new()
         };
-        let imported = match &manifest.pdsc {
+        let mut imported = match &manifest.pdsc {
             Some(name) => Catalog::open_with_inventory(&pack_path(dir, name)?)?,
             None => Catalog::empty(),
         };
@@ -234,27 +252,29 @@ impl PackStore {
         let extension = (manifest.extensions.is_some() || ext_path.is_file())
             .then(|| read_json(&ext_path))
             .transpose()?;
-        self.install_pack(manifest.id, dir, imported, extension, Some(dir))?;
-        self.boards.extend(pack_boards);
-        Ok(())
+        imported.pack_boards = pack_boards;
+        self.install_pack(manifest.id, dir, imported, extension, Some(dir))
     }
 
     fn install_pack(
         &mut self,
         id: String,
         path: &Path,
-        imported: Catalog,
+        mut imported: Catalog,
         extension: Option<ProbexExtension>,
         root: Option<&Path>,
     ) -> Result<(), String> {
         let device_count = imported.devices.len();
         let has_extension = extension.is_some();
+        if let Some(ext) = &extension {
+            imported.pack_boards.extend_from_slice(&ext.boards);
+        }
         if !has_extension && self.extensions.is_empty() {
-            self.catalog.install(imported);
+            Arc::make_mut(&mut self.catalog).install(imported);
         } else {
             // Catalog::install can replace existing profiles. Publish the result only
             // once replay and the new extension both succeed.
-            let mut catalog = self.catalog.clone();
+            let mut catalog = (*self.catalog).clone();
             let mut resolved = self.resolved.clone();
             for device in &imported.devices {
                 resolved.remove(&device.key());
@@ -281,7 +301,7 @@ impl PackStore {
                 self.extensions.push((id.clone(), ext));
                 self.scripts.push(scripts);
             }
-            self.catalog = catalog;
+            self.catalog = Arc::new(catalog);
             self.resolved = resolved;
         }
         self.packs.push(LoadedPackInfo {
@@ -334,7 +354,6 @@ impl PackStore {
         }
         for (_, ext) in &self.extensions {
             outcome.doc.overlays.extend_from_slice(&ext.overlays);
-            outcome.doc.boards.extend_from_slice(&ext.boards);
         }
         for loader in outcome.doc.loaders.values_mut() {
             let Some(ov) = loader_override(&self.loader_overrides, &loader.id, &loader.name) else {
@@ -356,7 +375,10 @@ impl PackStore {
                 loader.lifecycle.clone_from(lc);
             }
         }
-        outcome.doc.boards.extend(self.boards.iter().cloned());
+        outcome
+            .doc
+            .boards
+            .extend_from_slice(&self.catalog.pack_boards);
         outcome
     }
 }
@@ -656,6 +678,7 @@ fn runtime_bank_from_spec(
             .as_ref()
             .map(|id| format!("{id} · {}", spec.name)),
         routing: Some(Box::new(BankRouting {
+            id: spec.id.clone(),
             auto_program: spec.auto_program,
             physical_start: spec.physical_start,
             work_exclusions: ranges(&spec.work_exclusions)?,
@@ -820,6 +843,18 @@ mod tests {
     }
 
     #[test]
+    fn invalid_directory_does_not_publish_earlier_packs() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = PackStore::empty();
+        let original = store.catalog.clone();
+        fs::write(dir.path().join("a.pdsc"), SAMPLE_PDSC).unwrap();
+        fs::write(dir.path().join("b.pdsc"), "incomplete").unwrap();
+        assert!(store.load_path(dir.path()).is_err());
+        assert!(store.packs.is_empty());
+        assert!(Arc::ptr_eq(&original, &store.catalog));
+    }
+
+    #[test]
     fn loads_self_contained_probex_pack_directory() {
         let dir = tempfile::tempdir().unwrap();
         let pack_dir = dir.path().join("probex-acme");
@@ -842,9 +877,16 @@ mod tests {
         store.load_dir(dir.path()).unwrap();
 
         assert_eq!(store.packs.len(), 1);
+        let mut direct = PackStore::empty();
+        direct.load_path(&pack_dir.join("pack.json")).unwrap();
+        assert_eq!(
+            direct.catalog.devices[0].key(),
+            store.catalog.devices[0].key()
+        );
+        assert!(direct.catalog.pack_board("acme-eval").is_some());
         assert_eq!(store.packs[0].id, "probex-acme");
         assert!(store.packs[0].has_extension);
-        assert_eq!(store.boards.len(), 1);
+        assert_eq!(store.catalog.pack_boards.len(), 1);
         assert!(store.catalog.devices[0].script.is_some());
 
         // Existing Profile::load(--dfp <pack_dir>) resolves directly from the pack directory.
@@ -970,7 +1012,8 @@ mod tests {
         assert_eq!(device.banks[0].ownership, FlashOwnership::NonSecure);
         let ov = store.loader_extension(&device.banks[0]).unwrap();
         assert_eq!(ov.ping_pong.map(|spec| spec.slot_bytes), Some(4096));
-        assert!(store.device_summaries()[0].ping_pong_available);
+        assert!(store.device_summaries()[0].ping_pong_declared);
+        assert!(!store.device_summaries()[0].ping_pong_available);
 
         let profile = store.profile("ACME32M33B", None, None, Some(0)).unwrap();
         assert_eq!(profile.device().banks[0].loader, "flash/Replacement.FLM");
@@ -1004,6 +1047,60 @@ mod tests {
         }
         let report = probex_targets::catalog::validate(&outcome.doc);
         assert!(report.is_ok(), "{:?}", report.diagnostics);
+    }
+
+    #[test]
+    fn shared_profiles_keep_their_catalog_when_a_pack_is_replaced() {
+        let mut store = PackStore::empty();
+        store
+            .load_pack_bytes("base.pdsc", SAMPLE_PDSC.as_bytes(), None)
+            .unwrap();
+        let old = store.profile("ACME32M33A", None, None, None).unwrap();
+        assert!(std::ptr::eq(old.device(), &store.catalog.devices[0]));
+        let changed = SAMPLE_PDSC.replace("100000000", "50000000");
+        store
+            .load_pack_bytes("new.pdsc", changed.as_bytes(), None)
+            .unwrap();
+        assert_eq!(old.device().clock_hz, Some(100_000_000));
+        assert_eq!(store.catalog.devices[0].clock_hz, Some(50_000_000));
+    }
+
+    #[test]
+    fn sidecar_boards_resolve_aliases_and_restrict_named_banks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("acme.pdsc");
+        fs::write(&path, BANK_PDSC).unwrap();
+        let sidecar = json!({
+            "boards": [{"id":"eval","name":"ACME-Eval","aliases":["Kit"],"vendor":"AcmeSemi",
+                "part_refs":["ACME32M33B"],"program_core":"Cortex-M33",
+                "boot_bases":[0x0800_0000],"allowed_banks":["main"]}],
+            "overlays":[{"id":"extra","stages":["external-pack"],"matcher":{},
+                "actions":[{"action":"add-bank","bank":replacement_bank_spec()}]}]
+        });
+        fs::write(path.with_extension("probex-ext.json"), sidecar.to_string()).unwrap();
+        let mut store = PackStore::empty();
+        store.load_path(&path).unwrap();
+        let mut other = store.catalog.pack_board("kit").unwrap().clone();
+        other.id = "other".into();
+        other.aliases.push("eval".into());
+        Arc::make_mut(&mut store.catalog).pack_boards.push(other);
+        assert_eq!(store.catalog.pack_board("EVAL").unwrap().id, "eval");
+        let mut board = store.catalog.pack_board("eval").unwrap().clone();
+        let device = &store.catalog.devices[0];
+        assert!(!device.board_allows_bank(&board, 0));
+        assert!(device.board_allows_bank(&board, 1));
+        board.boot_bases = vec![0x1000];
+        assert!(!device.board_allows_bank(&board, 1));
+        board.program_core = Some("Cortex-M4".into());
+        assert!(!device.matches_pack_board(&board));
+        let profile = Profile::load_target("KIT", None, None, None, None, Some(&path)).unwrap();
+        assert_eq!(
+            profile
+                .default_bank(None, crate::programmer::ArmLink::Swd)
+                .unwrap()
+                .name,
+            "Replacement Bank"
+        );
     }
 
     #[test]
@@ -1255,7 +1352,8 @@ mod tests {
             bindings[0].erase_exclusions,
             [Range::new(0x0800_0000, 512).unwrap()]
         );
-        assert!(store.device_summaries()[0].ping_pong_available);
+        assert!(store.device_summaries()[0].ping_pong_declared);
+        assert!(!store.device_summaries()[0].ping_pong_available);
         assert_eq!(
             store.loader_extension(bank).unwrap().stack_policy,
             Some(StackPolicy::Minimum(1024))

@@ -89,7 +89,7 @@ use probex_cortex::pack_store::PackStore;
 
 // 1. Start from bundled catalog (or PackStore::empty()) and layer user packs directory
 let mut store = PackStore::with_bundled();
-store.load_dir(Path::new("/path/to/user-packs"))?;
+store.load_path(Path::new("/path/to/user-packs"))?;
 
 // 2. Feed structured DTOs to device picker / Tauri IPC
 let devices = store.device_summaries();
@@ -101,9 +101,28 @@ let profile = store.profile("STM32H563ZITx", Some("STMicroelectronics"), None, S
 let ext = store.loader_extension(&profile.device().banks[0]);
 ```
 
-Existing CLI flags that pass `pack: Option<&Path>` to `Profile::load` / `Profile::load_with_ap`
-automatically accept either a single `.pack` file (with optional `<stem>.probex-ext.json` sidecar)
-or a pack directory.
+`PackStore::catalog` is an `Arc<Catalog>`. Keep its clone with the current
+selection. A later import leaves running sessions on their original catalog.
+Use `Profile::exact` for the full picker key (vendor, part, core, processor, AP).
+For requests that may omit fields, `Profile::from_selection` applies the
+provided filters before checking for ambiguity. With a full picker key,
+an absent processor selects an unnamed core.
+`Profile::load_target` also resolves installed board IDs, names and aliases. It
+uses AP to disambiguate profiles and allows a connection AP override on a
+unique target. `Profile::load_with_ap` always requires a matching AP.
+
+Use `Profile::bindings` for image routing. A GUI with an explicitly loaded
+FLM or DFP sequence can use `Device::bind_flash` to keep its manual work area,
+stack and script settings while applying the same routing constraints.
+
+Native GDB servers use `gdb_flash::Profile` for erase geometry and the memory
+map. Pass decoded erase and write packets to `gdb_flash::Transaction`. Call
+`reject` on a packet error and `finish` at vFlashDone, then prepare the batch.
+
+Native pack paths accept a single `.pack` or `.pdsc` file (with an optional
+`<stem>.probex-ext.json` sidecar), a `pack.json` manifest, its directory or
+a directory of packs. If importing a directory fails, the previous catalog
+remains available.
 
 ### Browser WebUSB (`probex-insight` `web-cortex`, `wasm32-unknown-unknown`)
 

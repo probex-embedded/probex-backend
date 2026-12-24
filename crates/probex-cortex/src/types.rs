@@ -196,6 +196,8 @@ pub(crate) enum Origin {
 /// Extra routing constraints supplied by a pack-defined bank.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct BankRouting {
+    #[serde(default)]
+    pub id: String,
     pub auto_program: bool,
     pub physical_start: Option<u32>,
     pub work_exclusions: Vec<Range>,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+use probex_targets::catalog::BoardSpec;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::programmer::batch::{self, Binding};
 use crate::types::Bank;
@@ -23,6 +25,91 @@ fn auto_region(name: &str) -> bool {
 }
 
 impl Device {
+    /// Match the board's programming core, including pack-specific processor names.
+    pub fn matches_pack_board(&self, board: &BoardSpec) -> bool {
+        self.vendor.eq_ignore_ascii_case(&board.vendor)
+            && board
+                .part_refs
+                .iter()
+                .any(|p| self.name.eq_ignore_ascii_case(p))
+            && board.program_core.as_ref().is_none_or(|core| {
+                self.core.eq_ignore_ascii_case(core)
+                    || self
+                        .processor
+                        .as_ref()
+                        .is_some_and(|p| p.eq_ignore_ascii_case(core))
+            })
+    }
+
+    /// Apply board-specific restrictions to the same bank used by the picker and executor.
+    pub fn board_allows_bank(&self, board: &BoardSpec, index: usize) -> bool {
+        let Some(bank) = self.banks.get(index) else {
+            return false;
+        };
+        self.matches_pack_board(board)
+            && bank.board_name().is_none_or(|owner| {
+                owner.eq_ignore_ascii_case(&board.id) || owner.eq_ignore_ascii_case(&board.name)
+            })
+            && (board.boot_bases.is_empty() || board.boot_bases.contains(&bank.start))
+            && (board.allowed_banks.is_empty()
+                || board.allowed_banks.iter().any(|id| {
+                    let loader = bank.loader.rsplit(['/', '\\']).next().unwrap_or_default();
+                    id.eq_ignore_ascii_case(&bank.name)
+                        || id.eq_ignore_ascii_case(loader)
+                        || id.eq_ignore_ascii_case(&bank.loader)
+                        || bank
+                            .routing
+                            .as_ref()
+                            .map_or_else(|| id == &format!("bank-{index}"), |r| id == &r.id)
+                }))
+    }
+
+    /// Initial bank for both the graphical picker and headless inspection.
+    pub fn preferred_pack_bank(&self, board: &BoardSpec) -> Option<usize> {
+        (0..self.banks.len())
+            .filter(|&index| self.board_allows_bank(board, index))
+            .min_by_key(|&index| !self.banks[index].default)
+    }
+
+    /// Bind an explicitly selected FLM or DFP sequence with the same address
+    /// translation and exclusions used for automatic multi-bank routing.
+    pub fn bind_flash(&self, method: FlashMethod, settings: &Settings) -> Result<Binding, String> {
+        let mut binding = Binding::new(method, settings);
+        binding.physical_start = self.physical_window(binding.window()?)?;
+        if let FlashMethod::Flm(_, bank) = &binding.method {
+            if let Some(routing) = &bank.routing {
+                if let Some(start) = routing.physical_start {
+                    binding.physical_start = start;
+                }
+                binding
+                    .work_exclusions
+                    .extend_from_slice(&routing.work_exclusions);
+                binding
+                    .erase_exclusions
+                    .extend_from_slice(&routing.erase_exclusions);
+            }
+        }
+        // A pack may list only algorithms, without any <memory> elements.
+        // Even an unused bank must never become loader RAM.
+        for bank in &self.banks {
+            if let Some(size) = bank.size {
+                binding
+                    .work_exclusions
+                    .push(crate::Range::new(bank.start, size)?);
+            }
+        }
+        binding
+            .work_exclusions
+            .extend(self.dfp_flash.iter().map(|f| f.region));
+        binding
+            .work_exclusions
+            .extend_from_slice(&self.flash_regions);
+        binding
+            .work_exclusions
+            .extend(self.flash_aliases.iter().map(|&(view, _)| view));
+        Ok(binding)
+    }
+
     pub fn auto_bank(&self, bank: &Bank) -> bool {
         if bank.is_external_flash()
             || !auto_region(&bank.name)
@@ -104,51 +191,27 @@ impl Device {
     }
 }
 
-fn selected_catalog(pack: Option<&Path>) -> Result<Catalog, String> {
-    match pack {
-        #[cfg(not(target_arch = "wasm32"))]
-        Some(path) if path.is_dir() => {
-            let mut store = crate::pack_store::PackStore::empty();
-            if path.join("pack.json").is_file() {
-                store.load_pack_dir(path)?;
-            } else {
-                store.load_dir(path)?;
-            }
-            if store.catalog.devices.is_empty() {
-                return Err(format!(
-                    "No Cortex-M devices found in pack directory {}",
-                    path.display()
-                ));
-            }
-            Ok(store.catalog)
+fn selected_catalog(pack: Option<&Path>) -> Result<Arc<Catalog>, String> {
+    if let Some(path) = pack {
+        let mut store = crate::pack_store::PackStore::empty();
+        store.load_path(path)?;
+        if store.catalog.devices.is_empty() {
+            return Err(format!("No Cortex-M devices found in {}", path.display()));
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        Some(path) => {
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            let sidecar = path.with_file_name(format!("{stem}.probex-ext.json"));
-            if sidecar.is_file() {
-                let mut store = crate::pack_store::PackStore::empty();
-                store.load_pack_file(path)?;
-                Ok(store.catalog)
-            } else {
-                Catalog::open(path)
-            }
-        }
-        #[cfg(target_arch = "wasm32")]
-        Some(path) => Catalog::open(path),
-        #[cfg(feature = "bundled-catalog")]
-        None => Ok(Catalog::bundled()),
-        #[cfg(not(feature = "bundled-catalog"))]
-        None => Err(
-            "No built-in Cortex-M catalog in this build. Pass --dfp <pack> to select a device pack."
-                .into(),
-        ),
+        return Ok(store.catalog);
     }
+    #[cfg(feature = "bundled-catalog")]
+    return Ok(Catalog::bundled_shared());
+    #[cfg(not(feature = "bundled-catalog"))]
+    Err(
+        "No built-in Cortex-M catalog in this build. Pass --dfp <pack> to select a device pack."
+            .into(),
+    )
 }
 
 pub fn list_devices(pack: Option<&Path>, mut out: impl std::io::Write) -> Result<(), String> {
     let catalog = selected_catalog(pack)?;
-    for device in catalog.devices {
+    for device in &catalog.devices {
         writeln!(
             out,
             "{}\t{}\t{}\t{}",
@@ -162,8 +225,22 @@ pub fn list_devices(pack: Option<&Path>, mut out: impl std::io::Write) -> Result
     Ok(())
 }
 
+#[cfg(feature = "bundled-catalog")]
+fn builtin_board(name: &str) -> Result<Option<&'static crate::development_boards::Board>, String> {
+    let mut boards = crate::development_boards::supported()
+        .iter()
+        .filter(|board| board.name.eq_ignore_ascii_case(name));
+    let board = boards.next();
+    if boards.next().is_some() {
+        return Err(format!(
+            "Board {name} has multiple variants. Select the exact part number."
+        ));
+    }
+    Ok(board)
+}
+
 pub struct Profile {
-    catalog: std::sync::Arc<Catalog>,
+    catalog: Arc<Catalog>,
     index: usize,
     flash_board: Option<String>,
 }
@@ -187,39 +264,136 @@ impl Profile {
         ap: Option<u8>,
         pack: Option<&Path>,
     ) -> Result<Self, String> {
-        let catalog = std::sync::Arc::new(selected_catalog(pack)?);
-        Self::from_catalog(catalog, part, vendor, processor, ap)
+        Self::from_catalog(selected_catalog(pack)?, part, vendor, processor, ap)
     }
 
-    /// Resolve one profile from an already-loaded [`Catalog`] (e.g. held by a
-    /// host [`crate::pack_store::PackStore`], Tauri state, or WebUSB worker).
+    /// Host selection by part, built-in board or pack board. A caller-supplied AP disambiguates
+    /// multiple profiles but can still override the connection AP of a unique one.
+    pub fn load_target(
+        target: &str,
+        vendor: Option<&str>,
+        core: Option<&str>,
+        processor: Option<&str>,
+        ap: Option<u8>,
+        pack: Option<&Path>,
+    ) -> Result<Self, String> {
+        let catalog = selected_catalog(pack)?;
+        let board = catalog.pack_board(target);
+        #[cfg(feature = "bundled-catalog")]
+        let kit = if pack.is_none() {
+            builtin_board(target)?
+        } else {
+            None
+        };
+        let index = Self::find(&catalog, target, ap, |d| {
+            let matched = board.map_or_else(
+                || d.name.eq_ignore_ascii_case(target),
+                |b| d.matches_pack_board(b),
+            );
+            #[cfg(feature = "bundled-catalog")]
+            let matched = kit.map_or(matched, |b| b.matches(d) && ap.is_none_or(|a| a == d.ap));
+            matched
+                && vendor.is_none_or(|v| d.vendor.eq_ignore_ascii_case(v))
+                && core.is_none_or(|c| d.core.eq_ignore_ascii_case(c))
+                && processor.is_none_or(|p| {
+                    d.processor
+                        .as_deref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(p))
+                })
+        })?;
+        let flash_board = board.map(|b| b.id.clone());
+        #[cfg(feature = "bundled-catalog")]
+        let flash_board = flash_board.or_else(|| kit.map(|b| b.name.to_owned()));
+        Ok(Self {
+            catalog,
+            index,
+            flash_board,
+        })
+    }
+
+    fn find(
+        catalog: &Catalog,
+        part: &str,
+        preferred_ap: Option<u8>,
+        matches: impl Fn(&Device) -> bool,
+    ) -> Result<usize, String> {
+        let mut candidates: Vec<_> = catalog
+            .devices
+            .iter()
+            .enumerate()
+            .filter(|(_, device)| matches(device))
+            .collect();
+        if candidates.len() > 1 {
+            if let Some(ap) = preferred_ap {
+                candidates.retain(|(_, d)| d.ap == ap);
+            }
+        }
+        match candidates.as_slice() {
+            [(index, _)] => Ok(*index),
+            [] => Err(format!("Cortex-M part {part} is absent from the selected catalog")),
+            _ => Err(format!("Cortex-M part {part} has multiple profiles. Select a vendor, core, processor or AP.")),
+        }
+    }
+
+    /// Resolve optional filters strictly, including the AP when supplied.
     pub fn from_catalog(
-        catalog: std::sync::Arc<Catalog>,
+        catalog: Arc<Catalog>,
         part: &str,
         vendor: Option<&str>,
         processor: Option<&str>,
         ap: Option<u8>,
     ) -> Result<Self, String> {
-        let mut matches = catalog.devices.iter().enumerate().filter(|(_, target)| {
-            target.name.eq_ignore_ascii_case(part)
-                && vendor.is_none_or(|name| target.vendor.eq_ignore_ascii_case(name))
-                && processor.is_none_or(|name| {
-                    target
-                        .processor
-                        .as_deref()
-                        .is_some_and(|candidate| candidate.eq_ignore_ascii_case(name))
-                })
-                && ap.is_none_or(|ap| target.ap == ap)
-        });
-        let index = matches
-            .next()
-            .map(|(index, _)| index)
-            .ok_or_else(|| format!("Cortex-M part {part} is absent from the selected catalog"))?;
-        if matches.next().is_some() {
-            return Err(format!(
-                "Cortex-M part {part} has multiple profiles. Select --vendor, --processor or a specific --dfp."
-            ));
+        Self::from_selection(catalog, part, vendor, None, processor, ap)
+    }
+
+    /// A complete picker identity includes an unnamed processor. Older requests
+    /// use only the supplied filters and must still resolve to a single device.
+    pub fn from_selection(
+        catalog: Arc<Catalog>,
+        part: &str,
+        vendor: Option<&str>,
+        core: Option<&str>,
+        processor: Option<&str>,
+        ap: Option<u8>,
+    ) -> Result<Self, String> {
+        if let (Some(vendor), Some(core), Some(ap)) = (vendor, core, ap) {
+            return Self::exact(catalog, part, vendor, core, processor, ap);
         }
+        let index = Self::find(&catalog, part, None, |d| {
+            d.name.eq_ignore_ascii_case(part)
+                && vendor.is_none_or(|v| d.vendor.eq_ignore_ascii_case(v))
+                && core.is_none_or(|c| d.core.eq_ignore_ascii_case(c))
+                && processor.is_none_or(|p| {
+                    d.processor
+                        .as_deref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(p))
+                })
+                && ap.is_none_or(|a| d.ap == a)
+        })?;
+        Ok(Self {
+            catalog,
+            index,
+            flash_board: None,
+        })
+    }
+
+    /// Resolve the exact row selected by a picker. An absent processor is part
+    /// of its identity, not a wildcard.
+    pub fn exact(
+        catalog: Arc<Catalog>,
+        part: &str,
+        vendor: &str,
+        core: &str,
+        processor: Option<&str>,
+        ap: u8,
+    ) -> Result<Self, String> {
+        let index = Self::find(&catalog, part, None, |d| {
+            d.name == part
+                && d.vendor == vendor
+                && d.core == core
+                && d.processor.as_deref() == processor
+                && d.ap == ap
+        })?;
         Ok(Self {
             catalog,
             index,
@@ -236,37 +410,23 @@ impl Profile {
         processor: Option<&str>,
         ap: u8,
     ) -> Result<Self, String> {
-        let catalog = Catalog::bundled_shared();
-        let mut matches = catalog.devices.iter().enumerate().filter(|(_, d)| {
-            d.name == part
-                && d.vendor == vendor
-                && d.core == core
-                && d.processor.as_deref() == processor
-                && d.ap == ap
-                && (d.script.is_some() || !d.banks.is_empty())
-        });
-        let (index, _) = matches
-            .next()
-            .ok_or("Unknown built-in Cortex-M debug target")?;
-        if matches.next().is_some() {
-            return Err("Ambiguous built-in Cortex-M debug target".into());
+        let profile = Self::exact(Catalog::bundled_shared(), part, vendor, core, processor, ap)?;
+        if profile.device().script.is_none() && profile.device().banks.is_empty() {
+            return Err("Unknown built-in Cortex-M debug target".into());
         }
-        Ok(Self {
-            catalog,
-            index,
-            flash_board: None,
-        })
+        Ok(profile)
     }
 
     /// Restrict board-specific Flashloaders to the named board, even if several
     /// boards use the same part and memory window.
     pub fn with_flash_board(mut self, board: &str) -> Self {
-        self.flash_board = (!board.is_empty()).then(|| board.to_owned());
+        if !board.is_empty() {
+            self.flash_board = Some(board.to_owned());
+        }
         self
     }
 
     /// Resolve the exact processor selected from the built-in Flash catalog.
-    /// Inventory-only aliases can share the same part and AP with a loader.
     #[cfg(feature = "bundled-catalog")]
     pub fn bundled_flash(
         part: &str,
@@ -275,26 +435,11 @@ impl Profile {
         processor: Option<&str>,
         ap: u8,
     ) -> Result<Self, String> {
-        let catalog = Catalog::bundled_shared();
-        let mut matches = catalog.devices.iter().enumerate().filter(|(_, d)| {
-            !d.banks.is_empty()
-                && d.name == part
-                && d.vendor == vendor
-                && d.core == core
-                && d.processor.as_deref() == processor
-                && d.ap == ap
-        });
-        let (index, _) = matches
-            .next()
-            .ok_or("Unknown built-in Cortex-M Flash target")?;
-        if matches.next().is_some() {
-            return Err("Ambiguous built-in Cortex-M Flash target".into());
+        let profile = Self::exact(Catalog::bundled_shared(), part, vendor, core, processor, ap)?;
+        if profile.device().banks.is_empty() {
+            return Err("Unknown built-in Cortex-M Flash target".into());
         }
-        Ok(Self {
-            catalog,
-            index,
-            flash_board: None,
-        })
+        Ok(profile)
     }
 
     pub fn resolve_link(&self, link: ArmLink, bypass_override: Option<u8>) -> ArmLink {
@@ -322,18 +467,41 @@ impl Profile {
         state: Option<programmer::CortexSecurityState>,
         name: Option<&str>,
     ) -> Result<&Bank, String> {
-        let suitable = |bank: &&Bank| {
-            (match link {
-                ArmLink::Swd => true,
-                ArmLink::Jtag { bypass_ir_bits } => bank.supports_jtag_flash(bypass_ir_bits),
-            }) && address.is_none_or(|base| base == bank.start)
-                && name.is_none_or(|wanted| wanted == bank.name)
-                && self.flash_board.as_ref().is_none_or(|name| {
-                    bank.board_name()
-                        .is_some_and(|board| board.eq_ignore_ascii_case(name))
-                })
+        let board = self.flash_board.as_deref();
+        let manifest = board.and_then(|name| self.catalog.pack_board(name));
+        #[cfg(feature = "bundled-catalog")]
+        let kit = match board {
+            Some(name) if self.catalog.local_pack_count() == 0 => builtin_board(name)?,
+            _ => None,
         };
-        let matching: Vec<&Bank> = self.device().banks.iter().filter(suitable).collect();
+        let matching: Vec<_> = self
+            .device()
+            .banks
+            .iter()
+            .enumerate()
+            .filter(|(index, bank)| {
+                (match link {
+                    ArmLink::Swd => true,
+                    ArmLink::Jtag { bypass_ir_bits } => bank.supports_jtag_flash(bypass_ir_bits),
+                }) && address.is_none_or(|base| base == bank.start)
+                    && name.is_none_or(|wanted| wanted == bank.name)
+                    && match (board, manifest) {
+                        (_, Some(spec)) => self.device().board_allows_bank(spec, *index),
+                        (Some(name), None) => {
+                            #[cfg(feature = "bundled-catalog")]
+                            if let Some(kit) = kit {
+                                return kit.matches(self.device())
+                                    && (kit.programs_on(self.device()) || bank.is_psoc6())
+                                    && kit.allows(bank);
+                            }
+                            bank.board_name()
+                                .is_some_and(|b| b.eq_ignore_ascii_case(name))
+                        }
+                        _ => true,
+                    }
+            })
+            .map(|(_, bank)| bank)
+            .collect();
         let Some(first) = matching.first() else {
             return Err("No compatible Flash bank".into());
         };
@@ -356,13 +524,7 @@ impl Profile {
                 return Ok(bank);
             }
         }
-        let boards: Vec<_> = self
-            .device()
-            .banks
-            .iter()
-            .filter(suitable)
-            .filter_map(Bank::board_name)
-            .collect();
+        let boards: Vec<_> = matching.into_iter().filter_map(Bank::board_name).collect();
         if boards.len() > 1 {
             return Err(format!(
                 "Multiple Flash banks match. Select a board from {}",
@@ -509,53 +671,13 @@ impl Profile {
     ) -> Result<Vec<Binding>, String> {
         let device = self.device();
         let sequence = settings.uses_dfp_flash();
-        let bind = |method, settings: &Settings| -> Result<Binding, String> {
-            let mut binding = Binding::new(method, settings);
-            binding.physical_start = device.physical_window(binding.window()?)?;
-            if let FlashMethod::Flm(_, bank) = &binding.method {
-                if let Some(routing) = &bank.routing {
-                    if let Some(start) = routing.physical_start {
-                        binding.physical_start = start;
-                    }
-                    binding
-                        .work_exclusions
-                        .extend_from_slice(&routing.work_exclusions);
-                    binding
-                        .erase_exclusions
-                        .extend_from_slice(&routing.erase_exclusions);
-                }
-            }
-            // A pack may list only algorithms, without any <memory> elements.
-            // Even an unused bank must never become loader RAM.
-            for bank in &device.banks {
-                if let Some(size) = bank.size {
-                    binding
-                        .work_exclusions
-                        .push(crate::Range::new(bank.start, size)?);
-                }
-            }
-            binding
-                .work_exclusions
-                .extend(device.dfp_flash.iter().map(|f| f.region));
-            binding
-                .work_exclusions
-                .extend_from_slice(&device.flash_regions);
-            binding
-                .work_exclusions
-                .extend(device.flash_aliases.iter().map(|&(view, _)| view));
-            Ok(binding)
-        };
-        if self.flash_board.is_some() && name.is_none() {
-            let method = self.flash_method(settings, base)?;
-            return Ok(vec![bind(method, settings)?]);
-        }
-        if let Some(base) = base {
+        if base.is_some() || name.is_some() || self.flash_board.is_some() {
             let method = if sequence || name.is_none() {
-                self.flash_method(settings, Some(base))?
+                self.flash_method(settings, base)?
             } else {
-                self.flm_method(settings, Some(base), name)?
+                self.flm_method(settings, base, name)?
             };
-            return Ok(vec![bind(method, settings)?]);
+            return Ok(vec![device.bind_flash(method, settings)?]);
         }
         let touched = |start: u32, size: Option<u32>| {
             image.is_none_or(|pieces| {
@@ -582,7 +704,7 @@ impl Profile {
                         continue;
                     }
                     let method = self.flash_method(settings, Some(flash.region.start))?;
-                    selected.push(bind(method, settings)?);
+                    selected.push(device.bind_flash(method, settings)?);
                 }
             }
         } else {
@@ -608,7 +730,7 @@ impl Profile {
                     ));
                 }
                 let method = self.flm_method(settings, Some(bank.start), Some(&bank.name))?;
-                selected.push(bind(method, settings)?);
+                selected.push(device.bind_flash(method, settings)?);
             }
         }
         if selected.is_empty() {
@@ -752,6 +874,46 @@ mod tests {
     const HT32_PACK: &str = "https://www.holtek.com.tw/pack/Holtek.HT32_DFP.1.0.81.pack";
 
     const M23_PACK: &str = "https://github.com/OpenNuvoton/cmsis-packs/raw/master/Nuvoton_DFP/Nuvoton.NuMicroM23_DFP.1.0.9.pack";
+
+    #[test]
+    fn exact_core_and_host_ap_selection_are_distinct() {
+        let catalog = Catalog::bundled_shared();
+        let part = "MKW24D512xxx5";
+        assert!(Profile::from_catalog(catalog.clone(), part, Some("NXP"), None, Some(0)).is_err());
+        let profile = Profile::exact(catalog.clone(), part, "NXP", "Cortex-M0+", None, 0).unwrap();
+        assert_eq!(profile.device().banks.len(), 1);
+        let legacy =
+            Profile::from_selection(catalog.clone(), part, None, Some("Cortex-M0+"), None, None)
+                .unwrap();
+        assert!(std::ptr::eq(profile.device(), legacy.device()));
+        let host =
+            Profile::load_target(part, None, Some("Cortex-M0+"), None, Some(2), None).unwrap();
+        assert!(std::ptr::eq(profile.device(), host.device()));
+        assert!(Profile::exact(catalog, part, "NXP", "Cortex-M0+", None, 2).is_err());
+        let part = "CY8C624ABZI-S2D44";
+        assert!(Profile::load_target(part, None, None, None, Some(2), None).is_err());
+        let psoc =
+            Profile::load_target(part, Some("Infineon (Cypress)"), None, None, Some(2), None)
+                .unwrap();
+        assert_eq!(psoc.device().core, "Cortex-M4");
+    }
+
+    #[test]
+    fn ambiguous_kit_cannot_pick_the_first_chip() {
+        assert!(builtin_board("LPCXpresso55S06CP").is_err());
+    }
+
+    #[test]
+    fn psoc6_kit_selects_the_requested_debug_ap_and_main_flash() {
+        let name = "CY8CKIT-062S2-43012";
+        for (ap, core) in [(1, "Cortex-M0+"), (2, "Cortex-M4")] {
+            let profile = Profile::load_target(name, None, None, None, Some(ap), None).unwrap();
+            assert_eq!(profile.device().core, core);
+            assert_eq!(profile.device().ap, ap);
+            assert!(profile.default_bank(None, ArmLink::Swd).unwrap().is_psoc6());
+        }
+        assert!(Profile::load_target(name, None, None, None, Some(0), None).is_err());
+    }
 
     #[test]
     fn jtag_settings_follow_the_device_and_preserve_explicit_chains() {
@@ -1012,6 +1174,13 @@ mod tests {
             .settings("model".into(), 1_000_000, ArmLink::Swd, None, None)
             .unwrap();
         settings.security_state = Some(CortexSecurityState::Disabled);
+        // A named choice must not silently fall back to automatic routing.
+        let bank = &target.banks[1];
+        let selected = profile
+            .bindings(&mut settings.clone(), None, Some(&bank.name), None)
+            .unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].window().unwrap().start, bank.start);
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("two.hex");
         std::fs::write(

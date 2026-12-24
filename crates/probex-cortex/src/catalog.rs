@@ -8,6 +8,7 @@ use std::{
     sync::Arc,
 };
 
+use probex_targets::catalog::BoardSpec;
 use roxmltree::{Document, Node};
 use serde::{Deserialize, Serialize};
 
@@ -953,9 +954,13 @@ impl Device {
         self.jtag_bypass_ir_bits().unwrap_or(0)
     }
 
-    // STM32 SWJ-DP is followed by the boundary-scan TAP on these families.
-    // See OpenOCD tcl/target/st/stm32*.cfg (cpu IR 4, bs IR 5).
     pub fn jtag_bypass_ir_bits(&self) -> Option<u8> {
+        // The built-in PSoC 6 has a second, 18-bit IOSS TAP on both cores.
+        if self.banks.iter().any(Bank::is_psoc6) {
+            return Some(18);
+        }
+        // STM32 SWJ-DP is followed by the boundary-scan TAP on these families.
+        // See OpenOCD tcl/target/st/stm32*.cfg (cpu IR 4, bs IR 5).
         if self.vendor != "STMicroelectronics" || self.jtag_debug == Some(false) {
             return None;
         }
@@ -1056,11 +1061,27 @@ struct LocalPack {
 #[derive(Clone, Debug)]
 pub struct Catalog {
     local_packs: Vec<LocalPack>,
+    /// Board definitions supplied by installed packs and sidecars.
+    pub pack_boards: Vec<BoardSpec>,
     pub version: Option<String>,
     pub devices: Vec<Device>,
 }
 
 impl Catalog {
+    /// Find an installed board by its ID, name or alias. Later packs take precedence.
+    pub fn pack_board(&self, name: &str) -> Option<&BoardSpec> {
+        // A persisted ID must not be redirected by another board's alias.
+        self.pack_boards
+            .iter()
+            .find(|b| b.id.eq_ignore_ascii_case(name))
+            .or_else(|| {
+                self.pack_boards.iter().rev().find(|b| {
+                    b.name.eq_ignore_ascii_case(name)
+                        || b.aliases.iter().any(|a| a.eq_ignore_ascii_case(name))
+                })
+            })
+    }
+
     pub fn match_pack_device(
         &self,
         part: &str,
@@ -1097,6 +1118,7 @@ impl Catalog {
     pub fn empty() -> Self {
         Self {
             local_packs: Vec::new(),
+            pack_boards: Vec::new(),
             version: None,
             devices: Vec::new(),
         }
@@ -1262,6 +1284,7 @@ impl Catalog {
             );
         }
         Ok(Self {
+            pack_boards: Vec::new(),
             local_packs: vec![LocalPack {
                 path: path.to_owned(),
                 descriptor: None,
@@ -1322,6 +1345,7 @@ impl Catalog {
         };
         Self {
             local_packs: Vec::new(),
+            pack_boards: Vec::new(),
             version: None,
             devices: vec![cm0, cm4],
         }
@@ -1343,6 +1367,11 @@ impl Catalog {
     pub fn install(&mut self, mut imported: Self) -> usize {
         let offset = self.local_packs.len();
         self.local_packs.append(&mut imported.local_packs);
+        for board in imported.pack_boards {
+            self.pack_boards
+                .retain(|b| !b.id.eq_ignore_ascii_case(&board.id));
+            self.pack_boards.push(board);
+        }
         for bank in imported.devices.iter_mut().flat_map(|d| &mut d.banks) {
             if let Origin::External(index) = bank.origin {
                 bank.origin = Origin::External(index + offset);
@@ -3831,6 +3860,8 @@ mod tests {
         assert_eq!(loader.fixed.unwrap().memory_ap, 0);
         let cm4 = &catalog.devices[1];
         assert_eq!(cm4.ap, 2);
+        assert_eq!(device.default_bypass_ir_bits(), 18);
+        assert_eq!(cm4.default_bypass_ir_bits(), 18);
         let cm4_loader = catalog.loader(&cm4.banks[0]).unwrap();
         assert_eq!(cm4_loader.fixed.unwrap().program_ap, device.ap);
         assert_eq!(cm4_loader.fixed.unwrap().secondary_ap, cm4.ap);
