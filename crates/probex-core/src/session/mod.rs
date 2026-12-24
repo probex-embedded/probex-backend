@@ -952,19 +952,56 @@ impl Session {
 
     /// Resume target hart
     pub fn resume(&mut self, hart: u32) -> Result<(), ProberError> {
+        if let Some(pc) = self.resume_or_breakpoint(hart)? {
+            return Err(ProberError::Protocol(format!(
+                "resume interrupted by breakpoint at {pc:#x}; hart {hart} remains halted"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Resume, or return the PC of a new owned hardware breakpoint reached
+    /// during the internal step. The latter is a stop, never a second resume.
+    pub fn resume_or_breakpoint(&mut self, hart: u32) -> Result<Option<u32>, ProberError> {
         self.check_flash_execution()?;
         self.ensure_hart(hart)?;
         if self.semihosting_harts.contains(&hart) {
             self.enable_ebreak_breakpoints()?;
         }
-        if let Some((_, cause)) = self.step_off_breakpoint(hart)? {
+        if let Some((_, cause, previous_pc)) = self.step_off_breakpoint(hart)? {
+            if cause == 2 {
+                let pc = if self.target_xlen()? == 32 {
+                    u64::from(self.read_registers_batch(&[0x7b1])?[0])
+                } else {
+                    self.read_register_named("pc")?
+                };
+                if let Ok(address) = u32::try_from(pc) {
+                    // A local address match alone cannot establish ownership.
+                    // Use the same readback and ambiguity rules as normal stops.
+                    use probex_proto::Attribution;
+                    if pc != previous_pc
+                        && self.breakpoints.get(&address).is_some_and(|slot| {
+                            slot.enabled
+                                && slot.kind == BreakpointKind::Hardware
+                                && !slot.suspended_harts.contains(&hart)
+                                && slot.triggers.iter().any(|&(owner, _)| owner == hart)
+                        })
+                        && matches!(self.attribute_trigger_stop(hart, Some(pc))?,
+                            Attribution::Attributed { point, .. }
+                                | Attribution::Inferred { point, access: None } if point == address)
+                    {
+                        return Ok(Some(address));
+                    }
+                }
+            }
             if cause != 4 {
                 return Err(ProberError::Protocol(format!(
                     "resume interrupted while stepping off a breakpoint (DCSR cause {cause}); hart {hart} remains halted"
                 )));
             }
         }
-        self.resume_raw(hart)
+        self.resume_raw(hart)?;
+        Ok(None)
     }
 
     /// Internal state restoration must not execute an implicit breakpoint step.
@@ -1016,7 +1053,7 @@ impl Session {
         if self.semihosting_harts.contains(&hart) {
             self.enable_ebreak_breakpoints()?;
         }
-        if let Some((state, cause)) = self.step_off_breakpoint(hart)? {
+        if let Some((state, cause, _)) = self.step_off_breakpoint(hart)? {
             if cause != 4 {
                 return Err(ProberError::Protocol(format!(
                     "step interrupted while stepping off a breakpoint (DCSR cause {cause}); hart {hart} remains halted"
