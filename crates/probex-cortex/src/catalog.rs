@@ -1069,6 +1069,16 @@ impl Catalog {
     }
 
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_inner(path, false)
+    }
+
+    /// Open a `.pack`, `.zip`, `.pdsc`, or XML file including inventory-only
+    /// (RAM-only / no-FLM) Cortex-M devices for offline inspection.
+    pub fn open_with_inventory(path: &Path) -> Result<Self, String> {
+        Self::open_inner(path, true)
+    }
+
+    fn open_inner(path: &Path, include_inventory: bool) -> Result<Self, String> {
         let kind = path
             .extension()
             .and_then(|value| value.to_str())
@@ -1123,7 +1133,7 @@ impl Catalog {
                     if catalog.version.is_none() {
                         catalog.version = pdsc_version(&document);
                     }
-                    let mut devices = parse_pdsc(&document, false, true)?;
+                    let mut devices = parse_pdsc(&document, include_inventory, true)?;
                     if devices.is_empty() {
                         continue;
                     }
@@ -1148,7 +1158,10 @@ impl Catalog {
                 let xml = read_file(path, MAX_DESCRIPTION)?;
                 let doc = parse_xml(&xml)?;
                 if kind.eq_ignore_ascii_case("pdsc") || doc.root_element().has_tag_name("package") {
-                    (parse_pdsc(&doc, false, true)?, pdsc_version(&doc))
+                    (
+                        parse_pdsc(&doc, include_inventory, true)?,
+                        pdsc_version(&doc),
+                    )
                 } else {
                     (parse_jlink(&doc)?, None)
                 }

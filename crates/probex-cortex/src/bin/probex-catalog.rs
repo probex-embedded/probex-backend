@@ -345,7 +345,7 @@ fn cmd_inspect_dfp(args: &[String]) {
         i += 1;
     }
 
-    let catalog = Catalog::open(Path::new(pack_path)).unwrap_or_else(|e| {
+    let catalog = Catalog::open_with_inventory(Path::new(pack_path)).unwrap_or_else(|e| {
         eprintln!("failed to open DFP {pack_path}: {e}");
         process::exit(1);
     });
@@ -382,6 +382,26 @@ fn cmd_inspect_dfp(args: &[String]) {
         for (domain, count) in by_ownership {
             println!("  bank ownership {domain:<22?} {count}");
         }
+    }
+
+    let no_flash: Vec<_> = doc
+        .devices
+        .iter()
+        .filter(|d| d.flash_banks.is_empty())
+        .map(|d| d.part.as_str())
+        .take(5)
+        .collect();
+    if !no_flash.is_empty() {
+        let total_no_flash = doc
+            .devices
+            .iter()
+            .filter(|d| d.flash_banks.is_empty())
+            .count();
+        println!(
+            "[Note] {total_no_flash}/{} devices have no Flash loader (RAM-only or needs custom FLM/QSPI, sample): {}",
+            doc.devices.len(),
+            no_flash.join(", ")
+        );
     }
 
     let missing_ram: Vec<_> = doc
