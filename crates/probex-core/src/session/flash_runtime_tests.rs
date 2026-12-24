@@ -570,32 +570,70 @@ fn edit_flash_bounds_rejects_out_of_window_before_borrowing_ram() {
 }
 
 #[test]
-fn step_guards_check_dpc_x0_dcsr_irq_and_mid_patch_target() {
-    let cases: &[(&str, u16, u64, u64, u64, u64, u64)] = &[
-        ("dpc_mismatch", 0x7b1, 0x80000004, 0x8003, 0, 0, 0),
-        ("dcsr_step", 0x7b0, 0x8007, 0x8007, 0, 0, 0),
-        ("dcsr_nmip", 0x7b0, 0x800b, 0x800b, 0, 0, 0),
-        ("dcsr_stepie", 0x7b0, 0x8803, 0x8803, 0, 0, 0),
-        ("pending_enabled_irq", 0x300, 0x8, 0x8003, 0x8, 0x80, 0x80),
+fn pending_timer_is_deferred_only_for_register_steps() {
+    for (original, pure) in [
+        (vec![0x85, 0], true),
+        (0x300475f3u32.to_le_bytes().to_vec(), false),
+    ] {
+        let (mut session, target, _) = model();
+        let csrs = [(0x300, 8), (0x304, 128), (0x344, 128), (0x7b0, 0x8003)];
+        {
+            let mut t = target.lock().unwrap();
+            t.registers.extend(csrs);
+            t.registers.insert(0x7b1, 0x80000000);
+            t.registers.insert(0x1001, 41);
+            let patch = super::super::breakpoints::software_patch(original.len());
+            t.flash[..patch.len()].copy_from_slice(patch);
+        }
+        session.flash_runtime.points.insert(
+            0x80000000,
+            super::super::flash_breakpoints::FlashPoint {
+                original,
+                enabled: true,
+            },
+        );
+        let result = session.step_flash_breakpoint(0, 0x80000000);
+        if pure {
+            result.unwrap();
+        } else {
+            assert!(result
+                .unwrap_err()
+                .to_string()
+                .contains("pending enabled interrupt"));
+        }
+        let t = target.lock().unwrap();
+        for (reg, v) in csrs {
+            assert_eq!(t.registers[&reg], v);
+        }
+        assert_eq!(t.registers[&0x1001], if pure { 42 } else { 41 });
+        assert_eq!(
+            t.registers[&0x7b1],
+            if pure { 0x80000002 } else { 0x80000000 }
+        );
+        assert_eq!((t.erases, t.progbuf_executions), (0, 0));
+    }
+}
+
+#[test]
+fn step_guards_check_dpc_x0_dcsr_and_mid_patch_target() {
+    let cases = [
+        ("dpc_mismatch", 0x80000004, 0x8003),
+        ("dcsr_step", 0x80000000, 0x8007),
+        ("dcsr_nmip", 0x80000000, 0x800b),
+        ("dcsr_stepie", 0x80000000, 0x8803),
     ];
     assert_eq!(Session::needed_gprs(&[0x85, 0x00]), Some(vec![1])); // c.addi ra, 1 -> only x1
     assert_eq!(
         Session::needed_gprs(&0x0000006fu32.to_le_bytes()),
         Some(vec![])
     ); // jal x0, +0 -> zero GPRs!
-    for &(name, reg, val, dcsr, mstatus, mie, mip) in cases {
+    for (name, dpc, dcsr) in cases {
         let (mut session, target, _) = model();
         {
             let mut target = target.lock().unwrap();
             target.flash[..2].copy_from_slice(&[0x02, 0x90]);
-            target.registers.insert(0x7b1, 0x80000000);
+            target.registers.insert(0x7b1, dpc);
             target.registers.insert(0x7b0, dcsr);
-            target.registers.insert(0x300, mstatus);
-            target.registers.insert(0x304, mie);
-            target.registers.insert(0x344, mip);
-            if reg == 0x1000 || reg == 0x7b1 {
-                target.registers.insert(reg, val);
-            }
         }
         session.flash_runtime.points.insert(
             0x80000000,
