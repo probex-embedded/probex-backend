@@ -24,7 +24,10 @@ fn auto_region(name: &str) -> bool {
 
 impl Device {
     pub fn auto_bank(&self, bank: &Bank) -> bool {
-        if bank.is_external_flash() || !auto_region(&bank.name) {
+        if bank.is_external_flash()
+            || !auto_region(&bank.name)
+            || bank.routing.as_ref().is_some_and(|r| !r.auto_program)
+        {
             return false;
         }
         // The K32L3 DFP lists both processors' program memories on each AP.
@@ -509,6 +512,19 @@ impl Profile {
         let bind = |method, settings: &Settings| -> Result<Binding, String> {
             let mut binding = Binding::new(method, settings);
             binding.physical_start = device.physical_window(binding.window()?)?;
+            if let FlashMethod::Flm(_, bank) = &binding.method {
+                if let Some(routing) = &bank.routing {
+                    if let Some(start) = routing.physical_start {
+                        binding.physical_start = start;
+                    }
+                    binding
+                        .work_exclusions
+                        .extend_from_slice(&routing.work_exclusions);
+                    binding
+                        .erase_exclusions
+                        .extend_from_slice(&routing.erase_exclusions);
+                }
+            }
             // A pack may list only algorithms, without any <memory> elements.
             // Even an unused bank must never become loader RAM.
             for bank in &device.banks {

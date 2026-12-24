@@ -94,8 +94,8 @@ store.load_dir(Path::new("/path/to/user-packs"))?;
 // 2. Feed structured DTOs to device picker / Tauri IPC
 let devices = store.device_summaries();
 
-// 3. Resolve a runnable Profile directly from the layered store
-let profile = store.profile("STM32H563ZITx", Some("STMicroelectronics"), None, Some(0))?;
+// 3. Resolve a runnable Profile directly from the layered store (STM32H563ZITx is on AP 1)
+let profile = store.profile("STM32H563ZITx", Some("STMicroelectronics"), None, Some(1))?;
 
 // 4. Optional: query Ping-Pong / TrustZone / stack overrides for a selected bank
 let ext = store.loader_extension(&profile.device().banks[0]);

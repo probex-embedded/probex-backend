@@ -32,7 +32,7 @@ pub mod pack_store;
 #[cfg(feature = "catalog")]
 pub mod profile;
 
-#[cfg(feature = "bundled-catalog")]
+#[cfg(feature = "catalog")]
 pub mod catalog_export;
 #[cfg(feature = "bundled-catalog")]
 pub mod cortex_flash;

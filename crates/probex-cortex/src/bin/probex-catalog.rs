@@ -20,7 +20,7 @@ fn usage() -> ! {
     eprintln!(
         "Usage:\n\
          \x20 probex-catalog stats\n\
-         \x20 probex-catalog validate [--errors-only] [--limit N]\n\
+         \x20 probex-catalog validate [--errors-only] [--strict] [--limit N]\n\
          \x20 probex-catalog explain <part-or-board>\n\
          \x20 probex-catalog export <output.json>\n\
          \x20 probex-catalog compile <output.json> [--strict] [--check-against <baseline.json>]\n\
@@ -140,11 +140,13 @@ fn cmd_validate(
     args: &[String],
 ) {
     let mut errors_only = false;
+    let mut strict = false;
     let mut limit = 50usize;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--errors-only" => errors_only = true,
+            "--strict" => strict = true,
             "--limit" => {
                 i += 1;
                 limit = args
@@ -196,7 +198,7 @@ fn cmd_validate(
         shown += 1;
     }
 
-    if !report.is_ok() {
+    if !report.is_ok() || (strict && report.warning_count() > 0) {
         process::exit(1);
     }
 }

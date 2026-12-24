@@ -20,8 +20,9 @@
 ├── Keil.STM32H5xx_DFP.2.3.1.pack               # Unmodified upstream CMSIS DFP
 ├── Keil.STM32H5xx_DFP.2.3.1.probex-ext.json    # Optional thin sidecar (TrustZone / Ping-Pong / stack)
 └── probex-acme/                                # Self-contained ProbeX pack directory
-    ├── pack.json                               # PackManifest (id, vendor, version, pdsc, extensions)
+    ├── pack.json                               # PackManifest (id, vendor, version, pdsc, extensions, boards)
     ├── probex-ext.json                         # ProbexExtension (overlays, loader_overrides, boards)
+    ├── boards.json                             # Optional pack-local BoardSpec list (referenced by pack.json)
     ├── AcmeSemi.ACME32_DFP.pdsc                # Optional bundled/clean-room PDSC
     └── attach.hpscript                         # Optional pack-local scripts
 ```
@@ -30,6 +31,36 @@
 
 `PackStore` overlays packs deterministically:
 `User / Local Pack Directory` > `ProbeX Enhancement Pack` > `Bundled Base Catalog`
+
+## Runtime Enforcement
+
+Each pack loads as a unit. If parsing a sidecar or applying an overlay fails,
+previously loaded profiles remain available. Directory scans load entries in
+sorted order. Earlier extensions also apply to matching profiles from later packs.
+Profiles on different access ports (APs) remain distinct.
+
+- Device and bank actions include `set-jtag-debug`, `add-memory-region`,
+  `add-bank`, `replace-bank-by-loader`, `remove-bank-by-loader`,
+  `override-bank-stack`, `set-bank-trust-zone` and `set-script`.
+- Use a bank's declared ID or its display name to select it. A pack-defined
+  runtime bank has one Flash window. Profile bindings honor `auto_program`,
+  `physical_start`, `work_exclusions` and `erase_exclusions`.
+- Loader overrides match FLM basenames case-insensitively. Later packs override
+  individual fields. Stack size and TrustZone ownership affect runtime banks.
+  `loader_extension()` exposes the merged loader policy. The host can inspect
+  `device_summaries().ping_pong_available` for declared double-buffer support.
+- `export_document()` retains memory tags, script parameters and full TrustZone
+  metadata. Work RAM policy, lifecycle and ping-pong metadata describe loader
+  capabilities. Loading a pack does not enable pipelined programming.
+- File-based extensions resolve `set-script` paths relative to the pack directory.
+  For `load_pack_bytes`, use a `.pack` containing the FLMs. A standalone in-memory
+  PDSC cannot open neighboring files, and in-memory sidecars cannot load scripts.
+
+### Bundled SRAM / Work-RAM Audit
+
+- `catalog/overlays/nxp-work-ram.json` records loader-only i.MX RT work windows by part, core and AP. They stay out of the application SRAM map and have `gdb_exposed: false` in the export.
+- `catalog_bundle::normalize_work_ram` keeps the largest contiguous intersection of the vendor work window and declared SRAM. A disjoint window remains unchanged for validation.
+- `./scripts/verify.sh` runs `validate --strict`, so any catalog error or warning fails verification.
 
 ## CLI Workflow (`probex-catalog`)
 
@@ -44,5 +75,5 @@ cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- \
 
 # 3. Validate the bundled catalog (enforced by ./scripts/verify.sh)
 cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- \
-  validate --errors-only
+  validate --strict
 ```

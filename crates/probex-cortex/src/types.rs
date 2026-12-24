@@ -193,6 +193,15 @@ pub(crate) enum Origin {
     Psoc6,
 }
 
+/// Extra routing constraints supplied by a pack-defined bank.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct BankRouting {
+    pub auto_program: bool,
+    pub physical_start: Option<u32>,
+    pub work_exclusions: Vec<Range>,
+    pub erase_exclusions: Vec<Range>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Bank {
     pub name: String,
@@ -207,6 +216,8 @@ pub struct Bank {
     pub board_profile: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) internal_board_flash: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) routing: Option<Box<BankRouting>>,
     #[serde(default)]
     pub ownership: FlashOwnership,
     pub(crate) loader: String,

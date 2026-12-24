@@ -12,23 +12,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use probex_proto::TransportType;
 use probex_script::Script;
-use probex_targets::{
-    catalog::{
-        apply_overlays, AddressRange, AddressingMode, ApSecurityView, Architecture, BoardSpec,
-        CatalogDocument, DeviceSpec, Diagnostic, FlashBankSpec, HookKind, LoaderLayoutMode,
-        LoaderLifecycle, LoaderOps, LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec,
-        OverlayRule, OverlayStage, PingPongSpec, PostProgramAction, ScriptBinding,
-        ScriptProvenance, ScriptSideEffects, ScriptSpec, SectorRegion, SecurityDomain, Severity,
-        StackPolicy, TrustZonePolicy, TrustZoneState, WorkRamPolicy,
-    },
-    Boards as TargetBoards, RegionKind,
+use probex_targets::catalog::{
+    AddressRange, AddressingMode, ApSecurityView, Architecture, CatalogDocument, DeviceSpec,
+    Diagnostic, FlashBankSpec, HookKind, LoaderLayoutMode, LoaderLifecycle, LoaderOps,
+    LoaderSource, LoaderSpec, MemoryKind, MemoryRegionSpec, PostProgramAction, ScriptBinding,
+    ScriptProvenance, ScriptSideEffects, ScriptSpec, SectorRegion, SecurityDomain, Severity,
+    StackPolicy, TrustZonePolicy, TrustZoneState, WorkRamPolicy,
 };
 
 use crate::{
-    catalog::{Catalog, Device},
-    development_boards,
+    catalog::{Catalog, Device, DeviceKey},
     flm::Loader,
     types::{Bank, FlashOwnership, Origin},
+};
+
+#[cfg(feature = "bundled-catalog")]
+use probex_targets::{
+    catalog::{apply_overlays, BoardSpec, OverlayRule, OverlayStage, PingPongSpec},
+    Boards as TargetBoards, RegionKind,
 };
 
 const ALL_STANDARD_HOOKS: &[HookKind] = &[
@@ -48,7 +49,22 @@ const ALL_STANDARD_HOOKS: &[HookKind] = &[
     HookKind::DisconnectTeardown,
 ];
 
-const BUNDLED_OVERLAYS: &[&str] = &[include_str!("../../../catalog/overlays/stm32h7-dtcm.json")];
+#[cfg(feature = "bundled-catalog")]
+const BUNDLED_OVERLAYS: &[&str] = &[
+    include_str!("../../../catalog/overlays/stm32h7-dtcm.json"),
+    include_str!("../../../catalog/overlays/nxp-work-ram.json"),
+];
+
+/// Parsed declarative overlays shipped with the bundled catalog.
+#[cfg(feature = "bundled-catalog")]
+pub(crate) fn bundled_overlay_rules() -> Vec<OverlayRule> {
+    BUNDLED_OVERLAYS
+        .iter()
+        .flat_map(|raw| -> Vec<OverlayRule> {
+            serde_json::from_str(raw).expect("bundled catalog overlay must be valid JSON")
+        })
+        .collect()
+}
 
 /// Result of exporting a [`Catalog`] into a [`CatalogDocument`], including any
 /// loader or script errors encountered during export (never silently dropped).
@@ -60,15 +76,12 @@ pub struct ExportOutcome {
 
 /// Export all currently bundled targets (Cortex-M + HPM/RISC-V/WCH boards)
 /// into a single [`CatalogDocument`] and apply bundled declarative overlays.
+#[cfg(feature = "bundled-catalog")]
 pub fn export_bundled() -> ExportOutcome {
     let mut outcome = export_catalog(&Catalog::bundled_shared(), "legacy:cortex-bundled");
     export_cortex_boards(&mut outcome.doc);
     export_riscv_targets(&mut outcome.doc);
-    for raw in BUNDLED_OVERLAYS {
-        let rules: Vec<OverlayRule> =
-            serde_json::from_str(raw).expect("bundled catalog overlay must be valid JSON");
-        outcome.doc.overlays.extend(rules);
-    }
+    outcome.doc.overlays.extend(bundled_overlay_rules());
     apply_overlays(&mut outcome.doc, OverlayStage::Bundled);
     outcome
 }
@@ -76,9 +89,17 @@ pub fn export_bundled() -> ExportOutcome {
 /// Export any [`Catalog`] (bundled or opened from an external `.pack` via
 /// [`Catalog::open`]) into a [`CatalogDocument`] for inspection and validation.
 pub fn export_catalog(catalog: &Catalog, provenance: &str) -> ExportOutcome {
+    export_resolved(catalog, provenance, &BTreeMap::new())
+}
+
+pub(crate) fn export_resolved(
+    catalog: &Catalog,
+    provenance: &str,
+    resolved: &BTreeMap<DeviceKey, DeviceSpec>,
+) -> ExportOutcome {
     let mut doc = CatalogDocument::default();
     let mut diagnostics = Vec::new();
-    export_cortex_devices(&mut doc, catalog, provenance, &mut diagnostics);
+    export_cortex_devices(&mut doc, catalog, provenance, resolved, &mut diagnostics);
     ExportOutcome { doc, diagnostics }
 }
 
@@ -167,7 +188,7 @@ fn loader_source(bank: &Bank) -> LoaderSource {
     }
 }
 
-fn loader_id(bank: &Bank) -> String {
+pub(crate) fn loader_id(bank: &Bank) -> String {
     match bank.origin {
         Origin::Pyocd(index) => format!("legacy:pyocd:{index}"),
         Origin::WchF1(index) => format!("legacy:wch-f1:{index}"),
@@ -377,10 +398,101 @@ fn register_script(
     })
 }
 
+/// Describe a runtime profile without loading its FLMs or parsing scripts.
+/// Pack overlays can replace missing vendor loaders before either is opened.
+pub(crate) fn device_spec(device: &Device) -> DeviceSpec {
+    let mut memory_regions = Vec::new();
+    let mut push_region = |label, kind, region: crate::Range, alias_of: Option<u32>| {
+        if let Some(range) = AddressRange::new(region.start, region.size) {
+            memory_regions.push(MemoryRegionSpec {
+                label,
+                kind,
+                range,
+                alias_of,
+                security: SecurityDomain::Unknown,
+                cpu_cache: None,
+                sba_aliases: Vec::new(),
+                gdb_exposed: true,
+                loader_work_ram: kind == MemoryKind::Ram,
+                tags: if alias_of.is_some() {
+                    vec!["alias".into()]
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+    };
+    for (i, &region) in device.flash_regions.iter().enumerate() {
+        push_region(format!("Flash{i}"), MemoryKind::Flash, region, None);
+    }
+    for (i, &(view, backing)) in device.flash_aliases.iter().enumerate() {
+        push_region(
+            format!("FlashAlias{i}"),
+            MemoryKind::Flash,
+            view,
+            Some(backing),
+        );
+    }
+    for (i, &region) in device.ram_regions.iter().enumerate() {
+        push_region(format!("SRAM{i}"), MemoryKind::Ram, region, None);
+    }
+
+    let mut flash_banks = Vec::new();
+    for (idx, bank) in device.banks.iter().enumerate() {
+        let loader_id = loader_id(bank);
+        let window_size = bank.size.unwrap_or(0);
+        let windows = AddressRange::new(bank.start, window_size)
+            .into_iter()
+            .collect();
+        let physical = device.physical_start(bank.start);
+        flash_banks.push(FlashBankSpec {
+            id: format!("bank-{idx}"),
+            name: bank.name.clone(),
+            loader_id,
+            windows,
+            physical_start: (physical != bank.start).then_some(physical),
+            default: bank.default,
+            auto_program: device.auto_bank(bank),
+            ownership: map_security(bank.ownership),
+            trustzone: infer_trustzone_policy(&device.core, bank.ownership),
+            work_ram: bank.ram.and_then(|r| AddressRange::new(r.start, r.size)),
+            stack_bytes: bank.stack_bytes,
+            setup_hooks: Vec::new(),
+            teardown_hooks: Vec::new(),
+            setup_note: bank.setup.clone(),
+            work_exclusions: Vec::new(),
+            erase_exclusions: Vec::new(),
+            board_id: bank.board_name().map(slug),
+            internal_board_flash: bank.internal_board_flash,
+        });
+    }
+
+    DeviceSpec {
+        id: String::new(),
+        vendor: device.vendor.clone(),
+        family: device.family.clone(),
+        part: device.name.clone(),
+        arch: Architecture::CortexM,
+        core: device.core.clone(),
+        processor: device.processor.clone(),
+        ap: device.ap,
+        clock_hz: device.clock_hz,
+        transports: Vec::new(),
+        jtag_debug: device.jtag_debug,
+        pack_url: device.pack_url.clone(),
+        source_url: device.source_url.clone(),
+        memory_regions,
+        flash_banks,
+        script: None,
+        provenance: Vec::new(),
+    }
+}
+
 fn export_cortex_devices(
     doc: &mut CatalogDocument,
     catalog: &Catalog,
     provenance: &str,
+    resolved: &BTreeMap<DeviceKey, DeviceSpec>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut used_device_ids = BTreeSet::new();
@@ -400,93 +512,28 @@ fn export_cortex_devices(
             suffix += 1;
         }
 
-        let mut memory_regions = Vec::new();
-        for (i, r) in device.flash_regions.iter().enumerate() {
-            if let Some(range) = AddressRange::new(r.start, r.size) {
-                memory_regions.push(MemoryRegionSpec {
-                    label: format!("Flash{i}"),
-                    kind: MemoryKind::Flash,
-                    range,
-                    alias_of: None,
-                    security: SecurityDomain::Unknown,
-                    cpu_cache: None,
-                    sba_aliases: Vec::new(),
-                    gdb_exposed: true,
-                    loader_work_ram: false,
-                    tags: Vec::new(),
-                });
-            }
+        let mut spec = resolved
+            .get(&device.key())
+            .cloned()
+            .unwrap_or_else(|| device_spec(device));
+        if device.jtag_debug == Some(true) {
+            spec.transports.push(TransportType::Jtag4Wire);
         }
-        for (i, &(view, backing)) in device.flash_aliases.iter().enumerate() {
-            if let Some(range) = AddressRange::new(view.start, view.size) {
-                memory_regions.push(MemoryRegionSpec {
-                    label: format!("FlashAlias{i}"),
-                    kind: MemoryKind::Flash,
-                    range,
-                    alias_of: Some(backing),
-                    security: SecurityDomain::Unknown,
-                    cpu_cache: None,
-                    sba_aliases: Vec::new(),
-                    gdb_exposed: true,
-                    loader_work_ram: false,
-                    tags: vec!["alias".into()],
-                });
-            }
+        let binding = spec.script.take();
+        spec.script = register_script(doc, device, &dev_id, diagnostics);
+        if let (Some(script), Some(binding)) = (&mut spec.script, binding) {
+            script.params = binding.params;
         }
-        for (i, r) in device.ram_regions.iter().enumerate() {
-            if let Some(range) = AddressRange::new(r.start, r.size) {
-                memory_regions.push(MemoryRegionSpec {
-                    label: format!("SRAM{i}"),
-                    kind: MemoryKind::Ram,
-                    range,
-                    alias_of: None,
-                    security: SecurityDomain::Unknown,
-                    cpu_cache: None,
-                    sba_aliases: Vec::new(),
-                    gdb_exposed: true,
-                    loader_work_ram: true,
-                    tags: Vec::new(),
-                });
+        spec.provenance.insert(0, provenance.to_owned());
+        for (bank, binding) in device.banks.iter().zip(&mut spec.flash_banks) {
+            binding.loader_id = register_loader(doc, catalog, bank, diagnostics);
+            if bank.size.is_none() {
+                if let Some(window) = doc.loaders[&binding.loader_id].flash_window {
+                    binding
+                        .windows
+                        .extend(AddressRange::new(bank.start, window.size));
+                }
             }
-        }
-
-        let script = register_script(doc, device, &dev_id, diagnostics);
-
-        let mut flash_banks = Vec::new();
-        for (idx, bank) in device.banks.iter().enumerate() {
-            let loader_id = register_loader(doc, catalog, bank, diagnostics);
-            let window_size = bank
-                .size
-                .or_else(|| {
-                    doc.loaders
-                        .get(&loader_id)
-                        .and_then(|l| l.flash_window.map(|w| w.size))
-                })
-                .unwrap_or(0);
-            let windows = AddressRange::new(bank.start, window_size)
-                .into_iter()
-                .collect();
-            let physical = device.physical_start(bank.start);
-            flash_banks.push(FlashBankSpec {
-                id: format!("bank-{idx}"),
-                name: bank.name.clone(),
-                loader_id,
-                windows,
-                physical_start: (physical != bank.start).then_some(physical),
-                default: bank.default,
-                auto_program: device.auto_bank(bank),
-                ownership: map_security(bank.ownership),
-                trustzone: infer_trustzone_policy(&device.core, bank.ownership),
-                work_ram: bank.ram.and_then(|r| AddressRange::new(r.start, r.size)),
-                stack_bytes: bank.stack_bytes,
-                setup_hooks: Vec::new(),
-                teardown_hooks: Vec::new(),
-                setup_note: bank.setup.clone(),
-                work_exclusions: Vec::new(),
-                erase_exclusions: Vec::new(),
-                board_id: bank.board_name().map(slug),
-                internal_board_flash: bank.internal_board_flash,
-            });
         }
 
         // Export DFP sequence flash regions if present.
@@ -520,7 +567,7 @@ fn export_cortex_devices(
                     trustzone: TrustZonePolicy::default(),
                     lifecycle: LoaderLifecycle::default(),
                 });
-            flash_banks.push(FlashBankSpec {
+            spec.flash_banks.push(FlashBankSpec {
                 id: format!("dfp-seq-{idx}"),
                 name: seq.name.clone(),
                 loader_id: lid,
@@ -542,36 +589,15 @@ fn export_cortex_devices(
             });
         }
 
-        let mut transports = Vec::new();
-        if device.jtag_debug == Some(true) {
-            transports.push(TransportType::Jtag4Wire);
-        }
-
-        doc.devices.push(DeviceSpec {
-            id: dev_id,
-            vendor: device.vendor.clone(),
-            family: device.family.clone(),
-            part: device.name.clone(),
-            arch: Architecture::CortexM,
-            core: device.core.clone(),
-            processor: device.processor.clone(),
-            ap: device.ap,
-            clock_hz: device.clock_hz,
-            transports,
-            jtag_debug: device.jtag_debug,
-            pack_url: device.pack_url.clone(),
-            source_url: device.source_url.clone(),
-            memory_regions,
-            flash_banks,
-            script,
-            provenance: vec![provenance.to_owned()],
-        });
+        spec.id = dev_id;
+        doc.devices.push(spec);
     }
 }
 
-fn export_cortex_boards(doc: &mut CatalogDocument) {
+#[cfg(feature = "bundled-catalog")]
+pub(crate) fn export_cortex_boards(doc: &mut CatalogDocument) {
     let mut used_board_ids = BTreeSet::new();
-    for board in development_boards::supported() {
+    for board in crate::development_boards::supported() {
         let base_id = format!("{}:{}", slug(board.vendor), slug(board.name));
         let mut board_id = base_id.clone();
         let mut suffix = 2usize;
@@ -624,6 +650,7 @@ fn export_cortex_boards(doc: &mut CatalogDocument) {
     }
 }
 
+#[cfg(feature = "bundled-catalog")]
 fn export_riscv_targets(doc: &mut CatalogDocument) {
     let boards = TargetBoards::bundled();
     let xpi_loader_id = "runtime:hpm-xpi-unified".to_owned();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use std::{
+    borrow::Cow,
     fs::File,
     io::{Cursor, Read, Seek},
     path::{Component, Path, PathBuf},
@@ -291,7 +292,9 @@ const XHSC_EFM: [XhscEfm; 3] = [
     },
 ];
 pub const RA_FACI_SECOND_BANK: u32 = 0x0020_0000;
+#[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_PARTS: [&str; 4] = ["R7KA8D2KF", "R7KA8M2JF", "R7KA8P1KF", "R7KA8T2LF"];
+#[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_BASE: u32 = 0x0200_0000;
 #[cfg(feature = "bundled-catalog")]
 const RA8_MRAM_SIZE: u32 = 0x0010_0000;
@@ -533,7 +536,19 @@ pub struct Device {
     pub ap: u8,
 }
 
+pub(crate) type DeviceKey = (String, String, String, Option<String>, u8);
+
 impl Device {
+    pub(crate) fn key(&self) -> DeviceKey {
+        (
+            self.vendor.clone(),
+            self.name.to_ascii_uppercase(),
+            self.core.clone(),
+            self.processor.clone(),
+            self.ap,
+        )
+    }
+
     #[cfg(feature = "bundled-catalog")]
     fn bind_stm32h7rs(&mut self) {
         let boot_flash = Range {
@@ -557,6 +572,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: bundled_assets::get(bundled_assets::ASSET_STM32H7RS_BOOT)
                 .expect("STM32H7RS boot asset")
@@ -584,6 +600,7 @@ impl Device {
                 setup: None,
                 board_profile: Some(format!("{board} · {name}")),
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
@@ -629,6 +646,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: bundled_assets::get(STM32H7_ASSETS[index])
                 .expect("STM32H7 asset")
@@ -679,6 +697,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: bundled_assets::get(STM32_RADIO_ASSETS[index])
                 .expect("STM32 radio asset")
@@ -715,6 +734,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: bundled_assets::get(STM32_RADIO_ASSETS[index])
                 .expect("STM32 radio asset")
@@ -745,6 +765,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: bundled_assets::get(bundled_assets::ASSET_STM32U3A6)
                 .expect("STM32U3A6 asset")
@@ -803,6 +824,7 @@ impl Device {
             setup: None,
             board_profile: None,
             internal_board_flash: false,
+            routing: None,
             stack_bytes: None,
             loader: stm32f1_algorithm(id).0.into(),
             ownership: FlashOwnership::Unknown,
@@ -871,6 +893,7 @@ impl Device {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: bundled_assets::get(asset_id)
                     .expect("RA FACI asset")
@@ -1079,54 +1102,77 @@ impl Catalog {
         }
     }
 
+    pub(crate) fn local_pack_count(&self) -> usize {
+        self.local_packs.len()
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
-        Self::open_inner(path, false)
+        Self::open_inner(path, None, false)
     }
 
     /// Open a `.pack`, `.zip`, `.pdsc`, or XML file including inventory-only
     /// (RAM-only / no-FLM) Cortex-M devices for offline inspection.
     pub fn open_with_inventory(path: &Path) -> Result<Self, String> {
-        Self::open_inner(path, true)
+        Self::open_inner(path, None, true)
     }
 
     /// Open a `.pack`, `.zip`, `.pdsc`, `.xml`, `.flm`, or `.elf` directly from
     /// in-memory bytes (portable across native and `wasm32-unknown-unknown`).
     pub fn open_bytes(filename: &str, bytes: &[u8]) -> Result<Self, String> {
-        Self::open_bytes_inner(filename, bytes, false)
+        Self::open_inner(Path::new(filename), Some(bytes), false)
     }
 
     /// Open from in-memory bytes including inventory-only (RAM-only / no-FLM)
     /// Cortex-M devices.
     pub fn open_bytes_with_inventory(filename: &str, bytes: &[u8]) -> Result<Self, String> {
-        Self::open_bytes_inner(filename, bytes, true)
+        Self::open_inner(Path::new(filename), Some(bytes), true)
     }
 
-    fn open_bytes_inner(
-        filename: &str,
-        bytes: &[u8],
+    fn open_inner(
+        path: &Path,
+        bytes: Option<&[u8]>,
         include_inventory: bool,
     ) -> Result<Self, String> {
-        let path = Path::new(filename);
         let kind = path
             .extension()
             .and_then(|ext| ext.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let shared: Arc<[u8]> = Arc::from(bytes);
+        let read = |limit| match bytes {
+            Some(data) => Ok(Cow::Borrowed(data)),
+            None => read_file(path, limit).map(Cow::Owned),
+        };
         let (devices, version) = match kind.as_str() {
             "flm" | "elf" => {
-                let loader = super::flm::Loader::parse(bytes)?;
-                let name = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(&loader.name)
-                    .to_owned();
+                let loader = super::flm::Loader::parse(&read(MAX_LOADER)?)?;
+                // Preserve existing selection keys for standalone file and upload callers.
+                let (vendor, family, name, core, flash_regions) = if bytes.is_some() {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&loader.name);
+                    (
+                        "Custom",
+                        "Flashloader",
+                        name,
+                        "Cortex-M",
+                        vec![loader.flash],
+                    )
+                } else {
+                    (
+                        "External",
+                        "CMSIS Flashloader",
+                        loader.name.as_str(),
+                        "",
+                        Vec::new(),
+                    )
+                };
                 let devices = vec![Device {
-                    vendor: "Custom".into(),
-                    family: "Flashloader".into(),
-                    name,
-                    core: "Cortex-M".into(),
+                    vendor: vendor.into(),
+                    family: family.into(),
+                    name: name.into(),
+                    core: core.into(),
                     processor: None,
                     clock_hz: None,
                     jtag_debug: None,
@@ -1134,8 +1180,8 @@ impl Catalog {
                     script_file: None,
                     pack_url: None,
                     source_url: None,
-                    flash_regions: vec![loader.flash],
                     flash_aliases: Vec::new(),
+                    flash_regions,
                     ram_regions: Vec::new(),
                     dfp_flash: Vec::new(),
                     dfp_flash_error: None,
@@ -1149,6 +1195,7 @@ impl Catalog {
                         setup: None,
                         board_profile: None,
                         internal_board_flash: false,
+                        routing: None,
                         stack_bytes: None,
                         loader: String::new(),
                         ownership: FlashOwnership::Unknown,
@@ -1158,8 +1205,13 @@ impl Catalog {
                 (devices, None)
             }
             "pack" | "zip" => {
+                let descriptors = match bytes {
+                    Some(data) => pack_descriptors_from_reader(Cursor::new(data))?,
+                    None => pack_descriptors(path)?,
+                };
+                let shared: Option<Arc<[u8]>> = bytes.map(Arc::from);
                 let mut catalog = Self::empty();
-                for (descriptor, nested, xml) in pack_descriptors_from_reader(Cursor::new(bytes))? {
+                for (descriptor, nested, xml) in descriptors {
                     let document = parse_xml(&xml)?;
                     if catalog.version.is_none() {
                         catalog.version = pdsc_version(&document);
@@ -1175,7 +1227,7 @@ impl Catalog {
                         path: path.to_owned(),
                         descriptor: Some(descriptor),
                         nested,
-                        bytes: Some(Arc::clone(&shared)),
+                        bytes: shared.clone(),
                     });
                     catalog.devices.extend(devices);
                 }
@@ -1187,7 +1239,8 @@ impl Catalog {
                 return Ok(catalog);
             }
             "pdsc" | "xml" => {
-                let doc = parse_xml(bytes)?;
+                let xml = read(MAX_DESCRIPTION)?;
+                let doc = parse_xml(&xml)?;
                 if kind == "pdsc" || doc.root_element().has_tag_name("package") {
                     (
                         parse_pdsc(&doc, include_inventory, true)?,
@@ -1213,119 +1266,7 @@ impl Catalog {
                 path: path.to_owned(),
                 descriptor: None,
                 nested: None,
-                bytes: Some(shared),
-            }],
-            version,
-            devices,
-        })
-    }
-
-    fn open_inner(path: &Path, include_inventory: bool) -> Result<Self, String> {
-        let kind = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or("");
-        let (devices, version) = match kind.to_ascii_lowercase().as_str() {
-            "flm" | "elf" => {
-                let bytes = read_file(path, MAX_LOADER)?;
-                let loader = super::flm::Loader::parse(&bytes)?;
-                let devices = vec![Device {
-                    vendor: "External".into(),
-                    family: "CMSIS Flashloader".into(),
-                    name: loader.name.clone(),
-                    core: String::new(),
-                    processor: None,
-                    clock_hz: None,
-                    jtag_debug: None,
-                    script: None,
-                    script_file: None,
-                    pack_url: None,
-                    source_url: None,
-                    flash_aliases: Vec::new(),
-                    flash_regions: Vec::new(),
-                    ram_regions: Vec::new(),
-                    dfp_flash: Vec::new(),
-                    dfp_flash_error: None,
-                    ap: 0,
-                    banks: vec![Bank {
-                        name: loader.name,
-                        start: loader.flash.start,
-                        size: Some(loader.flash.size),
-                        default: true,
-                        ram: None,
-                        setup: None,
-                        board_profile: None,
-                        internal_board_flash: false,
-                        stack_bytes: None,
-                        loader: String::new(),
-                        ownership: FlashOwnership::Unknown,
-                        origin: Origin::External(0),
-                    }],
-                }];
-                (devices, None)
-            }
-            "pack" | "zip" => {
-                let mut catalog = Self {
-                    local_packs: Vec::new(),
-                    version: None,
-                    devices: Vec::new(),
-                };
-                for (descriptor, nested, xml) in pack_descriptors(path)? {
-                    let document = parse_xml(&xml)?;
-                    if catalog.version.is_none() {
-                        catalog.version = pdsc_version(&document);
-                    }
-                    let mut devices = parse_pdsc(&document, include_inventory, true)?;
-                    if devices.is_empty() {
-                        continue;
-                    }
-                    for bank in devices.iter_mut().flat_map(|d| &mut d.banks) {
-                        bank.origin = Origin::External(catalog.local_packs.len());
-                    }
-                    catalog.local_packs.push(LocalPack {
-                        path: path.to_owned(),
-                        descriptor: Some(descriptor),
-                        nested,
-                        bytes: None,
-                    });
-                    catalog.devices.extend(devices);
-                }
-                if catalog.devices.is_empty() {
-                    return Err(
-                        "No Cortex-M devices with debug scripts or Flash support were found".into(),
-                    );
-                }
-                return Ok(catalog);
-            }
-            "pdsc" | "xml" => {
-                let xml = read_file(path, MAX_DESCRIPTION)?;
-                let doc = parse_xml(&xml)?;
-                if kind.eq_ignore_ascii_case("pdsc") || doc.root_element().has_tag_name("package") {
-                    (
-                        parse_pdsc(&doc, include_inventory, true)?,
-                        pdsc_version(&doc),
-                    )
-                } else {
-                    (parse_jlink(&doc)?, None)
-                }
-            }
-            _ => {
-                return Err(
-                    "Choose a .pack, .zip, .pdsc, J-Link device XML, .flm or CMSIS ELF".into(),
-                );
-            }
-        };
-        if devices.is_empty() {
-            return Err(
-                "No Cortex-M devices with debug scripts or Flash support were found".into(),
-            );
-        }
-        Ok(Self {
-            local_packs: vec![LocalPack {
-                path: path.to_owned(),
-                descriptor: None,
-                nested: None,
-                bytes: None,
+                bytes: bytes.map(Arc::from),
             }],
             version,
             devices,
@@ -1365,6 +1306,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: String::new(),
                 ownership: FlashOwnership::Unknown,
@@ -1406,18 +1348,10 @@ impl Catalog {
                 bank.origin = Origin::External(index + offset);
             }
         }
-        let key = |d: &Device| {
-            (
-                d.vendor.clone(),
-                d.name.to_ascii_uppercase(),
-                d.core.clone(),
-                d.processor.clone(),
-            )
-        };
         let mut incoming: std::collections::BTreeMap<_, _> =
-            imported.devices.iter_mut().map(|d| (key(d), d)).collect();
+            imported.devices.iter_mut().map(|d| (d.key(), d)).collect();
         self.devices.retain_mut(|d| {
-            let Some(new) = incoming.get_mut(&key(d)) else {
+            let Some(new) = incoming.get_mut(&d.key()) else {
                 return true;
             };
             if new.pack_url.is_none() {
@@ -1828,6 +1762,7 @@ impl Catalog {
                             setup: None,
                             board_profile: Some(board.nor.into()),
                             internal_board_flash: false,
+                            routing: None,
                             stack_bytes: None,
                             loader: asset.filename.into(),
                             ownership: FlashOwnership::Unknown,
@@ -1942,6 +1877,7 @@ impl Catalog {
                             setup: None,
                             board_profile: None,
                             internal_board_flash: false,
+                            routing: None,
                             stack_bytes: None,
                             ownership: match index {
                                 GD32_W515_NORMAL => FlashOwnership::Disabled,
@@ -1989,6 +1925,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: GD32_MAIN_FLASH[index].1.into(),
                 ownership: FlashOwnership::Unknown,
@@ -2064,6 +2001,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: bundled_assets::get(asset_id)
                     .expect("RA low-power asset")
@@ -2115,6 +2053,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: Some(4096),
                 loader: bundled_assets::get(bundled_assets::ASSET_RENESAS_RA8_MRAM)
                     .expect("RA8 MRAM asset")
@@ -2149,6 +2088,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
@@ -2183,6 +2123,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
@@ -2209,6 +2150,7 @@ impl Catalog {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 loader: h76_asset.filename.into(),
                 ownership: FlashOwnership::Unknown,
@@ -2239,6 +2181,7 @@ impl Catalog {
                     setup: None,
                     board_profile: Some(profile),
                     internal_board_flash: false,
+                    routing: None,
                     stack_bytes: None,
                     loader: asset.filename.into(),
                     ownership: FlashOwnership::Unknown,
@@ -2247,6 +2190,7 @@ impl Catalog {
             }
         }
         bundle::supply_ram(&mut catalog.devices).expect("bundled SRAM descriptions");
+        bundle::normalize_work_ram(&mut catalog.devices);
         catalog.hide_unmatched_gigadevice_banks();
         catalog
     }
@@ -2460,6 +2404,11 @@ impl Catalog {
                     zip::ZipArchive::new(File::open(&local.path).map_err(show)?).map_err(show)?;
                 load_from_archive(&mut archive, local.nested.as_deref(), prefix, &bank.loader)?
             }
+        } else if local.bytes.is_some() {
+            return Err(format!(
+                "In-memory descriptor cannot load `{}` from disk. Supply a .pack containing the loader.",
+                bank.loader
+            ));
         } else {
             read_file(&base.join(path), MAX_LOADER)?
         };
@@ -2564,6 +2513,7 @@ impl PinnedDevice {
                 setup: None,
                 board_profile: None,
                 internal_board_flash: false,
+                routing: None,
                 stack_bytes: None,
                 ownership: FlashOwnership::from_label(&self.source),
                 loader: self.source.clone(),
@@ -3202,6 +3152,7 @@ fn parse_pdsc(
                             setup: None,
                             board_profile: board.map(str::to_owned),
                             internal_board_flash: affirmative(item.attribute("probeInternalFlash")),
+                            routing: None,
                             stack_bytes: None,
                             ownership: FlashOwnership::from_labels(&[
                                 bank_name,
@@ -3375,6 +3326,7 @@ fn parse_jlink(doc: &Document<'_>) -> Result<Vec<Device>, String> {
                         .map(str::to_owned),
                     board_profile: None,
                     internal_board_flash: false,
+                    routing: None,
                     stack_bytes: None,
                     ownership,
                     loader: loader.replace('\\', "/"),
@@ -3884,5 +3836,55 @@ mod tests {
         assert_eq!(cm4_loader.fixed.unwrap().secondary_ap, cm4.ap);
         assert_eq!(loader.flash, Range::new(0x10000000, 0x200000).unwrap());
         assert_eq!(loader.sector(0x101fffff).unwrap().start, 0x101ffe00);
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn bundled_catalog_export_has_no_validation_findings() {
+        let outcome = crate::catalog_export::export_bundled();
+        let device = outcome
+            .doc
+            .devices
+            .iter()
+            .find(|d| d.part == "MIMXRT533S")
+            .unwrap();
+        let scratch = device
+            .memory_regions
+            .iter()
+            .find(|r| r.range.start == 0x1001_c000)
+            .unwrap();
+        assert!(scratch.loader_work_ram && !scratch.gdb_exposed);
+        let mut report = probex_targets::catalog::validate(&outcome.doc);
+        report.diagnostics.extend(outcome.diagnostics);
+        assert!(
+            report.diagnostics.is_empty(),
+            "{:#?}",
+            report.diagnostics.iter().take(20).collect::<Vec<_>>()
+        );
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn bundled_work_ram_stays_inside_declared_sram() {
+        let catalog = Catalog::bundled();
+        for (name, start, size) in [
+            ("STM32F429xx", 0x2000_0000, 0x30000),
+            ("STM32WB10CCUx", 0x2000_0000, 0x3000),
+            ("STM32WBA50KEUx", 0x2000_0000, 0x4000),
+            ("MCXC141", 0x1fff_f800, 0x800),
+            ("MKE18F256xxx16", 0x1fff_c000, 0x8000),
+            ("HC32F4A0SITB", 0x1fff_e000, 0x62000),
+        ] {
+            let device = catalog
+                .devices
+                .iter()
+                .find(|device| device.name == name)
+                .unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(
+                device.banks[0].ram,
+                Some(Range { start, size }),
+                "{name} loader work RAM"
+            );
+        }
     }
 }
