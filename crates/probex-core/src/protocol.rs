@@ -354,6 +354,7 @@ impl FirmwareBuildInfo {
             5 => "probex_plus",
             6 => "akalink_lite",
             7 => "hpm5e00evk",
+            16 => "esp32c6-wifi",
             _ => "unknown",
         }
     }

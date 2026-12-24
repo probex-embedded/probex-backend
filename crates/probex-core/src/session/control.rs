@@ -1177,10 +1177,12 @@ mod tests {
     }
 
     #[test]
-    fn lite_profiles_are_distinct_even_with_the_same_build_strings() {
+    fn firmware_info_distinguishes_profiles_with_identical_build_strings() {
         for (id, name) in [
             (3, "hslink_pro_v121"),
             (6, "akalink_lite"),
+            (7, "hpm5e00evk"),
+            (16, "esp32c6-wifi"),
             (255, "unknown"),
         ] {
             let reply = vec![OP_GET_FIRMWARE_INFO, 0, 1, id, 0, 0, 0];
