@@ -18,6 +18,51 @@ pub enum ArmDapBatchTransport {
     Jtag = 4,
 }
 
+impl ArmDapBatchTransport {
+    /// A 32-item packet limit alone does not guarantee BD0 WAIT recovery.
+    pub fn core_read_limit(self, clock_hz: u32, flags: u16) -> usize {
+        if self == Self::Jtag && clock_hz > 1_000_000 && flags & (1 << 15) == 0 {
+            1
+        } else if flags & (1 << 14) != 0 {
+            32
+        } else {
+            super::ARM_CORE_BATCH_MAX
+        }
+    }
+
+    /// Query the cached link capabilities only when they can change packet sizing.
+    pub fn core_register_limit(
+        self,
+        clock_hz: u32,
+        ops: &[super::ArmCoreRegOp],
+        wire: &mut dyn crate::CortexWire,
+    ) -> Result<usize, ProberError> {
+        use super::{ArmCoreRegOp, ARM_CORE_BATCH_MAX};
+        let default = self.core_read_limit(clock_hz, 0);
+        if ops.len() <= default {
+            return Ok(default);
+        }
+        let mixed = !ArmCoreRegOp::read_only(ops);
+        if mixed
+            && (default == ARM_CORE_BATCH_MAX
+                || !ops
+                    .chunks(ARM_CORE_BATCH_MAX)
+                    .any(|chunk| chunk.len() > 1 && ArmCoreRegOp::read_only(chunk)))
+        {
+            return Ok(ARM_CORE_BATCH_MAX);
+        }
+        let flags = wire
+            .arm_dfp_capabilities()?
+            .map_or(0, |caps| caps.flags(self));
+        let limit = self.core_read_limit(clock_hz, flags);
+        Ok(if mixed {
+            limit.min(ARM_CORE_BATCH_MAX)
+        } else {
+            limit
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ArmDapBatchOp {
     SwjOutput {
@@ -268,10 +313,6 @@ impl ArmDfpCapabilities {
             swd_flags,
             jtag_flags,
         }
-    }
-
-    pub(super) fn supports_core_read32(self, transport: ArmDapBatchTransport) -> bool {
-        self.flags(transport) & (1 << 14) != 0
     }
 
     pub fn has_jtag_chain(self) -> bool {

@@ -143,6 +143,32 @@ pub enum ArmCoreRegOp {
     Write(u8, u32),
 }
 
+impl ArmCoreRegOp {
+    fn read_only(ops: &[Self]) -> bool {
+        ops.iter().all(|op| matches!(op, Self::Read(_)))
+    }
+
+    /// Keep write packets intact. Only split pure read packets on legacy JTAG.
+    pub fn batches(ops: &[Self], limit: usize) -> impl Iterator<Item = &[Self]> {
+        ops.chunks(limit.max(ARM_CORE_BATCH_MAX))
+            .flat_map(move |chunk| {
+                let single = limit == 1 && Self::read_only(chunk);
+                chunk.chunks(if single { 1 } else { chunk.len() })
+            })
+    }
+
+    fn result(self, status: Option<FirmwareStatus>, value: u32) -> ArmCoreRegItemResult {
+        ArmCoreRegItemResult {
+            selector: match self {
+                Self::Read(s) | Self::Write(s, _) => s,
+            },
+            write: matches!(self, Self::Write(..)),
+            status,
+            value,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArmCoreRegItemResult {
     pub selector: u8,
@@ -929,27 +955,20 @@ impl Session {
         let mut all_items = Vec::with_capacity(ops.len());
         let mut final_cleanup = None;
 
-        let mut limit = ARM_CORE_BATCH_MAX;
-        if ops.len() > limit
-            && self.transport.max_payload() >= 7 + 32 * 6
-            && ops.iter().all(|op| matches!(op, ArmCoreRegOp::Read(_)))
-        {
-            use probex_proto::NativeDebugTransport;
-            let link = match self.arm_native.link {
-                Some(NativeDebugTransport::ArmSwd) => Some(ArmDapBatchTransport::Swd),
-                Some(NativeDebugTransport::ArmJtag) => Some(ArmDapBatchTransport::Jtag),
-                _ => None,
-            };
-            if let Some(link) = link {
-                if self
-                    .arm_dfp_capabilities()?
-                    .is_some_and(|caps| caps.supports_core_read32(link))
-                {
-                    limit = 32;
-                }
-            }
+        use probex_proto::NativeDebugTransport;
+        let link = match self.arm_native.link {
+            Some(NativeDebugTransport::ArmSwd) => Some(ArmDapBatchTransport::Swd),
+            Some(NativeDebugTransport::ArmJtag) => Some(ArmDapBatchTransport::Jtag),
+            _ => None,
+        };
+        let mut limit = match link {
+            Some(link) => link.core_register_limit(clock_hz, ops, self)?,
+            None => ARM_CORE_BATCH_MAX,
+        };
+        if limit == 32 && self.transport.max_payload() < 7 + 32 * 6 {
+            limit = ARM_CORE_BATCH_MAX;
         }
-        for chunk in ops.chunks(limit) {
+        for chunk in ArmCoreRegOp::batches(ops, limit) {
             let mut payload = Vec::with_capacity(7 + chunk.len() * 6);
             payload.push(ARM_OP_CORE_REGISTER_BATCH);
             payload.extend_from_slice(&clock_hz.to_le_bytes());
@@ -998,27 +1017,23 @@ impl Session {
                     actual: response.len(),
                 });
             }
-            for (idx, op) in chunk.iter().enumerate() {
-                let off = 3 + idx * 5;
-                let item_code = response[off];
-                let item_status = if item_code == 0 {
-                    None
-                } else {
-                    Some(
-                        FirmwareStatus::from_u8(item_code).unwrap_or(FirmwareStatus::InternalFault),
-                    )
-                };
-                let value = u32::from_le_bytes(response[off + 1..off + 5].try_into().unwrap());
-                let (selector, write) = match *op {
-                    ArmCoreRegOp::Read(sel) => (sel, false),
-                    ArmCoreRegOp::Write(sel, _) => (sel, true),
-                };
-                all_items.push(ArmCoreRegItemResult {
-                    selector,
-                    write,
-                    status: item_status,
-                    value,
+            let mut stop = final_cleanup.is_some();
+            for (op, item) in chunk.iter().zip(response[3..].chunks_exact(5)) {
+                let status = (item[0] != 0).then(|| {
+                    FirmwareStatus::from_u8(item[0]).unwrap_or(FirmwareStatus::InternalFault)
                 });
+                // An unavailable FPU register does not abort the other operations.
+                stop |= !matches!(status, None | Some(FirmwareStatus::Unavailable));
+                let value = u32::from_le_bytes(item[1..].try_into().expect("four bytes"));
+                all_items.push(op.result(status, value));
+            }
+            if stop {
+                all_items.extend(
+                    ops[all_items.len()..]
+                        .iter()
+                        .map(|op| op.result(Some(FirmwareStatus::Cancelled), 0)),
+                );
+                break;
             }
         }
 
@@ -1528,6 +1543,9 @@ mod tests {
                     Ok(vec![0x0a, 0, 1, 16, 0, 0, 0, 0x40, 0, 0, 1, 0, 0, 0])
                 }
                 (TUNNEL_ARM, ARM_OP_CORE_REGISTER_BATCH) => {
+                    if !self.stream_frames.is_empty() {
+                        return Ok(self.stream_frames.remove(0));
+                    }
                     let count = payload[6];
                     assert_eq!(payload.len(), 7 + 6 * count as usize);
                     let mut reply = vec![ARM_OP_CORE_REGISTER_BATCH, 0, count];
@@ -1605,6 +1623,40 @@ mod tests {
     }
 
     #[test]
+    fn failed_register_packet_cancels_later_writes() {
+        use FirmwareStatus::{Cancelled, IoFault, Unavailable};
+        for (cleanup, first) in [
+            (Some(IoFault), None),
+            (None, Some(IoFault)),
+            (None, Some(Unavailable)),
+        ] {
+            let mut reply = vec![
+                ARM_OP_CORE_REGISTER_BATCH,
+                cleanup.map_or(0, |e| e as u8),
+                16,
+            ];
+            reply.resize(3 + 16 * 5, 0);
+            reply[3] = first.map_or(0, |e| e as u8);
+            let mut s = Session::new(Box::new(ArmMockTransport {
+                queued_calls: 0,
+                stream_frames: vec![reply],
+            }));
+            s.init().unwrap();
+            let mut ops = [ArmCoreRegOp::Read(0); 17];
+            ops[16] = ArmCoreRegOp::Write(1, 42);
+            let r = s.arm_core_registers_batch(1_000_000, 0, &ops).unwrap();
+            assert_eq!(r.cleanup_status, cleanup);
+            assert_eq!(r.items[0].status, first);
+            assert_eq!(
+                r.items[16].status,
+                (first != Some(Unavailable)).then_some(Cancelled)
+            );
+            assert!(r.items[16].write);
+            assert_eq!(r.items[16].selector, 1);
+        }
+    }
+
+    #[test]
     fn core_batch_negotiates_read_limit_per_link() {
         use probex_proto::NativeDebugTransport::{ArmJtag, ArmSwd};
         let mut s = Session::new(Box::new(ArmMockTransport {
@@ -1625,11 +1677,32 @@ mod tests {
                 if count == 17 && limit == 17 { 17 } else { 1 }
             );
         }
-        s.arm_native.link = Some(ArmSwd);
+        s.arm_native.link = Some(ArmJtag);
+        let r = s.arm_core_registers_batch(10_000_000, 2, &ops).unwrap();
+        assert_eq!(r.items.len(), ops.len());
+        assert!(r.items.iter().all(|item| item.value == 1));
+        // Old firmware already advertised 32 reads but lost the link on WAIT.
+        for (flags, size) in [(0x4000, 1), (0x8000, 16), (0xc000, 32)] {
+            s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20_000, 0, flags)));
+            let r = s.arm_core_registers_batch(10_000_000, 2, &ops).unwrap();
+            assert_eq!(r.items[0].value, size);
+            assert_eq!(r.items[32].value, 1);
+        }
+        s.arm_dfp_caps = Some(None);
+        let r = s
+            .arm_core_registers_batch(10_000_000, 2, &ops[..2])
+            .unwrap();
+        assert!(r.items.iter().all(|item| item.value == 1));
         ops[16] = ArmCoreRegOp::Write(0, 42);
-        let r = s.arm_core_registers_batch(1000000, 0, &ops).unwrap();
-        assert_eq!(r.items[0].value, 16);
+        let r = s.arm_core_registers_batch(10_000_000, 2, &ops).unwrap();
+        assert!(r.items[..16].iter().all(|item| item.value == 1));
         assert!(r.items[16].write);
+        assert_eq!(r.items[17].value, 16);
+        ops[16] = ArmCoreRegOp::Read(0);
+        ops[0] = ArmCoreRegOp::Write(0, 42);
+        let r = s.arm_core_registers_batch(10_000_000, 2, &ops).unwrap();
+        assert_eq!(r.items[0].value, 16);
+        assert!(r.items[16..].iter().all(|item| item.value == 1));
     }
 
     #[test]
