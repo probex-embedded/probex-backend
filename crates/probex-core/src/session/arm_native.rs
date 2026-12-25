@@ -196,13 +196,27 @@ fn apv2_request(base: u64, clock: u32, action: Apv2Action, token: u32) -> Vec<u8
     bytes
 }
 
-fn parse_stop(response: &[u8], action: u8, token: u32) -> Result<Apv2Stop, ProberError> {
+fn parse_stop(
+    response: &[u8],
+    action: u8,
+    token: u32,
+    wait_after: Option<u32>,
+) -> Result<Apv2Stop, ProberError> {
     let r = receipt(
         &response[..response.len().min(REG_OFFSET)],
         Some(action),
         token,
     )?;
-    if r.status != FirmwareStatus::Ok || r.cleanup != FirmwareStatus::Ok {
+    // An expired wait is an observation only if it carries a valid core
+    // and no new stop. Never hide a transport, capture or cleanup failure.
+    let expired = action == 5
+        && r.status == FirmwareStatus::Timeout
+        && wait_after.is_some_and(|after| r.stop_id.is_none() || r.stop_id == Some(after))
+        && !r.command_attempted
+        && !r.command_accepted
+        && r.core
+            .is_some_and(|core| core.halted == r.stop_id.is_some());
+    if (r.status != FirmwareStatus::Ok && !expired) || r.cleanup != FirmwareStatus::Ok {
         return Err(ProberError::ArmNativeFailed { receipt: r });
     }
     let invalid = || ProberError::Protocol("invalid Cortex-M stop response".into());
@@ -225,7 +239,7 @@ fn parse_stop(response: &[u8], action: u8, token: u32) -> Result<Apv2Stop, Probe
         Some(regs)
     } else {
         if response.len() != REG_OFFSET
-            || (matches!(action, 2 | 4 | 5) && !core.halted)
+            || (matches!(action, 2 | 4 | 5) && !expired && !core.halted)
             || (action == 4 && (!r.command_attempted || !r.command_accepted))
         {
             return Err(invalid());
@@ -239,13 +253,20 @@ fn parse_stop(response: &[u8], action: u8, token: u32) -> Result<Apv2Stop, Probe
     })
 }
 
-fn step_registers(response: &[u8], token: u32) -> Result<(ArmCoreStatus, [u32; 17]), ProberError> {
-    let stop = parse_stop(response, STEP_REGS, token)?;
-    Ok((
-        stop.core,
-        stop.registers
-            .ok_or_else(|| ProberError::Protocol("missing step registers".into()))?,
-    ))
+/// Bounded run-control operations. A wait observes the original resume,
+/// never repeats it, and can use its stop receipt without polling.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub enum ArmRun {
+    StepRegisters { ap: u8, stop_id: u32 },
+    ResumeWait { ap: u8, stop_id: u32, wait_ms: u16 },
+    Apv2ResumeWait { base: u64, wait_ms: u16 },
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct ArmRunResult {
+    pub command: ArmNativeReceipt,
+    pub observation: Option<ArmNativeReceipt>,
+    pub registers: Option<[u32; 17]>,
 }
 
 /// Protocol state for one already negotiated connection. Keep this across
@@ -305,8 +326,17 @@ impl ArmNativeState {
             0
         };
         let payload = apv2_request(base, clock, action, token);
-        let result =
-            exchange(&payload).and_then(|response| parse_stop(&response, payload[2], token));
+        let result = exchange(&payload).and_then(|response| {
+            parse_stop(
+                &response,
+                payload[2],
+                token,
+                match action {
+                    Wait { after, .. } => Some(after),
+                    _ => None,
+                },
+            )
+        });
         match result {
             Ok(stop) => Ok(Some(stop)),
             Err(e)
@@ -325,8 +355,50 @@ impl ArmNativeState {
         }
     }
 
+    /// Use the same token sequence for every native operation on this connection.
+    pub fn command(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        op: ArmNativeOp,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        let (action, wait_ms, argument) = op.fields();
+        let caps = self
+            .capabilities(&mut exchange)?
+            .ok_or_else(|| ProberError::InvalidState {
+                reason: "firmware does not support Cortex-M native operations".into(),
+            })?;
+        if caps.actions & (1 << action) == 0 || wait_ms > u16::from(caps.max_wait_ms) {
+            return Err(ProberError::InvalidArgument {
+                reason: "unsupported Cortex-M native action or wait window".into(),
+            });
+        }
+        let token = if matches!(action, 2..=4 | 7..=8) {
+            self.next_native_token()?
+        } else {
+            0
+        };
+        let mut payload = header(action, ap, wait_ms, clock_hz, token, argument);
+        if let ArmNativeOp::Install { kind, size, .. } = op {
+            payload.extend_from_slice(&[kind as u8, 0]);
+            payload.extend_from_slice(&size.to_le_bytes());
+        }
+        let result =
+            exchange(&payload).and_then(|response| receipt(&response, Some(action), token));
+        match result {
+            Err(error) if token != 0 && !matches!(error, ProberError::FirmwareError { .. }) => {
+                Err(ProberError::ArmNativeUnknown {
+                    token,
+                    message: error.to_string(),
+                })
+            }
+            result => result,
+        }
+    }
+
     /// Discover the native command without accessing the target.
-    fn capabilities(
+    pub fn capabilities(
         &mut self,
         mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
     ) -> Result<Option<ArmNativeCapabilities>, ProberError> {
@@ -358,6 +430,113 @@ impl ArmNativeState {
             self.discovered = true;
         }
         Ok(self.caps)
+    }
+}
+
+impl ArmRun {
+    /// Execute one bounded resume on a negotiated wire. Only None permits fallback.
+    pub fn resume_on(
+        self,
+        wire: &mut dyn crate::CortexWire,
+        clock: u32,
+    ) -> Result<Option<ArmRunResult>, ProberError> {
+        let op = self;
+        use ArmRun::*;
+        let Some(caps) = wire.arm_native_capabilities()? else {
+            return Ok(None);
+        };
+        let wait_ms = match op {
+            StepRegisters { .. } => {
+                return Err(ProberError::InvalidArgument {
+                    reason: "expected a resume operation".into(),
+                })
+            }
+            ResumeWait { wait_ms, .. } | Apv2ResumeWait { wait_ms, .. } => wait_ms,
+        };
+        if clock == 0 || wait_ms == 0 || wait_ms > caps.max_wait_ms.into() {
+            return Err(ProberError::InvalidArgument {
+                reason: "invalid resume wait clock or window".into(),
+            });
+        }
+        let command = match op {
+            ResumeWait { ap, stop_id, .. } => {
+                const RESUME_WAIT: u32 = (1 << 3) | (1 << 5);
+                if caps.actions & RESUME_WAIT != RESUME_WAIT {
+                    return Ok(None);
+                }
+                wire.arm_native_command(
+                    clock,
+                    ap,
+                    ArmNativeOp::Resume {
+                        stop_id,
+                        wait_ms: 0,
+                    },
+                )?
+            }
+            Apv2ResumeWait { base, .. } => {
+                let Some(stop) = wire.arm_apv2_core(clock, base, Apv2Action::Resume)? else {
+                    return Ok(None);
+                };
+                stop.receipt
+            }
+            StepRegisters { .. } => unreachable!(),
+        };
+        let mut result = ArmRunResult {
+            command,
+            observation: None,
+            registers: None,
+        };
+        if command.status != FirmwareStatus::Ok || command.cleanup != FirmwareStatus::Ok {
+            return Err(ProberError::ArmNativeFailed { receipt: command });
+        }
+        if command.core.is_none() {
+            return Err(ProberError::ArmNativeUnknown {
+                token: command.token,
+                message: "missing resume state".into(),
+            });
+        }
+        if command.core.is_some_and(|c| c.halted) {
+            return Ok(Some(result));
+        }
+        let wait = match op {
+            ResumeWait { ap, .. } => wire.arm_native_command(
+                clock,
+                ap,
+                ArmNativeOp::Wait {
+                    after_stop_id: 0,
+                    wait_ms,
+                },
+            ),
+            Apv2ResumeWait { base, .. } => wire
+                .arm_apv2_core(clock, base, Apv2Action::Wait { after: 0, wait_ms })
+                .and_then(|s| {
+                    s.map(|s| s.receipt)
+                        .ok_or_else(|| ProberError::Protocol("lost APv2 wait capability".into()))
+                }),
+            StepRegisters { .. } => unreachable!(),
+        };
+        let observation = wait.map_err(|e| {
+            ProberError::Protocol(format!(
+                "resume token {} completed, wait failed: {e}",
+                command.token
+            ))
+        })?;
+        if observation.cleanup != FirmwareStatus::Ok
+            || !matches!(
+                observation.status,
+                FirmwareStatus::Ok | FirmwareStatus::Timeout
+            )
+            || !observation.core.is_some_and(|c| {
+                c.halted == (observation.status == FirmwareStatus::Ok)
+                    && c.halted == observation.stop_id.is_some()
+            })
+        {
+            return Err(ProberError::ArmNativeFailed {
+                receipt: observation,
+            });
+        }
+        result.observation = Some(observation);
+        Ok(Some(result))
     }
 }
 
@@ -421,6 +600,17 @@ impl Session {
         clock: u32,
         ap: u8,
     ) -> Result<Option<(ArmCoreStatus, [u32; 17])>, ProberError> {
+        Ok(self
+            .step_snapshot(clock, ap, 0)?
+            .map(|(receipt, regs)| (receipt.core.expect("validated stop"), regs)))
+    }
+
+    fn step_snapshot(
+        &mut self,
+        clock: u32,
+        ap: u8,
+        stop_id: u32,
+    ) -> Result<Option<(ArmNativeReceipt, [u32; 17])>, ProberError> {
         if !fits_wire_budget(clock, 68 * 12 * 512)
             || self.transport.max_payload() < STEP_BODY_BYTES
             || !self
@@ -432,13 +622,16 @@ impl Session {
         let token = self.next_native_token()?;
         let result = self
             .transport
-            .exchange(TUNNEL_ARM, &header(STEP_REGS, ap, 0, clock, token, 0))
+            .exchange(TUNNEL_ARM, &header(STEP_REGS, ap, 0, clock, token, stop_id))
             .map_err(ProberError::from)
-            .and_then(|response| step_registers(&response, token));
+            .and_then(|response| parse_stop(&response, STEP_REGS, token, None));
         match result {
             Ok(snapshot) => {
                 self.state = probex_proto::TargetState::Halted;
-                Ok(Some(snapshot))
+                Ok(Some((
+                    snapshot.receipt,
+                    snapshot.registers.expect("validated step registers"),
+                )))
             }
             Err(e @ (ProberError::ArmNativeFailed { .. } | ProberError::FirmwareError { .. })) => {
                 Err(e)
@@ -448,6 +641,21 @@ impl Session {
                 message: e.to_string(),
             }),
         }
+    }
+
+    /// Only preflight may return None. Keep the mutation token even if the
+    /// later wait has a transport error.
+    pub fn arm_run(&mut self, clock: u32, op: ArmRun) -> Result<Option<ArmRunResult>, ProberError> {
+        if let ArmRun::StepRegisters { ap, stop_id } = op {
+            return Ok(self
+                .step_snapshot(clock, ap, stop_id)?
+                .map(|(command, regs)| ArmRunResult {
+                    command,
+                    registers: Some(regs),
+                    observation: None,
+                }));
+        }
+        op.resume_on(self, clock)
     }
 
     pub fn arm_native_capabilities(
@@ -466,41 +674,10 @@ impl Session {
         ap: u8,
         op: ArmNativeOp,
     ) -> Result<ArmNativeReceipt, ProberError> {
-        let (action, wait_ms, argument) = op.fields();
-        let caps = self
-            .arm_native_capabilities()?
-            .ok_or_else(|| ProberError::InvalidState {
-                reason: "firmware does not support Cortex-M native operations".into(),
-            })?;
-        if caps.actions & (1 << action) == 0 || wait_ms > u16::from(caps.max_wait_ms) {
-            return Err(ProberError::InvalidArgument {
-                reason: "unsupported Cortex-M native action or wait window".into(),
-            });
-        }
-        let token = if matches!(action, 2..=4 | 7..=8) {
-            self.next_native_token()?
-        } else {
-            0
-        };
-        let mut payload = header(action, ap, wait_ms, clock_hz, token, argument);
-        if let ArmNativeOp::Install { kind, size, .. } = op {
-            payload.extend_from_slice(&[kind as u8, 0]);
-            payload.extend_from_slice(&size.to_le_bytes());
-        }
-        let result = self
-            .transport
-            .exchange(TUNNEL_ARM, &payload)
-            .map_err(ProberError::from)
-            .and_then(|response| receipt(&response, Some(action), token));
-        match result {
-            Err(error) if token != 0 && !matches!(error, ProberError::FirmwareError { .. }) => {
-                Err(ProberError::ArmNativeUnknown {
-                    token,
-                    message: error.to_string(),
-                })
-            }
-            result => result,
-        }
+        self.require_initialized()?;
+        self.arm_native.command(clock_hz, ap, op, |bytes| {
+            Ok(self.transport.exchange(TUNNEL_ARM, bytes)?)
+        })
     }
 
     /// Retrieve the previous mutation's receipt without issuing the action again.
@@ -546,6 +723,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wait_expiration_preserves_observation_and_rejects_failures() {
+        let mut frame = [0u8; 34];
+        frame[..6].copy_from_slice(&[NATIVE, 0, 5, FirmwareStatus::Timeout as u8, 0, 4]);
+        let parse = |frame: &[u8]| parse_stop(frame, 5, 0, Some(7));
+        assert!(!parse(&frame).unwrap().core.halted);
+        frame[20] = 2;
+        frame[14] = 7;
+        assert!(parse(&frame).unwrap().core.halted);
+        for (offset, value) in [(14, 8), (4, 1), (5, 0), (5, 7), (20, 0)] {
+            let mut bad = frame;
+            bad[offset] = value;
+            assert!(parse(&bad).is_err());
+        }
+        frame[2] = 4;
+        assert!(parse_stop(&frame, 4, 0, None).is_err());
+    }
+
+    #[test]
     fn apv2_preserves_component_and_wire_clock() {
         for base in [0, 0x9000, 0x1_0000_4000, 0xffff_ffff_ff000] {
             for hz in [1_000_000, 4_000_000, 16_000_000] {
@@ -566,14 +761,20 @@ mod tests {
         {
             frame.extend_from_slice(&word.to_le_bytes());
         }
-        assert_eq!(step_registers(&frame, 7).unwrap().1[16], 16);
-        assert!(step_registers(&frame, 8).is_err());
-        assert!(step_registers(&frame[..101], 7).is_err());
+        assert_eq!(
+            parse_stop(&frame, STEP_REGS, 7, None)
+                .unwrap()
+                .registers
+                .unwrap()[16],
+            16
+        );
+        assert!(parse_stop(&frame, STEP_REGS, 8, None).is_err());
+        assert!(parse_stop(&frame[..101], STEP_REGS, 7, None).is_err());
         assert_eq!(receipt(&frame[..34], None, 7).unwrap().action, STEP_REGS);
         for offset in [5, 14, 20, 26, 94] {
             let mut broken = frame.clone();
             broken[offset] = 0;
-            assert!(step_registers(&broken, 7).is_err());
+            assert!(parse_stop(&broken, STEP_REGS, 7, None).is_err());
         }
     }
 

@@ -83,7 +83,8 @@ pub use session::{
 };
 pub use session::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
 pub use session::{
-    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind,
+    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
+    ArmRunResult,
 };
 pub use session::{CaptureOutput, CaptureReport, PrimitiveBatch, PrimitiveRead, PrimitiveValue};
 pub use usb::{
