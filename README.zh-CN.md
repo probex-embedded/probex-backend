@@ -43,6 +43,7 @@ Layer 0（纯叶子 crate）：   probex-proto、probex-clock、probex-flash-met
 
 - `flashloader/`：WCH（`code_flash.c`，`#ifdef PROBEX_WCH_PACKAGE_ID` 开关保护）与 RV32 flashloader 源码及产物。
 - `assets/`：`probex-cortex` 内嵌的 FLM 与目录资产。
+- [Pico 2 SWD Boot ROM 烧录算法与硬件性能测试](tools/rp2350-rom/README.md)
 - `tools/`、`fixtures/examples/cortex-m-attach.hpscript`：`probex-cortex` 引用的脚本与测试 fixture。
 - `docs/flm-audit/page-debug-review.tsv`、`docs/stm32-sector-admission.tsv`：审核清单，由 `probex-cortex` 单测校验。
 
