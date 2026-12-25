@@ -2,19 +2,19 @@
 //! Host effects for one aligned transfer. The planner never touches the bus.
 use super::{Access, FlashStep, FlashView, MemStep, MemWrite, Stop};
 
-fn contains([base, size]: [u32; 2], start: u32, end: u32) -> bool {
+pub(super) fn contains([base, size]: [u32; 2], start: u32, end: u32) -> bool {
     start >= base && base.checked_add(size).is_some_and(|limit| end <= limit)
 }
 
 impl FlashView {
-    fn sram(&self, start: u32, end: u32) -> bool {
+    pub(super) fn sram(&self, start: u32, end: u32) -> bool {
         // Restrict debug bus substitution to ordinary SRAM, excluding
         // bit-band aliases, peripherals, and regions outside the loader map.
         start >= 0x2000_0000
             && end <= 0x2200_0000
             && self.ram.iter().any(|&region| contains(region, start, end))
     }
-    fn stack(&self, old: u32, new: u32) -> Option<()> {
+    pub(super) fn stack(&self, old: u32, new: u32) -> Option<()> {
         let limit = self.stack_limit?;
         let low = old.min(new);
         (limit & 7 == 0 && low >= limit && (new | old) & 3 == 0 && self.sram(low, old.max(new)))
@@ -36,6 +36,7 @@ impl Stop {
         let mut narrow = None;
         let mut width = 4;
         let mut signed = false;
+        let mut single_transfer = false;
         let mut writeback = None;
         let (load, addr, mask) = match h {
             0x4400..=0x44ff | 0x4600..=0x46ff => {
@@ -266,6 +267,7 @@ impl Stop {
                             || rt == 15 && matches!(h & 0xfff0, 0xf850 | 0xf8d0) =>
                     {
                         let load = h & 16 != 0;
+                        single_transfer = true;
                         width = match h & 0x60 {
                             0 => 1,
                             0x20 => 2,
@@ -289,8 +291,12 @@ impl Stop {
                         } else {
                             let pre = l & 0x400 != 0;
                             let wb = l & 0x100 != 0;
-                            // Reject unprivileged transfers and reserved indexing modes.
-                            if !wb && (!pre || l & 0x200 != 0) || wb && base == rt {
+                            // T forms use the same default SRAM map only with the MPU disabled.
+                            let unprivileged = !wb && pre && l & 0x200 != 0;
+                            if !wb && !pre
+                                || wb && base == rt
+                                || unprivileged && (rt == 15 || v.special? & 0x01000000 != 0)
+                            {
                                 return None;
                             }
                             let new = if l & 0x200 != 0 {
@@ -319,11 +325,14 @@ impl Stop {
         };
         if mask != 0 {
             // Never widen a store to a read-modify-write of neighbouring bytes.
-            if addr % width != 0 || (!load && width != 4 && !v.exact_store) {
+            let unaligned = addr % width != 0;
+            if unaligned && (!single_transfer || mask & 0x8000 != 0 || self.ccr & 8 != 0)
+                || !load && (width != 4 || unaligned) && !v.exact_store
+            {
                 return None;
             }
             let start = addr & !3;
-            let count = mask.count_ones();
+            let count = mask.count_ones() + u32::from(unaligned && (addr & 3) + width > 4);
             let end = start.checked_add(count * 4)?;
             if !(if literal {
                 contains(v.code, start, end)
@@ -345,7 +354,7 @@ impl Stop {
             };
             for (i, reg) in (0..16).filter(|i| mask & (1 << i) != 0).enumerate() {
                 let reg = pair.map_or(reg, |regs| regs[i]);
-                if !load && width != 4 {
+                if !load && (width != 4 || unaligned) {
                     narrow = Some(self.regs[reg] & (u32::MAX >> (32 - width * 8)));
                     continue;
                 }
@@ -356,7 +365,10 @@ impl Stop {
                     });
                     continue;
                 }
-                let value = values[i] >> ((addr & 3) * 8);
+                let mut value = values[i] >> ((addr & 3) * 8);
+                if unaligned && count == 2 {
+                    value |= values[1] << (32 - (addr & 3) * 8);
+                }
                 if table {
                     let offset = value & if width == 1 { 255 } else { 65535 };
                     let target = (self.pc + 4).checked_add(2 * offset)?;
