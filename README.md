@@ -43,6 +43,7 @@ Layer 0 (pure leaf crates): probex-proto, probex-clock, probex-flash-meta,
 
 - `flashloader/`: WCH (`code_flash.c`, guarded by `#ifdef PROBEX_WCH_PACKAGE_ID`) and RV32 flashloaders.
 - `assets/`: embedded FLM & catalog assets consumed by `probex-cortex`.
+- [Pico 2 SWD Boot ROM loader and hardware benchmark](tools/rp2350-rom/README.md)
 - `tools/` & `fixtures/examples/cortex-m-attach.hpscript`: embedded scripts and test fixtures referenced by `probex-cortex`.
 - `docs/flm-audit/page-debug-review.tsv` & `docs/stm32-sector-admission.tsv`: audit tables verified by `probex-cortex`.
 

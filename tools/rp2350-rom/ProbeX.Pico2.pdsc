@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package schemaVersion="1.7.7">
+  <vendor>ProbeX</vendor>
+  <name>Pico2</name>
+  <releases><release version="1.0.0">RP2350 secure Arm Boot ROM</release></releases>
+  <devices>
+    <family Dfamily="RP2350" Dvendor="RaspberryPi:1">
+      <processor Dcore="Cortex-M33" Dclock="150000000"/>
+      <device Dname="Pico2-RP2350">
+        <memory id="IROM1" start="0x10000000" size="0x400000" default="1"/>
+        <memory id="IRAM1" start="0x20000000" size="0x80000" default="1"/>
+        <algorithm name="Pico2.FLM" start="0x10000000" size="0x400000"
+                   RAMstart="0x20070000" RAMsize="0x2000" default="1"/>
+      </device>
+    </family>
+  </devices>
+</package>

@@ -400,6 +400,20 @@ pub fn prepare(
     plan(loader, bank, segments, &[], settings).map(|_| ())
 }
 
+// Limit speculative verification to contiguous sectors in a single loader
+// transaction. A large sector still gets its own normal bounded wire reads.
+fn verify_span(contents: &[(Range, Cow<'_, [u8]>)]) -> usize {
+    let first = contents[0].0;
+    let mut end = first.end();
+    for (sector, _) in &contents[1..] {
+        if u64::from(sector.start) != end || sector.end() - u64::from(first.start) > 64 * 1024 {
+            break;
+        }
+        end = sector.end();
+    }
+    (end - u64::from(first.start)) as usize
+}
+
 fn page_chunks<'a>(
     loader: &Loader,
     sector: Range,
@@ -2829,6 +2843,8 @@ impl<'a> Arm<'a> {
         )?;
         self.hook_with_args(script, "DfpFlashVerify", globals, report, flash_args(3))?;
         let mut verify = |arm: &mut Self| {
+            let mut readback = Vec::new();
+            let mut cursor = 0;
             for (i, (sector, data)) in contents.iter().enumerate() {
                 arm.check_cancel()?;
                 report(Progress::Stage("Verify", i, contents.len()));
@@ -2853,7 +2869,21 @@ impl<'a> Arm<'a> {
                         }
                     }
                 } else {
-                    let actual = arm.read(sector.start, data.len())?;
+                    if cursor == readback.len() {
+                        let size = if arm.memory_ap.is_none()
+                            && arm.dfp_ports.apv2.is_none()
+                            && !loader.external_flash
+                            && loader.fixed.is_none()
+                        {
+                            verify_span(&contents[i..])
+                        } else {
+                            data.len()
+                        };
+                        readback = arm.read(sector.start, size)?;
+                        cursor = 0;
+                    }
+                    let actual = &readback[cursor..cursor + data.len()];
+                    cursor += data.len();
                     if let Some(offset) = actual
                         .iter()
                         .zip(data.iter())
@@ -3530,6 +3560,29 @@ mod tests {
             }
             assert_eq!(wire.calls, ["arm_swd_probe", "release_transport"]);
         }
+    }
+
+    #[test]
+    fn verify_span_respects_gaps_and_sector_boundaries() {
+        let sector = |start, size| {
+            (
+                Range::new(start, size).unwrap(),
+                Cow::Owned(vec![0; size as usize]),
+            )
+        };
+        let sectors = [
+            sector(0, 4096),
+            sector(4096, 4096),
+            sector(12288, 32768),
+            sector(45056, 32768),
+            sector(77824, 4096),
+            sector(81920, 131072),
+        ];
+        assert_eq!(verify_span(&sectors), 8192);
+        assert_eq!(verify_span(&sectors[2..]), 65536);
+        assert_eq!(verify_span(&sectors[4..]), 4096);
+        assert_eq!(verify_span(&sectors[5..]), 131072);
+        assert_eq!(verify_span(&[sector(0xffff_f000, 4096)]), 4096);
     }
 
     #[test]
