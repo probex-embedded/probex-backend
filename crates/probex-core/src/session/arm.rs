@@ -15,7 +15,7 @@ mod batch;
 pub use batch::{
     ArmDapBatchExecution, ArmDapBatchExecutionFailure, ArmDapBatchFailure, ArmDapBatchItem,
     ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDfpCapabilities,
-    ArmSwjPinCapabilities,
+    ArmSwjPinCapabilities, SwdCheck,
 };
 
 const ARM_OP_PROBE_SWD: u8 = 0x01;

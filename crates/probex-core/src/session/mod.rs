@@ -137,7 +137,7 @@ pub use arm::{
     ArmPeriodicRegion, ArmPeriodicSample, ArmPowerUpResult, ArmRttReply, ArmRttTransfer,
     ArmSwdProbeResult, ArmSwjPinCapabilities,
 };
-pub use arm::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
+pub use arm::{ArmDapBatchExecution, ArmDapBatchExecutionFailure, SwdCheck};
 pub use arm_native::{
     ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
     ArmRunResult,

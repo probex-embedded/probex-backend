@@ -81,7 +81,7 @@ pub use session::{
     ArmCaptureEvent, ArmCaptureRtt, ArmCaptureWithRtt, NativeStepReceipt, Rv32NativeReceipt,
     TriggerCandidate, TriggerCandidateReport,
 };
-pub use session::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
+pub use session::{ArmDapBatchExecution, ArmDapBatchExecutionFailure, SwdCheck};
 pub use session::{
     ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
     ArmRunResult,

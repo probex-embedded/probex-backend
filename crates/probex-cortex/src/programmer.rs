@@ -1614,6 +1614,14 @@ impl<'a> Arm<'a> {
             .map_err(error)
     }
 
+    /// Check the currently selected SWD debug port, preserving the debug session.
+    pub fn swd_check(&mut self, check: probex_core::SwdCheck) -> Result<String, String> {
+        if !matches!(self.link, ArmLink::Swd) {
+            return Err("Link check requires SWD".into());
+        }
+        self.wire.swd_check(self.clock, check)
+    }
+
     fn dfp_capabilities(&mut self) -> Result<ArmDfpCapabilities, String> {
         if let Some(caps) = self.dfp_caps {
             return Ok(caps);

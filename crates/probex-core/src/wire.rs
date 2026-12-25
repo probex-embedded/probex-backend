@@ -31,6 +31,10 @@ pub struct Apv2Stop {
 
 /// The exact ARM operation surface needed by `probex-cortex`.
 pub trait CortexWire {
+    /// Sample the SWD debug port on the existing connection, without reattaching.
+    fn swd_check(&mut self, _clock: u32, _check: crate::SwdCheck) -> Result<String, String> {
+        Err("SWD link check unavailable on this wire".into())
+    }
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         Ok(None)
     }
@@ -143,6 +147,9 @@ pub trait CortexWire {
 }
 
 impl<T: CortexWire + ?Sized> CortexWire for &mut T {
+    fn swd_check(&mut self, clock: u32, check: crate::SwdCheck) -> Result<String, String> {
+        (**self).swd_check(clock, check)
+    }
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         (**self).arm_native_capabilities()
     }
@@ -318,6 +325,9 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
 }
 
 impl CortexWire for Session {
+    fn swd_check(&mut self, clock: u32, check: crate::SwdCheck) -> Result<String, String> {
+        check.execute(self, clock)
+    }
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         Session::arm_native_capabilities(self)
     }
