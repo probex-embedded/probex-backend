@@ -1,6 +1,38 @@
 // SPDX-License-Identifier: BSD-3-Clause
 use super::*;
 impl Arm<'_> {
+    /// Commit a single naturally aligned SRAM transfer using its actual bus width.
+    /// Both the AP route and the RAM range come from the trusted catalog.
+    pub fn thumb_store(&mut self, part: u32, addr: u32, bytes: &mut [u8]) -> Result<(), String> {
+        let g = crate::cortex_patch::generic(part).ok_or("Missing Thumb bank")?;
+        let len = bytes.len() as u32;
+        let end = addr.checked_add(len).ok_or("Invalid store address")?;
+        if !matches!(len, 1 | 2)
+            || !addr.is_multiple_of(len)
+            || self.ap != g.ap
+            || addr < 0x20000000
+            || end > 0x22000000
+            || !g
+                .ram
+                .iter()
+                .any(|&[a, n]| addr >= a && a.checked_add(n).is_some_and(|limit| end <= limit))
+            || !self.halted()?
+        {
+            return Err("Invalid narrow SRAM store".into());
+        }
+        if let Some(port) = crate::cortex_patch::physical_port(part) {
+            self.core_apv2_transfer(port, addr, bytes, false)?;
+        } else {
+            self.debug_memory(addr, bytes, false)?
+        }
+        let mut check = [0; 2];
+        self.debug_memory(addr, &mut check[..len as usize], true)?;
+        if check[..len as usize] != *bytes {
+            return Err("Unconfirmed narrow Thumb store".into());
+        }
+        Ok(())
+    }
+
     /// Execute an owned Thumb instruction without touching
     /// Flash. Only Ok(None) permits hardware fallback. A failed write or
     /// readback must never be retried by executing the instruction again.
@@ -11,7 +43,7 @@ impl Arm<'_> {
         pc: u32,
     ) -> Result<Option<u32>, String> {
         use crate::cortex_flash as flash;
-        use probex_step::thumb_step::{Core, FlashStep, FlashView, Stop};
+        use probex_step::thumb_step::{Core, FlashStep, FlashView, Stop, V8Profile};
         let id = j.identity[0];
         let Some(g) = flash::generic(id) else {
             return Ok(None);
@@ -38,10 +70,13 @@ impl Arm<'_> {
         if dhcsr & 0x027f_0007 != 0x30003 | (u32::from(g.secure) << 20) || dfsr != 2 {
             return Ok(None);
         }
-        let core = Core {
+        let mut core = Core {
             cpuid: self.word(0xe000_ed00)?,
-            pfr1: Some(self.word(0xe000_ed44)?),
+            pfr1: None,
         };
+        if core.v8_profile() != Some(V8Profile::Baseline) {
+            core.pfr1 = Some(self.word(0xe000_ed44)?);
+        }
         let ccr = self.word(0xe000_ed14)?;
         if core.cpuid != j.identity[2]
             || ccr != j.identity[3]
@@ -52,13 +87,31 @@ impl Arm<'_> {
         let half = |arm: &mut Self, a: u32| -> Result<u16, String> {
             Ok((arm.word(a & !3)? >> ((a & 2) * 8)) as u16)
         };
+        let profile = core.v8_profile();
+        let baseline = profile == Some(V8Profile::Baseline);
+        let v81 = profile == Some(V8Profile::V81);
         let mut view = FlashView {
+            exact_store: true,
+            auth: if baseline {
+                Some(self.word(0xe000_efb8)?)
+            } else {
+                None
+            },
+            isar3: if matches!(instruction,0xfa80..=0xfadf|0xf300..=0xf3af) {
+                Some(self.word(0xe000_ed6c)?)
+            } else {
+                None
+            },
             code: [g.start(), g.base + g.size - g.start()],
             ram: g.ram,
             scratch: g.scratch,
             secure: g.secure,
             guards: self.word(0xe000ed94)? & 1 | self.word(0xe000edfc)? & (1 << 24),
-            dscsr: if g.secure { self.word(0xe000ee08)? } else { 0 },
+            dscsr: if g.secure || baseline || v81 {
+                self.word(0xe000ee08)?
+            } else {
+                0
+            },
             live: half(self, pc)?,
             ..Default::default()
         };
@@ -79,10 +132,10 @@ impl Arm<'_> {
         };
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
-        let data = matches!(instruction,0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xe9ff|0xf800..=0xf9ff);
-        let stack = matches!(instruction,0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xe8ad|0xe8bd|0xe92d|0xe93d);
-        let limits =
-            stack && core.v8_profile() == Some(probex_step::thumb_step::V8Profile::Mainline);
+        let data = v81
+            || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xe9ff|0xf800..=0xf9ff);
+        let stack = matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xe9ff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
+        let limits = stack && matches!(profile, Some(V8Profile::Mainline | V8Profile::V81));
         let mut reads: Vec<_> = (0..17).map(Reg::Read).collect();
         if data {
             reads.push(Reg::Read(20));
@@ -112,6 +165,14 @@ impl Arm<'_> {
             } else {
                 0
             });
+        }
+        if v81 {
+            // BF/BFL can describe a branch point up to PC+30. Fail closed
+            // near sector boundaries or any potential preceding wide opcode.
+            if off < 34 || page[off - 34..off].chunks_exact(2).any(|w| w[1] >= 0xe8) {
+                return Ok(None);
+            }
+            view.scalar = Some([self.word(0xe000_ef44)?, captured[17]]);
         }
         let stop = Stop {
             pc,
@@ -149,6 +210,16 @@ impl Arm<'_> {
         };
         let plan = match plan {
             FlashStep::Registers(plan) => plan,
+            FlashStep::Narrow {
+                store,
+                width,
+                value,
+                step,
+            } => {
+                let mut bytes = value.to_le_bytes();
+                self.thumb_store(id, store, &mut bytes[..width as usize])?;
+                step
+            }
             FlashStep::Read { .. } => return Err("Incomplete Thumb read plan".into()),
             FlashStep::Memory(step) => {
                 if let Some(first) = step.mem_writes.first() {

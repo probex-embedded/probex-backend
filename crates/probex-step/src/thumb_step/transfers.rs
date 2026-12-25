@@ -31,10 +31,39 @@ impl Stop {
         let r = |i: u32| self.regs[i as usize];
         let sp = r(13);
         let mut literal = false;
+        let mut pair = None;
+        let mut table = false;
+        let mut narrow = None;
         let mut width = 4;
         let mut signed = false;
         let mut writeback = None;
         let (load, addr, mask) = match h {
+            0x4400..=0x44ff | 0x4600..=0x46ff => {
+                let rd = (h & 7) | ((h >> 4) & 8);
+                let rm = (h >> 3) & 15;
+                let operand = if rm == 15 { self.pc + 4 } else { r(rm) };
+                let old = if rd == 15 { self.pc + 4 } else { r(rd) };
+                let val = if h & 0x200 == 0 {
+                    old.wrapping_add(operand)
+                } else {
+                    operand
+                };
+                if rd == 15 {
+                    if rm == 15 || !contains(v.code, val & !1, (val & !1).checked_add(2)?) {
+                        return None;
+                    }
+                    after[15] = val & !1;
+                } else {
+                    if rd == 13 {
+                        if rm == 15 {
+                            return None;
+                        }
+                        v.stack(sp, val)?
+                    }
+                    after[rd as usize] = val;
+                }
+                (false, 0, 0)
+            }
             0xb000..=0xb0ff => {
                 let n = (h & 127) * 4;
                 let new = if h & 128 == 0 {
@@ -118,6 +147,73 @@ impl Stop {
                 let base = h & 15;
                 let rt = l >> 12;
                 match h & 0xfff0 {
+                    0xe8d0 if l & 0xffe0 == 0xf000 && l & 15 < 13 && base != 13 => {
+                        table = true;
+                        width = 1 + ((l >> 4) & 1);
+                        let origin = if base == 15 { self.pc + 4 } else { r(base) };
+                        let a = origin.checked_add(r(l & 15).checked_mul(width)?)?;
+                        literal = contains(v.code, a, a.checked_add(width)?);
+                        (true, a, 1 << 15)
+                    }
+                    _ if h & 0xfe40 == 0xe840 && h & 0x120 != 0 => {
+                        let load = h & 16 != 0;
+                        let pre = h & 256 != 0;
+                        let wb = h & 32 != 0;
+                        let rt2 = l >> 8 & 15;
+                        if rt >= 13 || rt2 >= 13 || rt == rt2 || wb && (base == rt || base == rt2) {
+                            return None;
+                        }
+                        literal = base == 15;
+                        if literal && (!load || wb) {
+                            return None;
+                        }
+                        let origin = if literal { (self.pc + 4) & !3 } else { r(base) };
+                        let offset = (l & 255) * 4;
+                        let final_addr = if h & 128 != 0 {
+                            origin.checked_add(offset)?
+                        } else {
+                            origin.checked_sub(offset)?
+                        };
+                        if wb {
+                            if base == 13 {
+                                v.stack(sp, final_addr)?
+                            }
+                            writeback = Some((base, final_addr));
+                        }
+                        pair = Some([rt as usize, rt2 as usize]);
+                        (
+                            load,
+                            if pre { final_addr } else { origin },
+                            (1 << rt) | (1 << rt2),
+                        )
+                    }
+                    0xf100 | 0xf1a0 | 0xf200 | 0xf2a0 | 0xf500 | 0xf5a0 | 0xf600 | 0xf6a0
+                        if base == 13 && l & 0x8000 == 0 =>
+                    {
+                        let rd = (l >> 8) & 15;
+                        if rd > 13 {
+                            return None;
+                        }
+                        let imm = ((h & 0x400) << 1) | ((l & 0x7000) >> 4) | (l & 255);
+                        if h & 0x200 == 0 && (0x100..0x400).contains(&imm) && imm & 255 == 0 {
+                            return None;
+                        }
+                        let offset = if h & 0x200 != 0 {
+                            imm
+                        } else {
+                            super::thumb_expand_imm_c(imm, false).0
+                        };
+                        let val = if h & 0x80 != 0 {
+                            sp.checked_sub(offset)?
+                        } else {
+                            sp.checked_add(offset)?
+                        };
+                        if rd == 13 {
+                            v.stack(sp, val)?
+                        }
+                        after[rd as usize] = val;
+                        (false, 0, 0)
+                    }
                     0xe8b0 | 0xe8a0 | 0xe920 | 0xe930 => {
                         let load = h & 16 != 0;
                         let down = h & 256 != 0;
@@ -142,7 +238,10 @@ impl Stop {
                         writeback = Some((base, new));
                         (load, new.min(r(base)), l)
                     }
-                    0xf8d0 | 0xf8c0 | 0xf890 | 0xf8b0 | 0xf990 | 0xf9b0 if rt < 13 => {
+                    0xf8d0 | 0xf8c0 | 0xf890 | 0xf8b0 | 0xf990 | 0xf9b0 | 0xf880 | 0xf8a0
+                    | 0xf850 | 0xf840 | 0xf810 | 0xf830 | 0xf910 | 0xf930 | 0xf800 | 0xf820
+                        if rt < 13 =>
+                    {
                         let load = h & 16 != 0;
                         width = match h & 0x60 {
                             0 => 1,
@@ -151,11 +250,44 @@ impl Stop {
                         };
                         signed = h & 256 != 0;
                         literal = base == 15;
-                        if literal && (!load || width != 4) {
+                        if literal && !load {
                             return None;
                         }
                         let start = if literal { (self.pc + 4) & !3 } else { r(base) };
-                        (load, start.checked_add(l & 4095)?, 1 << rt)
+                        let a = if h & 128 != 0 {
+                            start.checked_add(l & 4095)?
+                        } else if literal {
+                            start.checked_sub(l & 4095)?
+                        } else if l & 0x800 == 0 {
+                            if l & 0xfc0 != 0 || l & 15 >= 13 {
+                                return None;
+                            }
+                            start.checked_add(r(l & 15).checked_mul(1 << (l >> 4 & 3))?)?
+                        } else {
+                            let pre = l & 0x400 != 0;
+                            let wb = l & 0x100 != 0;
+                            // Reject unprivileged transfers and reserved indexing modes.
+                            if !wb && (!pre || l & 0x200 != 0) || wb && base == rt {
+                                return None;
+                            }
+                            let new = if l & 0x200 != 0 {
+                                start.checked_add(l & 255)?
+                            } else {
+                                start.checked_sub(l & 255)?
+                            };
+                            if wb {
+                                if base == 13 {
+                                    v.stack(sp, new)?
+                                }
+                                writeback = Some((base, new));
+                            }
+                            if pre {
+                                new
+                            } else {
+                                start
+                            }
+                        };
+                        (load, a, 1 << rt)
                     }
                     _ => return None,
                 }
@@ -164,7 +296,7 @@ impl Stop {
         };
         if mask != 0 {
             // Never widen a store to a read-modify-write of neighbouring bytes.
-            if addr % width != 0 || (!load && width != 4) {
+            if addr % width != 0 || (!load && width != 4 && !v.exact_store) {
                 return None;
             }
             let start = addr & !3;
@@ -189,6 +321,11 @@ impl Stop {
                 &[]
             };
             for (i, reg) in (0..16).filter(|i| mask & (1 << i) != 0).enumerate() {
+                let reg = pair.map_or(reg, |regs| regs[i]);
+                if !load && width != 4 {
+                    narrow = Some(self.regs[reg] & (u32::MAX >> (32 - width * 8)));
+                    continue;
+                }
                 if !load {
                     mem_writes.push(MemWrite {
                         address: start + i as u32 * 4,
@@ -197,7 +334,14 @@ impl Stop {
                     continue;
                 }
                 let value = values[i] >> ((addr & 3) * 8);
-                if reg == 15 {
+                if table {
+                    let offset = value & if width == 1 { 255 } else { 65535 };
+                    let target = (self.pc + 4).checked_add(2 * offset)?;
+                    if !contains(v.code, target, target.checked_add(2)?) {
+                        return None;
+                    }
+                    after[15] = target;
+                } else if reg == 15 {
                     if value & 1 == 0
                         || value >= 0xfe00_0000
                         || !contains(v.code, value & !1, value.checked_add(1)?)
@@ -224,6 +368,17 @@ impl Stop {
             .map(|i| (i as u8, after[i]))
             .collect();
         reg_writes.push((15, after[15]));
+        if let Some(value) = narrow {
+            return Some(FlashStep::Narrow {
+                store: addr,
+                width,
+                value,
+                step: super::Step {
+                    after,
+                    writes: reg_writes,
+                },
+            });
+        }
         Some(FlashStep::Memory(MemStep {
             after,
             reg_writes,

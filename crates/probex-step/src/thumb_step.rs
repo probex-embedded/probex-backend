@@ -6,6 +6,8 @@
 //! Callers must establish ownership of the comparator or live SRAM `BKPT` and
 //! must never retry on the CPU once a register write has been dispatched.
 
+mod conditional;
+mod dsp;
 mod integer;
 mod transfers;
 
@@ -126,6 +128,15 @@ pub struct FlashView {
     /// Caller proved privileged data access in the active debug view.
     #[serde(default)]
     pub simulate_memory: bool,
+    /// Debug transport can issue byte and halfword stores without widening.
+    #[serde(default)]
+    pub exact_store: bool,
+    /// Optional core feature evidence for DSP and execution domain checks.
+    pub isar3: Option<u32>,
+    /// Debug authentication and current domain on Baseline.
+    pub auth: Option<u32>,
+    /// Vector feature and execution control snapshot for v8.1-M.
+    pub scalar: Option<[u32; 2]>,
     /// Active stack limit, required for stack writeback.
     pub stack_limit: Option<u32>,
     /// Exact address and contiguous words requested by a prior plan.
@@ -154,6 +165,18 @@ pub enum FlashStep {
         read: u32,
         /// Number of consecutive words.
         count: u32,
+    },
+    /// Single exact-width store. Commit before writing any registers.
+    Narrow {
+        /// Destination byte address.
+        store: u32,
+        /// One or two bytes.
+        width: u32,
+        /// Low bytes of source register.
+        value: u32,
+        /// Register effects after store verification.
+        #[serde(flatten)]
+        step: Step,
     },
     /// Validated data and register effects, committed in that order.
     Memory(MemStep),
@@ -487,7 +510,29 @@ impl Stop {
     pub fn plan_flash(&self, view: &FlashView) -> Option<FlashStep> {
         let [base, size] = view.code;
         let code = base..base.checked_add(size)?;
-        let access = if view.secure {
+        let access = if self.core.v8_profile() == Some(V8Profile::Baseline) {
+            // Baseline has no useful ID_PFR1. Require a nonsecure, unbanked
+            // debug view with NS invasive debug enabled and no Secure channels.
+            if view.secure || view.dscsr & 0x10003 != 0 || view.auth.is_none_or(|a| a & 0xf3 != 3) {
+                return None;
+            }
+            Access::Narrow
+        } else if self.core.v8_profile() == Some(V8Profile::V81) {
+            // Only an owned BKPT with explicit scalar context. Never infer
+            // this from a bare PC snapshot or from clear LOB alone.
+            let [mvfr1, special] = view.scalar?;
+            if view.secure
+                || self.core.pfr1 != Some(0x200)
+                || view.dscsr & 0x10003 != 0
+                || mvfr1 & 0xf00 != 0
+                || special & 0xfc00_0000 != 0
+                || self.regs[16] & 0x0600fc00 != 0
+                || view.guards != 0
+            {
+                return None;
+            }
+            Access::Wide
+        } else if view.secure {
             if self.core.v8_profile() != Some(V8Profile::Mainline)
                 || self.core.cpuid & 0xff0f_fff0 == 0x630f_1320
                 || self.core.pfr1 != Some(0x210)
@@ -506,7 +551,7 @@ impl Stop {
             || self.dhcsr & 0x027f_0007 != 0x30003 | (u32::from(view.secure) << 20)
             || self.dfsr != 2
             || self.ccr & 0xb0000 != 0
-            || self.regs[16] & 0x0720_fdff != 0x0100_0000
+            || self.regs[16] & 0x0120_01ff != 0x0100_0000
             || self.pc & 1 != 0
             || !code.contains(&self.pc)
             || self.regs[15] != self.pc
@@ -518,6 +563,18 @@ impl Stop {
         let next = self.pc.checked_add(if h >= 0xe800 { 4 } else { 2 })?;
         if !code.contains(&next) {
             return None;
+        }
+        self.conditional(view, access, next)
+    }
+
+    fn unconditional(&self, view: &FlashView, access: Access, next: u32) -> Option<FlashStep> {
+        let [base, size] = view.code;
+        let code = base..base.checked_add(size)?;
+        let h = u32::from(self.instruction);
+        if access == Access::Wide {
+            if let Some(step) = self.dsp(view.isar3) {
+                return Some(FlashStep::Registers(step));
+            }
         }
         if let Some(step) = self.decode(access) {
             // Only ordinary in-bank calls and branches. Do not synthesize a
@@ -536,6 +593,9 @@ impl Stop {
         }
         // Do not retry a rejected stack update at a relocated PC.
         if view.simulate_memory && matches!(h,0xb400..=0xb5ff|0xbc00..=0xbdff) {
+            return None;
+        }
+        if self.core.v8_profile() == Some(V8Profile::V81) {
             return None;
         }
         // Only position-independent transfers. Let the processor perform the
@@ -1133,6 +1193,194 @@ mod tests {
         }
     }
     #[test]
+    fn narrow_stores_are_exact_or_declined() {
+        let (mut s, mut v) = flash_case(0x7108);
+        s.regs[0] = 0x12345678;
+        assert!(s.plan_flash(&v).is_none());
+        v.exact_store = true;
+        for (h, wide, addr, size, bits) in [
+            (0x7108, None, 0x20000204, 1, 0x78),
+            (0x80c8, None, 0x20000206, 2, 0x5678),
+            (0xf881, Some(5), 0x20000205, 1, 0x78),
+            (0xf8a1, Some(6), 0x20000206, 2, 0x5678),
+        ] {
+            s.instruction = h;
+            s.wide = wide;
+            assert!(
+                matches!(s.plan_flash(&v),Some(FlashStep::Narrow{store,width,value,..}) if (store,width,value)==(addr,size,bits))
+            );
+        }
+        s.wide = Some(5);
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[1] = 0x40000000;
+        s.wide = Some(6);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn indexed_transfers_doublewords_and_table_targets() {
+        let (mut s, mut v) = flash_case(0xf841);
+        s.wide = Some(0x0f04);
+        s.regs[0] = 123;
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[1], 0x20000204);
+        assert_eq!(p.mem_writes[0].address, p.after[1]);
+        s.instruction = 0xf851;
+        s.wide = Some(0x0904);
+        v.words = Some((s.regs[1], vec![77]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(&p.after[0..2], &[77, 0x200001fc]);
+        s.wide = Some(0x0022);
+        s.regs[2] = 3;
+        v.words = None;
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x2000020c,
+                count: 1
+            })
+        ));
+        s.wide = Some(0x1f04);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xe8f1;
+        s.wide = Some(0x3202);
+        v.words = Some((s.regs[1], vec![7, 9]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[1..4], [0x20000208, 9, 7]);
+        s.instruction = 0xe96d;
+        s.wide = Some(0x2302);
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.mem_writes.len(), 2);
+        assert_eq!(p.after[13], s.regs[13] - 8);
+        v.stack_limit = Some(s.regs[13]);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xe8df;
+        s.wide = Some(0xf001);
+        s.regs[1] = 1;
+        v.words = Some((0x08000104, vec![0x05000000]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[15], s.pc + 14);
+        s.instruction = 0xe8d0;
+        s.regs[0] = 0x20000200;
+        s.wide = Some(0xf011);
+        v.words = Some((s.regs[0], vec![0x00030000]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[15], s.pc + 10);
+        v.words = Some((s.regs[0], vec![0xffff0000]));
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn it_advance_suppresses_implicit_flags_and_skips_memory() {
+        let (mut s, mut v) = flash_case(0xbf0c); // ITE EQ
+        s.regs[16] |= Z;
+        v.exact_store = true;
+        let Some(FlashStep::Registers(it)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(it.after[16], 0x41000c00);
+        s.regs = it.after;
+        s.pc += 2;
+        s.instruction = 0x2001;
+        let Some(FlashStep::Registers(mov)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(mov.after[0], 1);
+        assert_eq!(mov.after[16], 0x41001800);
+        s.regs = mov.after;
+        s.pc += 2;
+        s.instruction = 0x7108;
+        let Some(FlashStep::Registers(skip)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(skip.after[16], 0x41000000);
+        assert_eq!(skip.after[15], s.pc + 2);
+        s.instruction = 0xbf08;
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[16] = 0x01001000;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn dsp_requires_features_and_obeys_sticky_q_and_ge() {
+        let (mut s, mut v) = flash_case(0xfa82);
+        s.wide = Some(0xf081);
+        s.regs[1] = 0x7fffffff;
+        s.regs[2] = 1;
+        assert!(s.plan_flash(&v).is_none());
+        v.isar3 = Some(0x01111131);
+        let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!((p.after[0], p.after[16]), (0x7fffffff, 0x09000000));
+        s.regs[16] = p.after[16];
+        s.regs[1] = 0xff00ff00;
+        s.regs[2] = 0x01010101;
+        s.instruction = 0xfa81;
+        s.wide = Some(0xf042);
+        let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!((p.after[0], p.after[16]), (0x00010001, 0x090a0000));
+        s.regs[16] = p.after[16];
+        s.instruction = 0xfaa1;
+        s.wide = Some(0xf082);
+        let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[0], 0xff01ff01);
+        s.instruction = 0xf301;
+        s.wide = Some(7);
+        s.regs[1] = 256;
+        let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[0], 127);
+    }
+
+    #[test]
+    fn core_admission_requires_live_domain_and_extension_evidence() {
+        let (mut s, mut v) = flash_case(0x3001);
+        s.core.cpuid = 0x410fd310;
+        assert!(s.plan_flash(&v).is_some());
+        s.dhcsr = 0x30003;
+        v.secure = false;
+        v.dscsr = 0;
+        s.core.pfr1 = Some(0);
+        s.core.cpuid = 0x410cd200;
+        for a in [0, 2, 0xf3, 0xff] {
+            v.auth = Some(a);
+            assert!(s.plan_flash(&v).is_none())
+        }
+        v.auth = Some(0x0f);
+        assert!(s.plan_flash(&v).is_some());
+        s.core.pfr1 = Some(0x200);
+        for id in [0x630fd240, 0x410fd220, 0x410fd230] {
+            s.core.cpuid = id;
+            for evidence in [None, Some([0x100, 0]), Some([0, 0x10000000])] {
+                v.scalar = evidence;
+                assert!(s.plan_flash(&v).is_none())
+            }
+            v.scalar = Some([0, 0]);
+            assert!(s.plan_flash(&v).is_some());
+            s.ccr = 1 << 19;
+            assert!(s.plan_flash(&v).is_none());
+            s.ccr = 0;
+        }
+    }
+    #[test]
     fn ram_transfer_depends_on_core_and_workspace() {
         let mut stop = stop(0x6808);
         stop.dhcsr = 0x30003;
@@ -1266,7 +1514,7 @@ mod tests {
         s.icsr = 1 << 12;
         assert!(s.plan_flash(&v).is_none());
         s.icsr = 0;
-        s.regs[16] |= 1 << 10;
+        s.regs[16] |= 1 << 12; // ICI continuation
         assert!(s.plan_flash(&v).is_none());
     }
 

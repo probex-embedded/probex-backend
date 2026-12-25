@@ -19,6 +19,8 @@ pub enum Core {
     M4,
     M7,
     M33,
+    M35P,
+    M52,
     M55,
     M85,
 }
@@ -33,6 +35,8 @@ impl Core {
             Self::M4 => "Cortex-M4",
             Self::M7 => "Cortex-M7",
             Self::M33 => "Cortex-M33",
+            Self::M35P => "Cortex-M35P",
+            Self::M52 => "Cortex-M52",
             Self::M55 => "Cortex-M55",
             Self::M85 => "Cortex-M85",
         }
@@ -47,6 +51,8 @@ impl Core {
                 Self::M4 => 0x410fc240,
                 Self::M7 => 0x410fc270,
                 Self::M33 => 0x410fd210,
+                Self::M35P => 0x410fd310,
+                Self::M52 => 0x630fd240,
                 Self::M55 => 0x410fd220,
                 Self::M85 => 0x410fd230,
             }

@@ -109,6 +109,8 @@ impl Arm<'_> {
                 Core::M7,
                 Core::M23,
                 Core::M33,
+                Core::M35P,
+                Core::M52,
                 Core::M55,
                 Core::M85,
             ]
@@ -125,7 +127,24 @@ impl Arm<'_> {
         if !core.matches(cpuid) {
             return Err("Wrong debug core".into());
         }
-        if (core == Core::M33 || generic && core == Core::M23) && !self.patch_domain()? {
+        if generic
+            && core == Core::M23
+            && (self.word(0xe000_efb8)? & 0xf3 != 3 || self.word(0xe000_ee08)? & 0x10003 != 0)
+        {
+            return Err("Unverified Baseline debug domain".into());
+        }
+        if matches!(core, Core::M52 | Core::M55 | Core::M85)
+            && (self.word(0xe000_ef44)? & 0xf00 != 0
+                || self.word(0xe000_ee08)? & 0x10003 != 0
+                || self.regs(&[Reg::Read(20)])?[0] & 0xfc00_0000 != 0)
+        {
+            return Err("Cannot preserve vector or protected branch state".into());
+        }
+        if matches!(
+            core,
+            Core::M33 | Core::M35P | Core::M52 | Core::M55 | Core::M85
+        ) && !self.patch_domain()?
+        {
             return Err("Unverified Armv8-M security domain".into());
         }
         let controller = policy.as_ref().map_or(Controller::Download, |p| {
