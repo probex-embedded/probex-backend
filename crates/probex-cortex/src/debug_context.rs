@@ -36,13 +36,12 @@ impl Extended {
             return Ok(None);
         }
         let limits = if matches!(core, Core::M33 | Core::M55 | Core::M85) {
-            let pfr1 = arm.word(0xe000ed44)?;
-            if core == Core::M33 && pfr1 != 0x200 {
+            if core == Core::M33 && !arm.patch_domain()? {
                 return Err("Cannot prove a single-domain Armv8-M target".into());
             }
             // Armv8.1-M selectors are banked by execution security state.
-            let secure =
-                matches!(core, Core::M55 | Core::M85) && arm.word(0xe000ee08)? & (1 << 16) != 0;
+            let secure = arm.pico_patch
+                || matches!(core, Core::M55 | Core::M85) && arm.word(0xe000ee08)? & (1 << 16) != 0;
             let (msp_limit, psp_limit) = if secure { (28, 29) } else { (30, 31) };
             let limits: [u32; 2] = arm
                 .regs(&[Reg::Read(msp_limit), Reg::Read(psp_limit)])?
@@ -244,7 +243,7 @@ impl Arm<'_> {
             reset.set(true);
             return Err("Reset during debug FLM".into());
         }
-        Ok(dhcsr & 0x037f000d == 0x30001)
+        Ok(dhcsr & 0x037f000d == crate::cortex_flash::expected_halt(self.pico_patch))
     }
 
     pub(super) fn core_snapshot(
@@ -252,9 +251,16 @@ impl Arm<'_> {
         reset: &Cell<bool>,
         core: Core,
     ) -> Result<Snapshot, String> {
+        // RP2350 can have a pending masked IRQ (ISRPENDING). The ROM
+        // wrapper runs with PRIMASK set. Exception entry remains forbidden.
+        let icsr_mask = if self.pico_patch {
+            0x9efff1ff & !(1 << 22)
+        } else {
+            0x9efff1ff
+        };
         if !self.patch_halt(reset)?
             || !core.matches(self.word(0xe000ed00)?)
-            || self.word(0xe000ed04)? & 0x9efff1ff != 0
+            || self.word(0xe000ed04)? & icsr_mask != 0
             || core.faulted(self)?
             || self.word(0xe000edfc)? & (1 << 24) != 0
             || core != Core::M0
@@ -357,7 +363,15 @@ impl Arm<'_> {
 
         let mut floating = None;
         if let Some(extra) = &state.extended {
-            if saved[19] & !0x0701ff01 != 0 || saved[19] & (1 << 26) != 0 && extra.fpccr.is_none() {
+            // Secure M33 also exposes CONTROL.SFPA. Both FP flags require a full FP snapshot.
+            let fp_flags = if self.pico_patch {
+                0x0c00_0000
+            } else {
+                0x0400_0000
+            };
+            if saved[19] & !(0x0301ff01 | fp_flags) != 0
+                || saved[19] & fp_flags != 0 && extra.fpccr.is_none()
+            {
                 return Err("Unverified FP or special-register context".into());
             }
             if let Some([msp, psp]) = extra.limits {
@@ -410,7 +424,7 @@ impl Arm<'_> {
             }
         }
         if !self.patch_halt(reset)?
-            || (core == Core::M33 && self.word(0xe000ed44)? != 0x200)
+            || (core == Core::M33 && !self.patch_domain()?)
             || !core.matches(self.word(0xe000ed00)?)
         {
             return Err("Lost halt or reset during debug FLM".into());

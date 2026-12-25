@@ -258,12 +258,20 @@ impl DebugTarget {
         {
             return Err("Missing in-session Flashloader setup checks".into());
         }
-        if !matches!(
-            bank.ownership,
-            FlashOwnership::Unknown
-                | FlashOwnership::Disabled
-                | FlashOwnership::DisabledOrNonSecure
-        ) || device.physical_start(bank.start) != bank.start
+        let pico = matches!(
+            bank.origin,
+            Origin::Asset(crate::bundled_assets::ASSET_PICO2)
+        ) && device.name == "Pico2-RP2350"
+            && device.ap == 0
+            && bank.ownership == FlashOwnership::Secure;
+        if (!pico
+            && !matches!(
+                bank.ownership,
+                FlashOwnership::Unknown
+                    | FlashOwnership::Disabled
+                    | FlashOwnership::DisabledOrNonSecure
+            ))
+            || device.physical_start(bank.start) != bank.start
         {
             return Err("Flashloader needs a physical non-aliased bank".into());
         }
@@ -369,6 +377,9 @@ impl DebugTarget {
             && self.signature_ram.is_none_or(|ram| ram == value >> 16)
     }
     pub fn configure(&self, settings: &mut Settings) {
+        if self.loader.name == pico2::ROM {
+            settings.security_state = Some(CortexSecurityState::Secure);
+        }
         settings.ram = Some(self.ram);
         settings.stack_bytes = self.stack_bytes;
     }

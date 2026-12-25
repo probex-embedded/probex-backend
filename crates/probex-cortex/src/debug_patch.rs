@@ -39,6 +39,16 @@ impl Arm<'_> {
         identity: &[u32; 5],
         preflight: bool,
     ) -> Result<(), String> {
+        if target.loader().name == pico2::ROM {
+            self.check_debug_authentication(Some(CortexSecurityState::Secure))?;
+            return self.with_pico_peer(|arm| {
+                arm.pico_patch = true;
+                let result =
+                    arm.patch_on_executor(target, settings, images, before, identity, preflight);
+                arm.pico_patch = false;
+                result
+            });
+        }
         let Some(fixed) = target.loader().fixed else {
             return self.patch_on_executor(target, settings, images, before, identity, preflight);
         };
@@ -114,7 +124,7 @@ impl Arm<'_> {
         if !core.matches(cpuid) {
             return Err("Wrong debug core".into());
         }
-        if (core == Core::M33 || generic && core == Core::M23) && self.word(0xe000ed44)? != 0x200 {
+        if (core == Core::M33 || generic && core == Core::M23) && !self.patch_domain()? {
             return Err("Unverified Armv8-M security domain".into());
         }
         let controller = policy.as_ref().map_or(Controller::Download, |p| {
@@ -267,6 +277,9 @@ impl Arm<'_> {
             }
             if avoid.iter().any(|r| r.overlaps(active_layout.ram)) {
                 let align = (loader.code_align.max(16) as u32).max(4);
+                if self.pico_patch {
+                    return Err("Pico 2 reserved loader RAM overlaps active context".into());
+                }
                 let ws = context::pick_debug_workspace(
                     target.ram_candidates(),
                     active_layout.ram.size,
