@@ -599,7 +599,9 @@ impl Session {
             const HART_RUN_CONTROL: u128 = 1 << 6;
             p.operations.retain(|op| {
                 let required = match op {
-                    StepWithRegisters | Apv2Core => return false,
+                    StepWithRegisters | Apv2Core | Apv2RegisterBatch | Apv2HardwarePoints => {
+                        return false
+                    }
                     CoreStatus | Halt | Step | Resume => HART_RUN_CONTROL,
                     WaitForStop => u128::from(CAP_WAIT_HART_STOP),
                     DmReadv => CAP_DM_READV,

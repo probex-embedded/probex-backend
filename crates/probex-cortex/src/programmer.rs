@@ -977,23 +977,28 @@ impl<'a> Arm<'a> {
     }
 
     pub fn native_points_supported(&mut self) -> Result<bool, String> {
-        // The native point command only carries an 8-bit AP selector.
-        if self.dfp_ports.apv2.is_some() {
-            return Ok(false);
-        }
         let required = (1 << 7) | (1 << 8);
         Ok(self
             .wire
             .arm_native_capabilities()
             .map_err(error)?
-            .is_some_and(|caps| caps.actions & required == required))
+            .is_some_and(|caps| {
+                if self.dfp_ports.apv2.is_some() {
+                    caps.supports_apv2_points(self.clock)
+                } else {
+                    caps.actions & required == required
+                }
+            }))
     }
     pub fn native_point(
         &mut self,
         op: probex_core::ArmNativeOp,
     ) -> Result<probex_core::ArmNativeReceipt, String> {
-        if self.dfp_ports.apv2.is_some() {
-            return Err("Native point commands cannot address an APv2 port".into());
+        if let Some(base) = self.dfp_ports.apv2 {
+            return self
+                .wire
+                .arm_apv2_point(self.clock, base, op)
+                .map_err(error);
         }
         self.wire
             .arm_native_command(self.clock, self.ap, op)
@@ -1819,7 +1824,43 @@ impl<'a> Arm<'a> {
     pub fn regs(&mut self, ops: &[Reg]) -> Result<Vec<u32>, String> {
         const DCRSR: u32 = DHCSR + 4;
         const DCRDR: u32 = DHCSR + 8;
-        if self.dfp_ports.apv2.is_some() {
+        fn append(
+            values: &mut Vec<u32>,
+            result: probex_core::ArmCoreRegBatchResult,
+        ) -> Result<(), String> {
+            if let Some(status) = result.cleanup_status {
+                return Err(format!("Cortex core register batch cleanup: {status:?}"));
+            }
+            for item in result.items {
+                if let Some(status) = item.status {
+                    return Err(format!(
+                        "Cortex core register {}: {status:?}",
+                        item.selector
+                    ));
+                }
+                values.push(item.value);
+            }
+            Ok(())
+        }
+        if ops.is_empty() {
+            return Ok(Vec::new());
+        }
+        if let Some(base) = self.dfp_ports.apv2 {
+            if let Some(batch) = self
+                .wire
+                .arm_apv2_registers_batch(self.clock, base, ops)
+                .map_err(error)?
+            {
+                let mut values = Vec::with_capacity(ops.len());
+                append(&mut values, batch)?;
+                return Ok(values);
+            }
+            if ops
+                .iter()
+                .any(|op| matches!(op, Reg::Read(0x22..=0x24) | Reg::Write(0x22..=0x24, _)))
+            {
+                return Err("Secure masks and VPR require APv2 register batch support".into());
+            }
             // A native snapshot also covers subsets and the general-register
             // prefix of an extended context. Never move reads across a write.
             let mut result = Vec::with_capacity(ops.len());
@@ -1873,18 +1914,7 @@ impl<'a> Arm<'a> {
                 .wire
                 .arm_core_registers_batch(self.clock, self.ap, chunk)
                 .map_err(error)?;
-            if let Some(status) = result.cleanup_status {
-                return Err(format!("Cortex core register batch cleanup: {status:?}"));
-            }
-            for item in result.items {
-                if let Some(status) = item.status {
-                    return Err(format!(
-                        "Cortex core register {}: {status:?}",
-                        item.selector
-                    ));
-                }
-                values.push(item.value);
-            }
+            append(&mut values, result)?;
         }
         Ok(values)
     }
@@ -3937,7 +3967,10 @@ mod tests {
 
     #[test]
     fn apv2_points_never_use_the_eight_bit_ap_channel() {
-        let dap = Dap::default();
+        let dap = Dap {
+            psoc6_status: Some(Vec::new().into_iter()),
+            ..Dap::default()
+        };
         let commands = dap.commands.clone();
         let mut arm = test_arm(dap);
         arm.dfp_ports.apv2 = Some(0x1_0000_1000);
@@ -3945,7 +3978,7 @@ mod tests {
         assert!(arm
             .native_point(probex_core::ArmNativeOp::Remove { point_id: 1 })
             .is_err());
-        assert!(commands.lock().unwrap().is_empty());
+        assert_eq!(*commands.lock().unwrap(), vec![0x0e]);
     }
 
     #[test]

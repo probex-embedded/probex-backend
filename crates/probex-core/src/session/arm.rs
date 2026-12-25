@@ -396,6 +396,22 @@ pub fn resolve_arm_core_reg_selector(name: &str) -> Result<u8, ProberError> {
         "psplim_ns" | "psplim" => 0x1F,
         "special" | "control" | "primask_basepri_faultmask_control" => 0x14,
         "fpscr" => 0x21,
+        "special_s" | "control_s" => 0x22,
+        "special_ns" | "control_ns" => 0x23,
+        "vpr" => 0x24,
+        _ if lower.starts_with('q') => {
+            // Each Q register aliases four consecutive 32-bit S registers.
+            let Some((q, lane)) = lower[1..]
+                .split_once('.')
+                .and_then(|(q, lane)| Some((q.parse::<u8>().ok()?, lane.parse::<u8>().ok()?)))
+                .filter(|&(q, lane)| q < 8 && lane < 4)
+            else {
+                return Err(ProberError::Protocol(format!(
+                    "expected q0.0 through q7.3, got '{name}'"
+                )));
+            };
+            0x40 + 4 * q + lane
+        }
         _ if lower.starts_with('s') => {
             let idx: u8 = lower[1..].parse().map_err(|_| {
                 ProberError::Protocol(format!("unknown ARM core register '{name}'"))
@@ -415,6 +431,100 @@ pub fn resolve_arm_core_reg_selector(name: &str) -> Result<u8, ProberError> {
         }
     };
     Ok(sel)
+}
+
+pub(super) fn register_packets<'a>(
+    clock_hz: u32,
+    ap: u8,
+    base: Option<u64>,
+    ops: &[ArmCoreRegOp],
+    packets: impl Iterator<Item = &'a [ArmCoreRegOp]>,
+    mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+) -> Result<ArmCoreRegBatchResult, ProberError> {
+    let mut all_items = Vec::with_capacity(ops.len());
+    let mut final_cleanup = None;
+
+    for chunk in packets {
+        let mut payload =
+            Vec::with_capacity(7 + chunk.len() * 6 + if base.is_some() { 8 } else { 0 });
+        payload.push(ARM_OP_CORE_REGISTER_BATCH);
+        payload.extend_from_slice(&clock_hz.to_le_bytes());
+        payload.push(ap);
+        payload.push(chunk.len() as u8 | if base.is_some() { 0x80 } else { 0 });
+        for op in chunk {
+            match *op {
+                ArmCoreRegOp::Read(sel) => {
+                    payload.extend_from_slice(&[0, sel, 0, 0, 0, 0]);
+                }
+                ArmCoreRegOp::Write(sel, val) => {
+                    payload.push(1);
+                    payload.push(sel);
+                    payload.extend_from_slice(&val.to_le_bytes());
+                }
+            }
+        }
+
+        if let Some(base) = base {
+            payload.extend_from_slice(&base.to_le_bytes());
+        }
+        let response = exchange(&payload)?;
+        if response.first() != Some(&ARM_OP_CORE_REGISTER_BATCH) {
+            return Err(ProberError::Protocol(
+                "wrong Cortex-M register reply opcode".into(),
+            ));
+        }
+        if response.len() < 2 {
+            return Err(ProberError::ResponseLength {
+                expected: 2,
+                actual: response.len(),
+            });
+        }
+        let outer_status = response[1];
+        if response.len() == 2 {
+            return Err(ProberError::FirmwareError {
+                status: FirmwareStatus::from_u8(outer_status)
+                    .unwrap_or(FirmwareStatus::InternalFault),
+                tunnel: TUNNEL_ARM,
+                opcode: ARM_OP_CORE_REGISTER_BATCH,
+                message: "ARM core register batch failed".into(),
+            });
+        }
+        if outer_status != 0 {
+            final_cleanup = Some(
+                FirmwareStatus::from_u8(outer_status).unwrap_or(FirmwareStatus::InternalFault),
+            );
+        }
+        let out_count = usize::from(response[2]);
+        let expected = 3 + out_count * 5;
+        if response.len() != expected || out_count != chunk.len() {
+            return Err(ProberError::ResponseLength {
+                expected,
+                actual: response.len(),
+            });
+        }
+        let mut stop = final_cleanup.is_some();
+        for (op, item) in chunk.iter().zip(response[3..].chunks_exact(5)) {
+            let status = (item[0] != 0)
+                .then(|| FirmwareStatus::from_u8(item[0]).unwrap_or(FirmwareStatus::InternalFault));
+            // An unavailable optional register does not abort the other operations.
+            stop |= !matches!(status, None | Some(FirmwareStatus::Unavailable));
+            let value = u32::from_le_bytes(item[1..].try_into().expect("four bytes"));
+            all_items.push(op.result(status, value));
+        }
+        if stop {
+            all_items.extend(
+                ops[all_items.len()..]
+                    .iter()
+                    .map(|op| op.result(Some(FirmwareStatus::Cancelled), 0)),
+            );
+            break;
+        }
+    }
+
+    Ok(ArmCoreRegBatchResult {
+        cleanup_status: final_cleanup,
+        items: all_items,
+    })
 }
 
 /// Canonical name for a Cortex-M `DCRSR.REGSEL` selector.
@@ -437,6 +547,9 @@ pub fn arm_core_reg_name(selector: u8) -> String {
         0x1E => "msplim_ns".to_string(),
         0x1F => "psplim_ns".to_string(),
         0x21 => "fpscr".to_string(),
+        0x22 => "special_s".into(),
+        0x23 => "special_ns".into(),
+        0x24 => "vpr".into(),
         0x40..=0x5F => format!("s{}", selector - 0x40),
         other => format!("reg_0x{other:02x}"),
     }
@@ -952,9 +1065,6 @@ impl Session {
                 items: Vec::new(),
             });
         }
-        let mut all_items = Vec::with_capacity(ops.len());
-        let mut final_cleanup = None;
-
         use probex_proto::NativeDebugTransport;
         let link = match self.arm_native.link {
             Some(NativeDebugTransport::ArmSwd) => Some(ArmDapBatchTransport::Swd),
@@ -968,79 +1078,30 @@ impl Session {
         if limit == 32 && self.transport.max_payload() < 7 + 32 * 6 {
             limit = ARM_CORE_BATCH_MAX;
         }
-        for chunk in ArmCoreRegOp::batches(ops, limit) {
-            let mut payload = Vec::with_capacity(7 + chunk.len() * 6);
-            payload.push(ARM_OP_CORE_REGISTER_BATCH);
-            payload.extend_from_slice(&clock_hz.to_le_bytes());
-            payload.push(ap);
-            payload.push(chunk.len() as u8);
-            for op in chunk {
-                match *op {
-                    ArmCoreRegOp::Read(sel) => {
-                        payload.extend_from_slice(&[0, sel, 0, 0, 0, 0]);
-                    }
-                    ArmCoreRegOp::Write(sel, val) => {
-                        payload.push(1);
-                        payload.push(sel);
-                        payload.extend_from_slice(&val.to_le_bytes());
-                    }
-                }
-            }
+        register_packets(
+            clock_hz,
+            ap,
+            None,
+            ops,
+            ArmCoreRegOp::batches(ops, limit),
+            |payload| Ok(self.transport.exchange(TUNNEL_ARM, payload)?),
+        )
+    }
 
-            let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
-            if response.len() < 2 {
-                return Err(ProberError::ResponseLength {
-                    expected: 2,
-                    actual: response.len(),
-                });
-            }
-            let outer_status = response[1];
-            if response.len() == 2 {
-                return Err(ProberError::FirmwareError {
-                    status: FirmwareStatus::from_u8(outer_status)
-                        .unwrap_or(FirmwareStatus::InternalFault),
-                    tunnel: TUNNEL_ARM,
-                    opcode: ARM_OP_CORE_REGISTER_BATCH,
-                    message: "ARM core register batch failed".into(),
-                });
-            }
-            if outer_status != 0 {
-                final_cleanup = Some(
-                    FirmwareStatus::from_u8(outer_status).unwrap_or(FirmwareStatus::InternalFault),
-                );
-            }
-            let out_count = usize::from(response[2]);
-            let expected = 3 + out_count * 5;
-            if response.len() < expected || out_count != chunk.len() {
-                return Err(ProberError::ResponseLength {
-                    expected,
-                    actual: response.len(),
-                });
-            }
-            let mut stop = final_cleanup.is_some();
-            for (op, item) in chunk.iter().zip(response[3..].chunks_exact(5)) {
-                let status = (item[0] != 0).then(|| {
-                    FirmwareStatus::from_u8(item[0]).unwrap_or(FirmwareStatus::InternalFault)
-                });
-                // An unavailable FPU register does not abort the other operations.
-                stop |= !matches!(status, None | Some(FirmwareStatus::Unavailable));
-                let value = u32::from_le_bytes(item[1..].try_into().expect("four bytes"));
-                all_items.push(op.result(status, value));
-            }
-            if stop {
-                all_items.extend(
-                    ops[all_items.len()..]
-                        .iter()
-                        .map(|op| op.result(Some(FirmwareStatus::Cancelled), 0)),
-                );
-                break;
-            }
-        }
-
-        Ok(ArmCoreRegBatchResult {
-            cleanup_status: final_cleanup,
-            items: all_items,
-        })
+    pub fn arm_apv2_registers_batch(
+        &mut self,
+        clock: u32,
+        base: u64,
+        ops: &[ArmCoreRegOp],
+    ) -> Result<Option<ArmCoreRegBatchResult>, ProberError> {
+        self.require_initialized()?;
+        self.arm_native.try_apv2_registers(
+            clock,
+            base,
+            ops,
+            self.transport.max_payload(),
+            |bytes| Ok(self.transport.exchange(TUNNEL_ARM, bytes)?),
+        )
     }
 
     /// Execute ARM firmware-timed multi-region periodic dump (`ARM_OP_PERIODIC_DUMP 0x07`).
