@@ -2,13 +2,13 @@
 use std::collections::BTreeMap;
 
 /// Per-session decaying hit counts, weighted by observed step-over cost.
-/// Only automatic points are eligible. The owner restricts candidates to
-/// the sector it is already restoring and owns the actual comparator tokens.
+/// Only automatic points are eligible. The owner supplies eligible comparators.
 #[derive(Default)]
 pub struct BreakpointHeat {
     entries: BTreeMap<u32, (u16, bool)>,
     tick: u8,
     cooldown: u8,
+    streak: Option<(u32, u8)>,
 }
 
 impl BreakpointHeat {
@@ -19,10 +19,24 @@ impl BreakpointHeat {
     /// Drop history on removal.
     pub fn forget(&mut self, address: u32) {
         self.entries.remove(&address);
+        if self.streak.is_some_and(|(p, _)| p == address) {
+            self.streak = None;
+        }
     }
     /// Count a stop. A proven Flash fallback costs two sector rewrites.
     /// Remember that cost while the instruction lives in FPB.
     pub fn hit(&mut self, pc: u32, fallback: bool) {
+        self.streak = if fallback && self.entries.contains_key(&pc) {
+            Some((
+                pc,
+                match self.streak {
+                    Some((p, n)) if p == pc => n.saturating_add(1),
+                    _ => 1,
+                },
+            ))
+        } else {
+            None
+        };
         if !self.entries.contains_key(&pc) {
             return;
         }
@@ -85,15 +99,18 @@ impl BreakpointHeat {
         let &(score, true) = self.entries.get(&pc)? else {
             return None;
         };
-        if self.cooldown != 0 {
+        // Never shorten the first eight stops. A sustained change of hot
+        // instruction can amortize a switch before the normal 16-stop expiry.
+        let sustained = self.cooldown <= 8 && self.streak.is_some_and(|(p, n)| p == pc && n >= 6);
+        if self.cooldown != 0 && !sustained {
             return None;
         }
         let (threshold, std::cmp::Reverse(p)) = peers
             .filter_map(|(p, cost)| {
                 let cold = u32::from(self.entries.get(&p)?.0);
-                // Three extra expensive hits of headroom absorb bursty workloads.
+                let margin = if sustained { 1 } else { 3 };
                 Some((
-                    cold.saturating_add(cost.max(1).saturating_add(3).saturating_mul(8)),
+                    cold.saturating_add(cost.max(1).saturating_add(margin).saturating_mul(8)),
                     std::cmp::Reverse(p),
                 ))
             })
@@ -101,6 +118,7 @@ impl BreakpointHeat {
         if u32::from(score) < threshold {
             return None;
         }
+        self.streak = None;
         self.cooldown = 16;
         Some(p)
     }
@@ -143,10 +161,49 @@ fn remote_requires_net_savings_and_a_quiet_period() {
     h.hit(1, true);
     assert_eq!(h.remote(1, [(2, 2)].into_iter()), None);
     assert_eq!(h.remote(1, [(2, 1), (3, 2), (5, 1)].into_iter()), Some(2));
-    for _ in 0..15 {
-        h.hit(4, true);
+    for i in 0..15 {
+        h.hit(if i % 2 == 0 { 4 } else { 1 }, true);
         assert_eq!(h.remote(4, [(3, 1)].into_iter()), None);
     }
     h.hit(4, true);
     assert_eq!(h.remote(4, [(3, 1)].into_iter()), Some(3));
+}
+
+#[test]
+fn sustained_change_can_end_cooldown_but_alternation_cannot() {
+    let mut h = BreakpointHeat::default();
+    h.track(1);
+    h.track(2);
+    let mut fpb = 2;
+    let mut moves = Vec::new();
+    for (i, pc) in [
+        1, 1, 1, 1, 1, 1, 2, 1, 2, 1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        h.hit(pc, pc != fpb);
+        if pc != fpb && h.remote(pc, [(fpb, 1)].into_iter()).is_some() {
+            fpb = pc;
+            moves.push(i + 1);
+        }
+    }
+    assert_eq!(moves, [4, 18]);
+}
+
+#[test]
+fn larger_and_patched_destinations_delay_promotion() {
+    fn first(cost: u32) -> Option<usize> {
+        let mut h = BreakpointHeat::default();
+        h.track(1);
+        h.track(2);
+        (1..=64).find(|_| {
+            h.hit(1, true);
+            h.remote(1, [(2, cost)].into_iter()).is_some()
+        })
+    }
+    assert_eq!(first(1), Some(4));
+    assert_eq!(first(2), Some(5));
+    assert!(first(8).unwrap() > 8);
+    assert_eq!(first(16), None);
 }

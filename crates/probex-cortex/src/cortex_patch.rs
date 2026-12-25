@@ -104,7 +104,8 @@ pub fn download_binding(catalog: &Catalog, d: &Device, b: &Bank) -> Result<flash
     let target = fallback(catalog, d, b)?;
     let l = target.loader();
     let p = flash::Generic {
-        secure: l.session.is_some(),
+        // A disabled TrustZone bank can still execute with S_SDE and CDS set.
+        secure: l.session.is_some() || target.secure_v81(&d.core),
         ram: d.ram_regions.iter().map(|r| [r.start, r.size]).collect(),
         scratch: b.ram.filter(|r| r.size >= 4).map(|r| r.start),
         part,
@@ -120,6 +121,15 @@ pub fn download_binding(catalog: &Catalog, d: &Device, b: &Bank) -> Result<flash
         return Err("No complete code sectors for Flashloader breakpoints".into());
     }
     Ok(p)
+}
+/// Armv8.1-M plain banks with authenticated Secure debug use the core AP,
+/// independent of a dedicated Flash bus session.
+pub fn attached_view(part: u32) -> Option<String> {
+    let g = generic(part)?;
+    (g.secure
+        && matches!(g.core.as_str(), "Cortex-M52" | "Cortex-M55" | "Cortex-M85")
+        && physical_port(part).is_none())
+    .then_some(g.core)
 }
 pub(crate) fn physical_port(id: u32) -> Option<u64> {
     let (i, j) = location(id)?;
@@ -911,4 +921,54 @@ fn pico2_patch_requires_secure_halt_on_both_samples() {
         assert!(flash::identity_for(binding.part, samples).is_err());
         samples[i] ^= 1 << 20;
     }
+}
+
+#[test]
+fn disabled_v81_bank_checks_secure_debug_at_both_stops() {
+    let catalog = Catalog::bundled_shared();
+    let d = catalog
+        .devices
+        .iter()
+        .find(|d| d.name == "R7KA8P1KF" && d.core == "Cortex-M85")
+        .unwrap();
+    let g = download_binding(&catalog, d, &d.banks[0]).unwrap();
+    assert_eq!(attached_view(g.part).as_deref(), Some("Cortex-M85"));
+    assert_eq!(g.regions, [(0, 32768)]);
+    assert!(physical_port(g.part).is_none());
+    let mut state = [
+        0x411fd231, 0x130003, 0x201, 0, 0xfa050000, 0, 0, 0xfa050000, 0x411fd231, 0x130003, 0x201,
+    ];
+    assert!(flash::identity_for(g.part, state).is_ok());
+    for i in [1, 9] {
+        state[i] ^= 1 << 20;
+        assert!(flash::identity_for(g.part, state).is_err());
+        state[i] ^= 1 << 20;
+    }
+}
+
+#[test]
+fn fpb_replacement_prices_actual_f407_sectors_in_both_directions() {
+    use crate::cortex_points::BreakpointHeat;
+    let (part, _) = binding("STM32F407VG").unwrap();
+    let small = 0x08004004;
+    let medium = 0x08010004;
+    let large = 0x08020004;
+    assert_eq!(
+        [small, medium, large].map(|pc| flash::sector_at(part, pc)),
+        [16384, 65536, 131072]
+    );
+    let first = |pc, other, patched| {
+        let mut h = BreakpointHeat::default();
+        h.track(pc);
+        h.track(other);
+        (1..=64).find(|_| {
+            h.hit(pc, true);
+            h.select(part, pc, [other].into_iter(), |_| patched)
+                .is_some()
+        })
+    };
+    assert_eq!(first(large, small, false), Some(4));
+    assert_eq!(first(small, medium, false), Some(6));
+    assert_eq!(first(small, large, false), Some(13));
+    assert_eq!(first(small, large, true), None);
 }
