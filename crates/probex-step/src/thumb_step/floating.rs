@@ -59,6 +59,53 @@ impl Stop {
         let vd = || lane(d, h >> 6 & 1, double);
         let vm = || lane(m, l >> 5 & 1, double);
         match h {
+            // VLDR.16 / VSTR.16 use imm8 * 2 and the low half of Sn.
+            // Never widen a halfword store or assume a PC-relative base.
+            0xed00..=0xedff if h & 32 == 0 && l & 0xf00 == 0x900 => {
+                if self.core.v8_profile() != Some(super::V8Profile::V81)
+                    || n == 15
+                    || v.scalar?[0] >> 8 & 15 != 2
+                {
+                    return None;
+                }
+                let lane = 2 * d + (h >> 6 & 1);
+                let delta = ((l & 255) * 2) as u32;
+                let addr = if h & 128 != 0 {
+                    after[n].checked_add(delta)?
+                } else {
+                    after[n].checked_sub(delta)?
+                };
+                let aligned = addr & !3;
+                if addr & 1 != 0 || !v.sram(aligned, aligned.checked_add(4)?) {
+                    return None;
+                }
+                if !load {
+                    if !v.exact_store {
+                        return None;
+                    }
+                    after[15] = next;
+                    return Some(FlashStep::Narrow {
+                        store: addr,
+                        width: 2,
+                        value: s[lane] & 0xffff,
+                        step: super::Step {
+                            after,
+                            writes: vec![(15, next)],
+                        },
+                    });
+                }
+                let Some((base, words)) = &v.words else {
+                    return Some(FlashStep::Read {
+                        read: aligned,
+                        count: 1,
+                    });
+                };
+                if *base != aligned || words.len() != 1 {
+                    return None;
+                }
+                put(lane, (words[0] >> ((addr & 2) * 8)) & 0xffff);
+            }
+
             0xeef1 if l & 0xfff == 0xa10 => {
                 if d == 15 {
                     after[16] = (after[16] & 0x0fffffff) | (fp.fpscr & 0xf0000000);

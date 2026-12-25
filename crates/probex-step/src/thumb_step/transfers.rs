@@ -8,10 +8,15 @@ pub(super) fn contains([base, size]: [u32; 2], start: u32, end: u32) -> bool {
 
 impl FlashView {
     pub(super) fn sram(&self, start: u32, end: u32) -> bool {
-        // Restrict debug bus substitution to ordinary SRAM, excluding
-        // bit-band aliases, peripherals, and regions outside the loader map.
+        // Only validated v8.1-M scalar views can use mapped SRAM beyond
+        // the conservative legacy limit (possible bit-band aliases).
         start >= 0x2000_0000
-            && end <= 0x2200_0000
+            && end
+                <= if self.scalar.is_some() {
+                    0x4000_0000
+                } else {
+                    0x2200_0000
+                }
             && self.ram.iter().any(|&region| contains(region, start, end))
     }
     pub(super) fn stack(&self, old: u32, new: u32) -> Option<()> {

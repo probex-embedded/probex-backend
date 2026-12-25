@@ -139,7 +139,7 @@ pub struct FlashView {
     pub exact_store: bool,
     /// Optional core feature evidence for DSP and execution domain checks.
     pub isar3: Option<u32>,
-    /// Debug authentication and current domain on Baseline.
+    /// Debug authentication evidence for Baseline and Secure Armv8.1-M.
     pub auth: Option<u32>,
     /// Vector feature and execution control snapshot for v8.1-M.
     pub scalar: Option<[u32; 2]>,
@@ -545,11 +545,18 @@ impl Stop {
             // Only an owned BKPT with explicit scalar context. Never infer
             // this from a bare PC snapshot or from clear LOB alone.
             let [mvfr1, special] = view.scalar?;
-            if view.secure
-                || self.core.pfr1 != Some(0x200)
-                || view.dscsr & 0x10003 != 0
+            let domain = if view.secure {
+                self.core.pfr1 == Some(0x230)
+                    && view.dscsr & 0x10003 == 0x10000
+                    && view.auth.is_some_and(|status| status & 0x30 == 0x30)
+                    && view.special == Some(special)
+            } else {
+                self.core.pfr1 == Some(0x200) && view.dscsr & 0x10003 == 0
+            };
+            if !domain
                 || (mvfr1 >> 8) & 15 > 2
-                || special & 0xf800_0000 != 0
+                || special & 0xf000_0000 != 0
+                || special & 0x0800_0000 != 0 && (!view.secure || special & 0x0400_0000 == 0)
                 || self.regs[16] & 0x0600fc00 != 0
                 || view.guards != 0
             {
@@ -571,6 +578,9 @@ impl Stop {
             }
             self.core.access()
         };
+        if view.scalar.is_some() && self.core.v8_profile() != Some(V8Profile::V81) {
+            return None;
+        }
         if view.live != 0xbe00
             || self.dhcsr & 0x027f_0007 != 0x30003 | (u32::from(view.secure) << 20)
             || self.dfsr != 2
@@ -1199,6 +1209,43 @@ mod tests {
         });
         (s, v)
     }
+    #[test]
+    fn v81_fp16_uses_halfword_offsets_and_exact_stores() {
+        let (mut s, mut v) = fp_case(0xedd1, 0x1901);
+        s.core = Core {
+            cpuid: 0x411fd231,
+            pfr1: Some(0x230),
+        };
+        v.scalar = Some([0x12100211, 0x0c000000]);
+        v.auth = Some(0xff);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x20000200,
+                count: 1
+            })
+        ));
+        v.words = Some((0x20000200, vec![0xabcd5678]));
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (67, 0xabcd));
+        s.instruction = 0xed41;
+        assert!(s.plan_flash(&v).is_none());
+        v.exact_store = true;
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Narrow {
+                width: 2,
+                store: 0x200001fe,
+                value: 3,
+                ..
+            })
+        ));
+        s.regs[1] += 1;
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[1] -= 1;
+        v.scalar = Some([0x100, 0x0c000000]);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
     fn fp_plan(s: &Stop, v: &FlashView) -> MemStep {
         let Some(FlashStep::Memory(p)) = s.plan_flash(v) else {
             panic!("no FP plan {:04x} {:?}", s.instruction, s.wide)
@@ -1427,6 +1474,87 @@ mod tests {
             ..Default::default()
         };
         (s, v)
+    }
+
+    #[test]
+    fn secure_v81_scalar_requires_authenticated_owned_stop() {
+        let (mut s, mut v) = flash_case(0x2007);
+        s.core.pfr1 = Some(0x230);
+        v.auth = Some(0xff);
+        v.special = Some(0);
+        v.scalar = Some([0x12100211, 0]);
+        v.dscsr = 0x30000;
+        v.ram = vec![[0x22000000, 0x10000]];
+        s.regs[1] = 0x22000200;
+        for cpuid in [0x630fd240, 0x410fd220, 0x411fd231] {
+            s.core.cpuid = cpuid;
+            s.instruction = 0x2007;
+            assert_eq!(registers(&s, &v)[0], 7);
+            for bad in [
+                FlashView {
+                    auth: None,
+                    ..v.clone()
+                },
+                FlashView {
+                    auth: Some(0x23),
+                    ..v.clone()
+                },
+                FlashView {
+                    dscsr: 0,
+                    ..v.clone()
+                },
+                FlashView {
+                    dscsr: 0x10001,
+                    ..v.clone()
+                },
+                FlashView {
+                    scalar: Some([0x200, 0x10000000]),
+                    special: Some(0x10000000),
+                    ..v.clone()
+                },
+                FlashView {
+                    guards: 1,
+                    ..v.clone()
+                },
+                FlashView {
+                    special: Some(1),
+                    ..v.clone()
+                },
+                FlashView {
+                    live: 0,
+                    ..v.clone()
+                },
+            ] {
+                assert!(s.plan_flash(&bad).is_none());
+            }
+            s.instruction = 0x6808;
+            for base in [0x20000000, 0x24000000, 0x30000000, 0x38000000, 0x40000000] {
+                s.regs[1] = base;
+                assert!(s.plan_flash(&v).is_none());
+                let mapped = FlashView {
+                    ram: vec![[base, 4]],
+                    ..v.clone()
+                };
+                assert_eq!(
+                    matches!(s.plan_flash(&mapped), Some(FlashStep::Read { .. })),
+                    base < 0x40000000
+                );
+            }
+            s.regs[1] = 0x22000200;
+            assert!(matches!(
+                s.plan_flash(&v),
+                Some(FlashStep::Read {
+                    read: 0x22000200,
+                    count: 1
+                })
+            ));
+            s.instruction = 0x6008;
+            assert!(matches!(s.plan_flash(&v), Some(FlashStep::Memory(_))));
+            s.instruction = 0xf3bf;
+            s.wide = Some(0x8f5f);
+            assert!(s.plan_flash(&v).is_none());
+            s.wide = None;
+        }
     }
 
     #[test]
