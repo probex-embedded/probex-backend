@@ -52,7 +52,7 @@ impl Arm<'_> {
         let half = |arm: &mut Self, a: u32| -> Result<u16, String> {
             Ok((arm.word(a & !3)? >> ((a & 2) * 8)) as u16)
         };
-        let view = FlashView {
+        let mut view = FlashView {
             code: [g.start(), g.base + g.size - g.start()],
             ram: g.ram,
             scratch: g.scratch,
@@ -60,6 +60,7 @@ impl Arm<'_> {
             guards: self.word(0xe000ed94)? & 1 | self.word(0xe000edfc)? & (1 << 24),
             dscsr: if g.secure { self.word(0xe000ee08)? } else { 0 },
             live: half(self, pc)?,
+            ..Default::default()
         };
         if view.live != 0xbe00 {
             return Err("Missing live Flash breakpoint".into());
@@ -76,11 +77,42 @@ impl Arm<'_> {
         } else {
             None
         };
-        let reads: [Reg; 17] = std::array::from_fn(|i| Reg::Read(i as u8));
-        let regs = self
-            .regs(&reads)?
+        // Capture CONTROL and both possible stack limits in the same batch
+        // as the integer registers. Ordinary ALU operations need neither.
+        let data = matches!(instruction,0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xe9ff|0xf800..=0xf9ff);
+        let stack = matches!(instruction,0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xe8ad|0xe8bd|0xe92d|0xe93d);
+        let limits =
+            stack && core.v8_profile() == Some(probex_step::thumb_step::V8Profile::Mainline);
+        let mut reads: Vec<_> = (0..17).map(Reg::Read).collect();
+        if data {
+            reads.push(Reg::Read(20));
+        }
+        if limits {
+            let first = if view.secure { 28 } else { 30 };
+            reads.extend([Reg::Read(first), Reg::Read(first + 1)]);
+        }
+        let captured = self.regs(&reads)?;
+        if captured.len() != reads.len() {
+            return Err("Incomplete register capture".into());
+        }
+        let regs = captured[..17]
             .try_into()
             .map_err(|_| "Incomplete register capture")?;
+        // The debug bus bypasses CPU permission checks. Require privileged
+        // little-endian access and both MPU banks disabled in Secure mode.
+        if data
+            && view.guards == 0
+            && j.identity[4] & 0x8000 == 0
+            && captured[17] & (1 << 24) == 0
+            && (!view.secure || self.word(0xe002_ed94)? & 1 == 0)
+        {
+            view.simulate_memory = true;
+            view.stack_limit = Some(if limits {
+                captured[18 + ((captured[17] >> 25) & 1) as usize]
+            } else {
+                0
+            });
+        }
         let stop = Stop {
             pc,
             instruction,
@@ -92,11 +124,55 @@ impl Arm<'_> {
             regs,
             icsr: self.word(0xe000_ed04)?,
         };
-        let Some(plan) = stop.plan_flash(&view) else {
+        let mut plan = stop.plan_flash(&view);
+        if let Some(FlashStep::Read { read, count }) = plan {
+            // A literal overlapping a patched instruction must be fetched
+            // in the original hardware context.
+            if j.addresses
+                .iter()
+                .any(|&a| a >= read && a < read + count * 4)
+            {
+                return Ok(None);
+            }
+            let mut data = vec![0; count as usize * 4];
+            self.debug_memory(read, &mut data, true)?;
+            view.words = Some((
+                read,
+                data.chunks_exact(4)
+                    .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+                    .collect(),
+            ));
+            plan = stop.plan_flash(&view);
+        }
+        let Some(plan) = plan else {
             return Ok(None);
         };
         let plan = match plan {
             FlashStep::Registers(plan) => plan,
+            FlashStep::Read { .. } => return Err("Incomplete Thumb read plan".into()),
+            FlashStep::Memory(step) => {
+                if let Some(first) = step.mem_writes.first() {
+                    let mut data = Vec::new();
+                    for w in &step.mem_writes {
+                        if w.address != first.address + data.len() as u32 {
+                            return Err("Noncontiguous Thumb store".into());
+                        }
+                        data.extend_from_slice(&w.value.to_le_bytes());
+                    }
+                    self.debug_memory(first.address, &mut data, false)?;
+                    let mut check = vec![0; data.len()];
+                    self.debug_memory(first.address, &mut check, true)?;
+                    if check != data {
+                        return Err(
+                            "Unconfirmed Thumb store. Inspect memory before resuming".into()
+                        );
+                    }
+                }
+                probex_step::thumb_step::Step {
+                    after: step.after,
+                    writes: step.reg_writes,
+                }
+            }
             FlashStep::Ram {
                 scratch,
                 opcode,
@@ -140,7 +216,7 @@ impl Arm<'_> {
         let writes: Vec<_> = plan.writes.iter().map(|&(i, v)| Reg::Write(i, v)).collect();
         self.regs(&writes)?;
         self.write_word(DFSR, 2)?;
-        if self.regs(&reads)? != plan.after || self.word(DFSR)? & 31 != 0 {
+        if self.regs(&reads[..17])? != plan.after || self.word(DFSR)? & 31 != 0 {
             return Err("Unconfirmed displaced step. Inspect registers before resuming".into());
         }
         Ok(Some(plan.after[15]))

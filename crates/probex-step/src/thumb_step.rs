@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Register-only Cortex-M Thumb instruction stepping planner.
+//! Cortex-M Thumb instruction stepping planner.
 //!
 //! Narrow 16-bit forms are supported on ARMv6-M and ARMv7-M cores; wide 32-bit
 //! forms additionally require a Mainline core without Security extensions.
 //! Callers must establish ownership of the comparator or live SRAM `BKPT` and
 //! must never retry on the CPU once a register write has been dispatched.
+
+mod integer;
+mod transfers;
 
 const N: u32 = 1 << 31;
 const Z: u32 = 1 << 30;
@@ -120,6 +123,13 @@ pub struct FlashView {
     pub code: [u32; 2],
     /// Writable SRAM intervals.
     pub ram: Vec<[u32; 2]>,
+    /// Caller proved privileged data access in the active debug view.
+    #[serde(default)]
+    pub simulate_memory: bool,
+    /// Active stack limit, required for stack writeback.
+    pub stack_limit: Option<u32>,
+    /// Exact address and contiguous words requested by a prior plan.
+    pub words: Option<(u32, Vec<u32>)>,
     /// Temporary executable word in the loader workspace.
     pub scratch: Option<u32>,
     /// Secure debug view required.
@@ -138,6 +148,15 @@ pub struct FlashView {
 pub enum FlashStep {
     /// Register-only simulation.
     Registers(Step),
+    /// Fetch the requested words and replan before committing any side effects.
+    Read {
+        /// First aligned address.
+        read: u32,
+        /// Number of consecutive words.
+        count: u32,
+    },
+    /// Validated data and register effects, committed in that order.
+    Memory(MemStep),
     /// Execute exactly once at the scratch address.
     Ram {
         /// Temporary aligned word.
@@ -182,7 +201,7 @@ pub struct Step {
 }
 
 /// One aligned 32-bit memory store planned by [`Stop::plan_with_memory`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemWrite {
     pub address: u32,
     pub value: u32,
@@ -190,7 +209,7 @@ pub struct MemWrite {
 
 /// Register and memory writes planned for a common Cortex-M instruction
 /// (including function-prologue/epilogue `push`/`pop` and SP/PC-relative loads/stores).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct MemStep {
     pub after: [u32; 17],
     pub reg_writes: Vec<(u8, u32)>,
@@ -250,7 +269,7 @@ fn taken(cond: u32, f: u32) -> bool {
 pub fn needs_suffix(h: u16) -> bool {
     // 0xf000..=0xf7ff covers BL, B.W, B<cond>.W, MOVW/MOVT, ADDW/SUBW,
     // and Thumb-2 modified-immediate data-processing instructions.
-    h & 0xf800 == 0xf000 || h & 0xfe00 == 0xea00
+    h & 0xf800 == 0xf000 || h & 0xfe00 == 0xea00 || h & 0xfe00 == 0xfa00
 }
 
 fn thumb_expand_imm_c(imm12: u32, carry_in: bool) -> (u32, bool) {
@@ -492,7 +511,6 @@ impl Stop {
             || !code.contains(&self.pc)
             || self.regs[15] != self.pc
             || self.icsr & 0x941f_f1ff != 0
-            || matches!(self.instruction, 0x4700..=0x47ff)
         {
             return None;
         }
@@ -501,11 +519,24 @@ impl Stop {
         if !code.contains(&next) {
             return None;
         }
-        if !needs_suffix(self.instruction) || self.wide? & 0x8000 == 0 {
-            if let Some(step) = self.decode(access) {
-                return (code.contains(&step.after[15]) && step.after[13..15] == self.regs[13..15])
-                    .then_some(FlashStep::Registers(step));
+        if let Some(step) = self.decode(access) {
+            // Only ordinary in-bank calls and branches. Do not synthesize a
+            // security transition or an exception return.
+            let link = matches!(h, 0x4780..=0x47ff)
+                || h & 0xf800 == 0xf000 && self.wide? & 0xd000 == 0xd000;
+            return (code.contains(&step.after[15])
+                && step.after[13] == self.regs[13]
+                && (link || step.after[14] == self.regs[14]))
+                .then_some(FlashStep::Registers(step));
+        }
+        if view.simulate_memory && view.guards == 0 && self.ccr & (1 << 18) == 0 {
+            if let Some(plan) = self.transfer(view, access, next) {
+                return Some(plan);
             }
+        }
+        // Do not retry a rejected stack update at a relocated PC.
+        if view.simulate_memory && matches!(h,0xb400..=0xb5ff|0xbc00..=0xbdff) {
+            return None;
         }
         // Only position-independent transfers. Let the processor perform the
         // actual load, store or stack update under its own privilege and limits.
@@ -593,7 +624,9 @@ impl Stop {
                     if access != Access::Wide {
                         return None;
                     }
-                    if h & 0xfa00 == 0xf000 && low & 0x8000 == 0 {
+                    if h & 0xfe00 == 0xfa00 || matches!(h & 0xfff0, 0xf340 | 0xf360 | 0xf3c0) {
+                        integer::execute(&mut r, h, u32::from(low), self.ccr)?;
+                    } else if h & 0xfa00 == 0xf000 && low & 0x8000 == 0 {
                         wide_mod_imm(&mut r, &mut f, h, low)?;
                     } else {
                         wide_step(&mut r, &mut f, h, low)?;
@@ -695,6 +728,7 @@ impl Stop {
                 }
             }
             0xa000..=0xa7ff => r[((h >> 8) & 7) as usize] = ((pc + 4) & !3) + ((h & 255) << 2),
+            0xa800..=0xafff => r[((h >> 8) & 7) as usize] = r[13].wrapping_add((h & 255) << 2),
             0xb200..=0xb2ff => {
                 r[d] = match (h >> 6) & 3 {
                     0 => b as i16 as u32,
@@ -912,6 +946,192 @@ mod tests {
         }
     }
 
+    fn flash_case(h: u16) -> (Stop, FlashView) {
+        let mut s = stop(h);
+        s.core = Core {
+            cpuid: 0x410fd210,
+            pfr1: Some(0x210),
+        };
+        s.dhcsr = 0x130003;
+        s.regs[13] = 0x20001000;
+        s.regs[1] = 0x20000200;
+        let v = FlashView {
+            code: [0x08000000, 0x10000],
+            ram: vec![[0x20000000, 0x2000]],
+            simulate_memory: true,
+            stack_limit: Some(0x20000800),
+            secure: true,
+            dscsr: 1 << 16,
+            live: 0xbe00,
+            ..Default::default()
+        };
+        (s, v)
+    }
+
+    #[test]
+    fn thumb2_integer_aliases_and_division_traps() {
+        let (mut s, v) = flash_case(0);
+        s.regs[1] = 0x89a;
+        s.regs[2] = 2;
+        s.regs[3] = 1;
+        for (h, l, expected) in [
+            (0xfbb1, 0xf0f2, 0x44d),
+            (0xfb91, 0xf0f2, 0x44d),
+            (0xfb01, 0xf002, 0x1134),
+            (0xfb01, 0x3002, 0x1135),
+            (0xfb01, 0x3012, 1u32.wrapping_sub(0x1134)),
+            (0xfab1, 0xf081, 20),
+            (0xfa91, 0xf0a1, 0x89au32.reverse_bits()),
+            (0xfa91, 0xf081, 0x9a080000),
+            (0xfa91, 0xf091, 0x9a08),
+            (0xfa91, 0xf0b1, 0xffff9a08),
+            (0xf3c1, 0x1007, 0x89),
+            (0xf341, 0x1007, 0xffffff89),
+            (0xf361, 0x100b, 0x9a0),
+            (0xf36f, 0x100b, 0),
+        ] {
+            s.instruction = h;
+            s.wide = Some(l);
+            let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+                panic!("{h:x} {l:x}")
+            };
+            assert_eq!(p.after[0], expected, "{h:x} {l:x}");
+            assert_eq!(p.after[16], s.regs[16]);
+            assert_eq!(p.writes.last(), Some(&(15, s.pc + 4)));
+        }
+        s.regs[1] = u32::MAX;
+        for (h, high) in [(0xfba1, 1), (0xfb81, u32::MAX), (0xfbe1, 2), (0xfbc1, 0)] {
+            s.instruction = h;
+            s.wide = Some(0x0302);
+            let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+                panic!()
+            };
+            assert_eq!((p.after[0], p.after[3]), (0xfffffffe, high));
+        }
+        s.instruction = 0xfb91;
+        s.wide = Some(0xf0f2);
+        s.regs[2] = 0;
+        s.ccr = 16;
+        assert!(s.plan_flash(&v).is_none());
+        s.ccr = 0;
+        assert!(matches!(s.plan_flash(&v), Some(FlashStep::Registers(_))));
+    }
+
+    #[test]
+    fn flash_calls_and_exception_returns() {
+        let (mut s, v) = flash_case(0xf000);
+        s.wide = Some(0xf808);
+        let Some(FlashStep::Registers(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!((p.after[14], p.after[15]), (s.pc + 5, s.pc + 20));
+        s.instruction = 0x4770;
+        s.wide = None;
+        s.regs[14] = s.pc + 9;
+        assert!(matches!(s.plan_flash(&v), Some(FlashStep::Registers(_))));
+        for a in [0xfffffffd, 0xfeffffff, 0x20001001, s.pc] {
+            s.regs[14] = a;
+            assert!(s.plan_flash(&v).is_none())
+        }
+        s.instruction = 0xbd01;
+        for a in [0xfffffff9, 0x20000001, s.pc] {
+            let mut bad = v.clone();
+            bad.words = Some((s.regs[13], vec![42, a]));
+            assert!(s.plan_flash(&bad).is_none());
+        }
+    }
+
+    #[test]
+    fn simulate_transfers_without_scratch() {
+        let (mut s, mut v) = flash_case(0x4801);
+        for (h, l, addr, val) in [
+            (0x4801, None, 0x08000108, 0x81234567),
+            (0x6808, None, 0x20000200, 0x81234567),
+            (0xf8d1, Some(4), 0x20000204, 0x81234567),
+            (0xf991, Some(3), 0x20000200, 0xffffff81),
+            (0xf8b1, Some(2), 0x20000200, 0x8123),
+        ] {
+            s.instruction = h;
+            s.wide = l;
+            v.words = None;
+            assert!(matches!(s.plan_flash(&v),Some(FlashStep::Read{read,count:1}) if read==addr));
+            v.words = Some((addr, vec![0x81234567]));
+            let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+                panic!()
+            };
+            assert_eq!(p.after[0], val);
+            assert!(p.mem_writes.is_empty());
+        }
+        s.regs[2] = 123;
+        s.regs[3] = 456;
+        for (h, l) in [(0xc10c, None), (0xe8a1, Some(12))] {
+            s.instruction = h;
+            s.wide = l;
+            v.words = None;
+            let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+                panic!()
+            };
+            assert_eq!(p.after[1], s.regs[1] + 8);
+            assert_eq!(
+                p.mem_writes.iter().map(|w| w.value).collect::<Vec<_>>(),
+                [123, 456]
+            );
+            s.instruction = h | if l.is_some() { 16 } else { 0x800 };
+            v.words = Some((s.regs[1], vec![7, 8]));
+            let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+                panic!()
+            };
+            assert_eq!(p.after[1..4], [0x20000208, 7, 8]);
+        }
+        s.instruction = 0xe92d;
+        s.wide = Some(0x4110);
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[13], s.regs[13] - 12);
+        s.instruction = 0xe8bd;
+        s.wide = Some(0x8110);
+        v.words = Some((s.regs[13], vec![1, 2, s.pc + 5]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!((p.after[13], p.after[15]), (s.regs[13] + 12, s.pc + 4));
+    }
+
+    #[test]
+    fn no_debug_bus_substitution_for_unsafe_transfers() {
+        let (mut s, mut v) = flash_case(0xb403);
+        v.stack_limit = Some(s.regs[13]);
+        v.scratch = Some(0x20000100);
+        assert!(s.plan_flash(&v).is_none());
+        v.scratch = None;
+        s.instruction = 0x6808;
+        for a in [0x40000000, 0x22000000, 0x20000002, 0x20002000, u32::MAX] {
+            s.regs[1] = a;
+            assert!(s.plan_flash(&v).is_none())
+        }
+        s.regs[1] = 0x20000000;
+        for bad in [
+            FlashView {
+                guards: 1,
+                ..v.clone()
+            },
+            FlashView {
+                simulate_memory: false,
+                ..v.clone()
+            },
+            FlashView {
+                words: Some((0x20000004, vec![1])),
+                ..v.clone()
+            },
+        ] {
+            assert!(s.plan_flash(&bad).is_none())
+        }
+        for h in [0x7008, 0x8008, 0xc103, 0xbe00, 0xbf30, 0xdf00] {
+            s.instruction = h;
+            assert!(s.plan_flash(&v).is_none())
+        }
+    }
     #[test]
     fn ram_transfer_depends_on_core_and_workspace() {
         let mut stop = stop(0x6808);
