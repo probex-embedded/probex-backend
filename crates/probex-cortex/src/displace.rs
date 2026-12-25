@@ -11,7 +11,7 @@ impl Arm<'_> {
             || len == 4 && addr.is_multiple_of(4)
             || self.ap != g.ap
             || addr < 0x20000000
-            || end > 0x22000000
+            || end > 0x40000000
             || !g
                 .ram
                 .iter()
@@ -19,6 +19,16 @@ impl Arm<'_> {
             || !self.halted()?
         {
             return Err("Invalid narrow SRAM store".into());
+        }
+        if end > 0x22000000 {
+            use probex_step::thumb_step::{Core, V8Profile};
+            let core = Core {
+                cpuid: self.word(0xe000_ed00)?,
+                pfr1: None,
+            };
+            if core.v8_profile() != Some(V8Profile::V81) {
+                return Err("Possible SRAM alias".into());
+            }
         }
         if !addr.is_multiple_of(len) {
             // Split an unaligned SRAM access into aligned beats. Never retry a
@@ -108,7 +118,7 @@ impl Arm<'_> {
         let v81 = profile == Some(V8Profile::V81);
         let mut view = FlashView {
             exact_store: true,
-            auth: if baseline {
+            auth: if baseline || v81 && g.secure {
                 Some(self.word(0xe000_efb8)?)
             } else {
                 None
@@ -149,7 +159,9 @@ impl Arm<'_> {
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
         let floating = matches!(instruction, 0xec00..=0xeeff|0xfe00..=0xfeff)
-            && wide.is_some_and(|l| l & 0xe00 == 0xa00)
+            && wide.is_some_and(|l| {
+                l & 0xe00 == 0xa00 || v81 && instruction & 0xff20 == 0xed00 && l & 0xf00 == 0x900
+            })
             && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
                 || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));
         let data = v81
@@ -217,15 +229,26 @@ impl Arm<'_> {
             });
         }
         if v81 {
-            // BF/BFL can describe a branch point up to PC+30. Fail closed
-            // near sector boundaries or any possible Branch Future prefix.
-            if off < 34
-                || (off - 34..off - 2).step_by(2).any(|i| {
-                    let prefix = u16::from_le_bytes([page[i], page[i + 1]]);
-                    let suffix = u16::from_le_bytes([page[i + 2], page[i + 3]]);
-                    prefix & 0xf800 == 0xf000 && prefix & 0x780 != 0 && suffix & 0xd001 == 0xc001
-                })
-            {
+            // BF/BFL may affect PC from up to 34 bytes earlier. A sector
+            // boundary is not a code boundary. Never trust an unknown BKPT
+            // from another journal as the original instruction.
+            let mut window = [0u8; 34];
+            let missing = 34usize.saturating_sub(off);
+            if missing > 0 {
+                if pc.saturating_sub(view.code[0]) < 34 {
+                    return Ok(None);
+                }
+                self.debug_memory(pc - 34, &mut window[..missing], true)?;
+                if window[..missing].chunks_exact(2).any(|h| h[1] == 0xbe) {
+                    return Ok(None);
+                }
+            }
+            window[missing..].copy_from_slice(&page[off.saturating_sub(34)..off]);
+            if window.windows(4).step_by(2).any(|w| {
+                let prefix = u16::from_le_bytes([w[0], w[1]]);
+                let suffix = u16::from_le_bytes([w[2], w[3]]);
+                prefix & 0xf800 == 0xf000 && prefix & 0x780 != 0 && suffix & 0xd001 == 0xc001
+            }) {
                 return Ok(None);
             }
             view.scalar = Some([self.word(0xe000_ef44)?, captured[17]]);
