@@ -4,6 +4,10 @@ use super::arm::check_arm_basic;
 use super::{ArmCoreStatus, Session};
 use crate::errors::{FirmwareStatus, ProberError};
 use crate::protocol::TUNNEL_ARM;
+use crate::wire::{Apv2Action, Apv2Stop};
+use probex_proto::{
+    NativeDebugOperation, ARM_NATIVE_APV2 as APV2, ARM_NATIVE_STEP_REGISTERS as STEP_REGS,
+};
 
 const NATIVE: u8 = 0x0e;
 
@@ -13,6 +17,21 @@ pub struct ArmNativeCapabilities {
     pub tracked_points: u8,
     pub max_wait_ms: u8,
     pub actions: u32,
+}
+
+impl ArmNativeCapabilities {
+    /// Same operation vocabulary as the target-independent Control 0x2A catalog.
+    pub fn operations(&self) -> Vec<NativeDebugOperation> {
+        NativeDebugOperation::cortex_m(self.actions)
+    }
+
+    pub fn supports_apv2_core(&self) -> bool {
+        self.actions & (1 << APV2) != 0
+    }
+
+    pub fn supports_step_with_registers(&self) -> bool {
+        self.actions & (1 << STEP_REGS) != 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -119,8 +138,9 @@ fn receipt(
     let word = |offset| u32::from_le_bytes(response[offset..offset + 4].try_into().unwrap());
     let action = response[2];
     let flags = response[5];
-    if expected.map_or(!matches!(action, 2..=4 | 7..=8), |code| action != code)
-        || flags & !0x0f != 0
+    if expected.map_or(!matches!(action, 2..=4 | 7..=8 | STEP_REGS), |code| {
+        action != code
+    }) || flags & !0x0f != 0
         || (flags & 8 != 0 && flags & 4 == 0)
         || word(6) != token
     {
@@ -148,7 +168,229 @@ fn receipt(
     })
 }
 
+const RECEIPT_BYTES: usize = 32;
+const PREFIX_BYTES: usize = 2; // opcode and status
+const REG_OFFSET: usize = PREFIX_BYTES + RECEIPT_BYTES;
+const STEP_BODY_BYTES: usize = RECEIPT_BYTES + 17 * 4;
+
+const READ_REGS: u8 = 12;
+
+// The probe reserves up to 500 ms of wire time in addition to the control wait.
+fn fits_wire_budget(clock: u32, clocks: u32) -> bool {
+    u64::from(clock) * 500 >= u64::from(clocks) * 1000
+}
+
+fn apv2_request(base: u64, clock: u32, action: Apv2Action, token: u32) -> Vec<u8> {
+    use Apv2Action::*;
+    let (code, wait, arg) = match action {
+        Status => (1, 0, 0),
+        Halt => (2, 0, 0),
+        Resume => (3, 0, 0),
+        Step => (4, 0, 0),
+        Wait { after, wait_ms } => (5, wait_ms, after),
+        StepRegisters => (STEP_REGS, 0, 0),
+        Registers => (READ_REGS, 0, 0),
+    };
+    let mut bytes = header(APV2, code, wait, clock, token, arg);
+    bytes.extend_from_slice(&base.to_le_bytes());
+    bytes
+}
+
+fn parse_stop(response: &[u8], action: u8, token: u32) -> Result<Apv2Stop, ProberError> {
+    let r = receipt(
+        &response[..response.len().min(REG_OFFSET)],
+        Some(action),
+        token,
+    )?;
+    if r.status != FirmwareStatus::Ok || r.cleanup != FirmwareStatus::Ok {
+        return Err(ProberError::ArmNativeFailed { receipt: r });
+    }
+    let invalid = || ProberError::Protocol("invalid Cortex-M stop response".into());
+    let core = r.core.ok_or_else(invalid)?;
+    let registers = if matches!(action, STEP_REGS | READ_REGS) {
+        if response.len() != PREFIX_BYTES + STEP_BODY_BYTES
+            || !core.halted
+            || r.stop_id.is_none()
+            || (action == STEP_REGS && (!r.command_attempted || !r.command_accepted))
+        {
+            return Err(invalid());
+        }
+        let mut regs = [0; 17];
+        for (reg, bytes) in regs.iter_mut().zip(response[REG_OFFSET..].chunks_exact(4)) {
+            *reg = u32::from_le_bytes(bytes.try_into().unwrap());
+        }
+        if r.pc != Some(regs[15]) {
+            return Err(invalid());
+        }
+        Some(regs)
+    } else {
+        if response.len() != REG_OFFSET
+            || (matches!(action, 2 | 4 | 5) && !core.halted)
+            || (action == 4 && (!r.command_attempted || !r.command_accepted))
+        {
+            return Err(invalid());
+        }
+        None
+    };
+    Ok(Apv2Stop {
+        receipt: r,
+        core,
+        registers,
+    })
+}
+
+fn step_registers(response: &[u8], token: u32) -> Result<(ArmCoreStatus, [u32; 17]), ProberError> {
+    let stop = parse_stop(response, STEP_REGS, token)?;
+    Ok((
+        stop.core,
+        stop.registers
+            .ok_or_else(|| ProberError::Protocol("missing step registers".into()))?,
+    ))
+}
+
 impl Session {
+    fn next_native_token(&mut self) -> Result<u32, ProberError> {
+        self.arm_native.token =
+            self.arm_native.token.checked_add(1).ok_or_else(|| {
+                ProberError::Protocol("Cortex-M native token space exhausted".into())
+            })?;
+        Ok(self.arm_native.token)
+    }
+
+    /// None is exclusively a preflight outcome. Never replay a failed mutation.
+    pub fn try_apv2_core(
+        &mut self,
+        clock: u32,
+        base: u64,
+        action: Apv2Action,
+    ) -> Result<Option<Apv2Stop>, ProberError> {
+        use Apv2Action::*;
+        if base & 4095 != 0 || base >> 52 != 0 {
+            return Err(ProberError::InvalidArgument {
+                reason: "invalid APv2 component base".into(),
+            });
+        }
+        let snapshot = matches!(action, Registers | StepRegisters);
+        let words = if snapshot { 68 } else { 16 };
+        let required = if snapshot {
+            STEP_BODY_BYTES
+        } else {
+            RECEIPT_BYTES
+        };
+        // One MEM-AP setup followed by TAR, DRW, RDBUFF and CTRL/STAT per word.
+        let clocks = (27 + words * 4) * 512;
+        if !fits_wire_budget(clock, clocks) || self.transport.max_payload() < required {
+            return Ok(None);
+        }
+        let Some(caps) = self.arm_native_capabilities()? else {
+            return Ok(None);
+        };
+        if !caps.supports_apv2_core() {
+            return Ok(None);
+        }
+        if let Wait { wait_ms, .. } = action {
+            if wait_ms == 0 || wait_ms > u16::from(caps.max_wait_ms) {
+                return Err(ProberError::InvalidArgument {
+                    reason: "invalid APv2 wait window".into(),
+                });
+            }
+        }
+        let token = if matches!(action, Halt | Resume | Step | StepRegisters) {
+            self.next_native_token()?
+        } else {
+            0
+        };
+        let payload = apv2_request(base, clock, action, token);
+        let result = self
+            .transport
+            .exchange(TUNNEL_ARM, &payload)
+            .map_err(ProberError::from)
+            .and_then(|response| parse_stop(&response, payload[2], token));
+        match result {
+            Ok(stop) => {
+                self.state = if stop.core.halted {
+                    probex_proto::TargetState::Halted
+                } else {
+                    probex_proto::TargetState::Running
+                };
+                Ok(Some(stop))
+            }
+            Err(e)
+                if token != 0
+                    && !matches!(
+                        e,
+                        ProberError::ArmNativeFailed { .. } | ProberError::FirmwareError { .. }
+                    ) =>
+            {
+                Err(ProberError::ArmNativeUnknown {
+                    token,
+                    message: e.to_string(),
+                })
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn arm_apv2_result(
+        &mut self,
+        base: u64,
+        token: u32,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        self.require_initialized()?;
+        if token == 0 || base & 4095 != 0 || base >> 52 != 0 {
+            return Err(ProberError::InvalidArgument {
+                reason: "invalid APv2 receipt address or token".into(),
+            });
+        }
+        if !self
+            .arm_native_capabilities()?
+            .is_some_and(|caps| caps.supports_apv2_core())
+        {
+            return Err(ProberError::InvalidState {
+                reason: "firmware lacks APv2 core operations".into(),
+            });
+        }
+        let mut bytes = header(APV2, 9, 0, 0, token, 0);
+        bytes.extend_from_slice(&base.to_le_bytes());
+        let response = self.transport.exchange(TUNNEL_ARM, &bytes)?;
+        receipt(&response, None, token)
+    }
+
+    /// APv1 action 10. None means no step was issued. Never retry a failed mutation.
+    pub fn try_step_registers(
+        &mut self,
+        clock: u32,
+        ap: u8,
+    ) -> Result<Option<(ArmCoreStatus, [u32; 17])>, ProberError> {
+        if !fits_wire_budget(clock, 68 * 12 * 512)
+            || self.transport.max_payload() < STEP_BODY_BYTES
+            || !self
+                .arm_native_capabilities()?
+                .is_some_and(|caps| caps.supports_step_with_registers())
+        {
+            return Ok(None);
+        }
+        let token = self.next_native_token()?;
+        let result = self
+            .transport
+            .exchange(TUNNEL_ARM, &header(STEP_REGS, ap, 0, clock, token, 0))
+            .map_err(ProberError::from)
+            .and_then(|response| step_registers(&response, token));
+        match result {
+            Ok(snapshot) => {
+                self.state = probex_proto::TargetState::Halted;
+                Ok(Some(snapshot))
+            }
+            Err(e @ (ProberError::ArmNativeFailed { .. } | ProberError::FirmwareError { .. })) => {
+                Err(e)
+            }
+            Err(e) => Err(ProberError::ArmNativeUnknown {
+                token,
+                message: e.to_string(),
+            }),
+        }
+    }
+
     /// Discover the native command without accessing the target.
     pub fn arm_native_capabilities(
         &mut self,
@@ -204,10 +446,7 @@ impl Session {
             });
         }
         let token = if matches!(action, 2..=4 | 7..=8) {
-            self.arm_native.token = self.arm_native.token.checked_add(1).ok_or_else(|| {
-                ProberError::Protocol("Cortex-M native token space exhausted".into())
-            })?;
-            self.arm_native.token
+            self.next_native_token()?
         } else {
             0
         };
@@ -273,6 +512,38 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apv2_preserves_component_and_wire_clock() {
+        for base in [0, 0x9000, 0x1_0000_4000, 0xffff_ffff_ff000] {
+            for hz in [1_000_000, 4_000_000, 16_000_000] {
+                let b = apv2_request(base, hz, Apv2Action::StepRegisters, 42);
+                assert_eq!(&b[..3], &[NATIVE, APV2, STEP_REGS]);
+                assert_eq!(&b[5..9], &hz.to_le_bytes());
+                assert_eq!(&b[17..], &base.to_le_bytes());
+            }
+        }
+    }
+
+    #[test]
+    fn step_snapshot_checks_stop_token_pc_and_complete_payload() {
+        let mut frame = vec![NATIVE, 0, STEP_REGS, 0, 0, 15];
+        for word in [7_u32, 0x411fd210, 1, 0x30003, 1, 15, 0]
+            .into_iter()
+            .chain(0..17)
+        {
+            frame.extend_from_slice(&word.to_le_bytes());
+        }
+        assert_eq!(step_registers(&frame, 7).unwrap().1[16], 16);
+        assert!(step_registers(&frame, 8).is_err());
+        assert!(step_registers(&frame[..101], 7).is_err());
+        assert_eq!(receipt(&frame[..34], None, 7).unwrap().action, STEP_REGS);
+        for offset in [5, 14, 20, 26, 94] {
+            let mut broken = frame.clone();
+            broken[offset] = 0;
+            assert!(step_registers(&broken, 7).is_err());
+        }
+    }
 
     #[test]
     fn arm_native_preserves_stop_identity_and_mutation_token() {

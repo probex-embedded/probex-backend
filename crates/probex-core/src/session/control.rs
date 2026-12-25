@@ -599,6 +599,7 @@ impl Session {
             const HART_RUN_CONTROL: u128 = 1 << 6;
             p.operations.retain(|op| {
                 let required = match op {
+                    StepWithRegisters | Apv2Core => return false,
                     CoreStatus | Halt | Step | Resume => HART_RUN_CONTROL,
                     WaitForStop => u128::from(CAP_WAIT_HART_STOP),
                     DmReadv => CAP_DM_READV,
@@ -1024,12 +1025,42 @@ mod tests {
     }
 
     #[test]
+    fn native_catalog_reports_only_advertised_arm_extensions() {
+        use NativeDebugOperation::{Apv2Core, StepWithRegisters};
+        for mask in [0x3feu32, 0x7fe, 0xbfe, 0xffe] {
+            let mut reply = vec![OP_GET_NATIVE_DEBUG_CAPS, 0, 1, 12, 3, 0];
+            reply.extend(mask.to_le_bytes());
+            reply.extend(0xffffu32.to_le_bytes());
+            let caps = control_reply_session(OP_GET_NATIVE_DEBUG_CAPS, reply)
+                .native_debug_capabilities()
+                .unwrap()
+                .unwrap();
+            let native = crate::ArmNativeCapabilities {
+                tracked_cores: 8,
+                tracked_points: 16,
+                max_wait_ms: 20,
+                actions: mask,
+            };
+            for link in [3, 4] {
+                let ops = caps.operations_on(link);
+                assert_eq!(ops, native.operations());
+                assert_eq!(
+                    ops.contains(&StepWithRegisters),
+                    native.supports_step_with_registers()
+                );
+                assert_eq!(ops.contains(&Apv2Core), native.supports_apv2_core());
+            }
+            assert_eq!(caps.operations_on(1), NativeDebugOperation::rv32(0xffff));
+        }
+    }
+
+    #[test]
     fn native_catalog_limits_arm_to_the_attached_wire() {
         use NativeDebugTransport::{ArmJtag, ArmSwd};
         for active in [ArmSwd, ArmJtag] {
             for mask in [4, 8, 12] {
                 let mut reply = vec![OP_GET_NATIVE_DEBUG_CAPS, 0, 1, mask, 3, 0];
-                reply.extend(0x3feu32.to_le_bytes());
+                reply.extend(0xffeu32.to_le_bytes());
                 reply.extend(0x7fu32.to_le_bytes());
                 let mut session = control_reply_session(OP_GET_NATIVE_DEBUG_CAPS, reply);
                 if active == ArmSwd {
@@ -1047,6 +1078,12 @@ mod tests {
                     .unwrap();
                 assert!(caps.rv32.is_none());
                 let expected = (mask & (1 << (active as u8 - 1)) != 0).then_some(vec![active]);
+                if expected.is_some() {
+                    assert_eq!(
+                        caps.operations_on(active as u8),
+                        NativeDebugOperation::cortex_m(0xffe)
+                    );
+                }
                 assert_eq!(caps.cortex_m.map(|p| p.transports), expected);
                 session.release_transport().unwrap();
                 assert!(session

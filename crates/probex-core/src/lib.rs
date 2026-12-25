@@ -88,6 +88,6 @@ pub use usb::{
     ProbeInfo, SbaDmaData, TransportError, TransportMetrics, TunnelTransport, CAPTURE_IN_TRANSFERS,
     PID, VID,
 };
-pub use wire::{CortexWire, MockCortexWire};
+pub use wire::{Apv2Action, Apv2Stop, CortexWire, MockCortexWire};
 
 pub use probex_proto::{ExactMemoryReceipt, ExactMemoryStage, EXACT_MEMORY_MAX_BYTES};

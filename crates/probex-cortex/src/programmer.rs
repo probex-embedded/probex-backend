@@ -3,6 +3,7 @@
 use std::{borrow::Cow, collections::BTreeMap, time::Duration};
 
 use probex_core::clock::{self as thread, Instant};
+use probex_core::wire::Apv2Action;
 #[cfg(test)]
 use probex_core::Session;
 use probex_core::{
@@ -1721,11 +1722,26 @@ impl<'a> Arm<'a> {
         }
     }
 
+    fn apv2_core(
+        &mut self,
+        action: Apv2Action,
+    ) -> Result<Option<probex_core::wire::Apv2Stop>, String> {
+        let Some(base) = self.dfp_ports.apv2 else {
+            return Ok(None);
+        };
+        self.wire
+            .arm_apv2_core(self.clock, base, action)
+            .map_err(error)
+    }
+
     pub fn halt(&mut self) -> Result<(), String> {
         if self.dfp_ports.apv2.is_some() {
+            if self.apv2_core(Apv2Action::Halt)?.is_some() {
+                return Ok(());
+            }
             self.write_word(DHCSR, 0xa05f_0003)?;
             return self.wait_core(1 << 17);
-        }
+        };
         self.wire
             .arm_core_halt(self.clock, self.ap)
             .map(|_| ())
@@ -1796,6 +1812,19 @@ impl<'a> Arm<'a> {
         const DCRSR: u32 = DHCSR + 4;
         const DCRDR: u32 = DHCSR + 8;
         if self.dfp_ports.apv2.is_some() {
+            if ops.len() == 17
+                && ops
+                    .iter()
+                    .enumerate()
+                    .all(|(i, op)| matches!(op, Reg::Read(r) if usize::from(*r) == i))
+            {
+                if let Some(stop) = self.apv2_core(Apv2Action::Registers)? {
+                    return Ok(stop
+                        .registers
+                        .ok_or("missing APv2 core registers")?
+                        .to_vec());
+                }
+            }
             if !self.halted()? {
                 return Err("Cortex core must be halted to access its registers".into());
             }
@@ -1815,7 +1844,7 @@ impl<'a> Arm<'a> {
                 }
             }
             return Ok(result);
-        }
+        };
         let limit = self
             .link
             .batch_transport()
@@ -3087,9 +3116,51 @@ impl<'a> Arm<'a> {
         self.step_with_dfsr().map(|_| ())
     }
 
+    /// None is a preflight result. Never retry an issued step.
+    pub fn try_step_with_registers(&mut self) -> Result<Option<(u32, [u32; 17])>, String> {
+        if self.dfp_ports.apv2.is_some() {
+            return self
+                .apv2_core(Apv2Action::StepRegisters)?
+                .map(|stop| {
+                    let regs = stop.registers.ok_or("missing APv2 step registers")?;
+                    Ok((stop.core.dfsr, regs))
+                })
+                .transpose();
+        }
+        self.wire
+            .arm_step_registers(self.clock, self.ap)
+            .map(|snapshot| snapshot.map(|(core, regs)| (core.dfsr, regs)))
+            .map_err(error)
+    }
+
+    /// Step once and return DFSR and R0–R15 plus xPSR from that stop.
+    pub fn step_with_registers(&mut self) -> Result<(u32, [u32; 17]), String> {
+        if let Some(snapshot) = self.try_step_with_registers()? {
+            return Ok(snapshot);
+        }
+        let cause = self.step_with_dfsr()?;
+        let ops: [Reg; 17] = std::array::from_fn(|i| Reg::Read(i as u8));
+        let regs = self
+            .regs(&ops)
+            .map_err(|e| format!("step completed, register read failed: {e}"))?;
+        Ok((
+            cause,
+            regs.try_into()
+                .map_err(|_| "step completed, incomplete register snapshot")?,
+        ))
+    }
+
     /// Return the stop cause from the same receipt as the completed step.
     pub fn step_with_dfsr(&mut self) -> Result<u32, String> {
-        let (status, cause) = if self.dfp_ports.apv2.is_some() {
+        let (status, cause) = if self.dfp_ports.apv2.is_none() {
+            let receipt = self
+                .wire
+                .arm_core_step(self.clock, self.ap, 1)
+                .map_err(error)?;
+            (receipt.dhcsr, receipt.dfsr)
+        } else if let Some(stop) = self.apv2_core(Apv2Action::Step)? {
+            (stop.core.dhcsr, stop.core.dfsr)
+        } else {
             if !self.halted()? {
                 return Err("Cortex core must be halted before single-step".into());
             }
@@ -3097,12 +3168,6 @@ impl<'a> Arm<'a> {
             self.write_word(DHCSR, 0xa05f_0005)?;
             self.wait_core((1 << 17) | (1 << 16))?;
             (self.word(DHCSR)?, self.word(DFSR)?)
-        } else {
-            let receipt = self
-                .wire
-                .arm_core_step(self.clock, self.ap, 1)
-                .map_err(error)?;
-            (receipt.dhcsr, receipt.dfsr)
         };
         self.finish_step(status)?;
         Ok(cause)
@@ -3120,9 +3185,12 @@ impl<'a> Arm<'a> {
 
     pub fn resume(&mut self) -> Result<(), String> {
         if self.dfp_ports.apv2.is_some() {
+            if self.apv2_core(Apv2Action::Resume)?.is_some() {
+                return Ok(());
+            }
             self.write_word(DFSR, 0x1f)?;
             return self.write_word(DHCSR, 0xa05f_0001);
-        }
+        };
         self.wire
             .arm_core_resume(self.clock, self.ap)
             .map(|_| ())
@@ -3146,6 +3214,9 @@ impl<'a> Arm<'a> {
 
     pub fn halted(&mut self) -> Result<bool, String> {
         if self.dfp_ports.apv2.is_some() {
+            if let Some(stop) = self.apv2_core(Apv2Action::Status)? {
+                return Ok(stop.core.halted);
+            }
             return Ok(self.word(DHCSR)? & (1 << 17) != 0);
         }
         self.halted_dfsr().map(|cause| cause.is_some())
@@ -3154,10 +3225,13 @@ impl<'a> Arm<'a> {
     /// Poll once and retain DFSR when the core has stopped.
     pub fn halted_dfsr(&mut self) -> Result<Option<u32>, String> {
         if self.dfp_ports.apv2.is_some() {
+            if let Some(stop) = self.apv2_core(Apv2Action::Status)? {
+                return Ok(stop.core.halted.then_some(stop.core.dfsr));
+            }
             return Ok(
                 (self.word(DHCSR)? & (1 << 17) != 0).then(|| self.word(DFSR).unwrap_or_default())
             );
-        }
+        };
         self.wire
             .arm_core_status(self.clock, self.ap)
             .map(|s| s.halted.then_some(s.dfsr))
@@ -3744,6 +3818,34 @@ mod tests {
         let mut session = Session::new(Box::new(dap));
         session.init().unwrap();
         Arm::from_session(session, 1_000_000, ArmLink::Swd, 0, None)
+    }
+
+    #[test]
+    fn apv2_old_probe_queries_capabilities_once_without_issuing_a_step() {
+        let dap = Dap {
+            psoc6_status: Some(Vec::new().into_iter()),
+            ..Dap::default()
+        };
+        let commands = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.dfp_ports.apv2 = Some(0x1_0000_9000);
+        for clock in [500_000, 4_000_000, 16_000_000] {
+            arm.clock = clock;
+            assert!(arm.try_step_with_registers().unwrap().is_none());
+        }
+        assert_eq!(*commands.lock().unwrap(), vec![0x0e]);
+    }
+
+    #[test]
+    fn apv2_rejects_truncated_addresses_before_io() {
+        let dap = Dap::default();
+        let commands = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        for bad in [1, 0x4001, 1 << 52] {
+            arm.dfp_ports.apv2 = Some(bad);
+            assert!(arm.try_step_with_registers().is_err());
+        }
+        assert!(commands.lock().unwrap().is_empty());
     }
 
     #[test]

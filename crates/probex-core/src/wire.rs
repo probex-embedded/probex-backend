@@ -9,9 +9,44 @@ use crate::{
     ArmSwjPinCapabilities, ProberError, Session,
 };
 
+/// Core actions which address a full ADIv6 MEM-AP component.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Apv2Action {
+    Status,
+    Halt,
+    Resume,
+    Step,
+    Wait { after: u32, wait_ms: u16 },
+    Registers,
+    StepRegisters,
+}
+
+#[derive(Debug)]
+pub struct Apv2Stop {
+    pub receipt: ArmNativeReceipt,
+    pub core: ArmCoreStatus,
+    pub registers: Option<[u32; 17]>,
+}
+
 /// The exact ARM operation surface needed by `probex-cortex`.
 pub trait CortexWire {
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
+        Ok(None)
+    }
+    /// None means unsupported before execution. Errors must never trigger a second step.
+    fn arm_apv2_core(
+        &mut self,
+        _clock: u32,
+        _base: u64,
+        _action: Apv2Action,
+    ) -> Result<Option<Apv2Stop>, ProberError> {
+        Ok(None)
+    }
+    fn arm_step_registers(
+        &mut self,
+        _clock: u32,
+        _ap: u8,
+    ) -> Result<Option<(ArmCoreStatus, [u32; 17])>, ProberError> {
         Ok(None)
     }
     fn arm_native_command(
@@ -109,6 +144,21 @@ pub trait CortexWire {
 impl<T: CortexWire + ?Sized> CortexWire for &mut T {
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         (**self).arm_native_capabilities()
+    }
+    fn arm_apv2_core(
+        &mut self,
+        clock: u32,
+        base: u64,
+        action: Apv2Action,
+    ) -> Result<Option<Apv2Stop>, ProberError> {
+        (**self).arm_apv2_core(clock, base, action)
+    }
+    fn arm_step_registers(
+        &mut self,
+        clock: u32,
+        ap: u8,
+    ) -> Result<Option<(ArmCoreStatus, [u32; 17])>, ProberError> {
+        (**self).arm_step_registers(clock, ap)
     }
     fn arm_native_command(
         &mut self,
@@ -269,6 +319,21 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
 impl CortexWire for Session {
     fn arm_native_capabilities(&mut self) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         Session::arm_native_capabilities(self)
+    }
+    fn arm_apv2_core(
+        &mut self,
+        clock: u32,
+        base: u64,
+        action: Apv2Action,
+    ) -> Result<Option<Apv2Stop>, ProberError> {
+        self.try_apv2_core(clock, base, action)
+    }
+    fn arm_step_registers(
+        &mut self,
+        clock: u32,
+        ap: u8,
+    ) -> Result<Option<(ArmCoreStatus, [u32; 17])>, ProberError> {
+        self.try_step_registers(clock, ap)
     }
     fn arm_native_command(
         &mut self,
