@@ -7,7 +7,7 @@ use crate::protocol::TUNNEL_ARM;
 const GET_DFP_CAPS: u8 = 0x0a;
 const EXECUTE_DAP_BATCH: u8 = 0x0b;
 const DFP_BATCH_VERSION: u8 = 1;
-const DFP_BATCH_MAX_OPS: usize = 16;
+const DFP_BATCH_MAX_OPS: usize = 64;
 const RESULT_HEADER: usize = 8;
 const RESULT_ITEM: usize = 12;
 
@@ -394,6 +394,81 @@ pub struct ArmDapBatchExecution {
     pub failure: Option<ArmDapBatchExecutionFailure>,
 }
 
+// Match the firmware's conservative SWD clock charges, including posted
+// completion and sticky status checks. JTAG costs depend on chain geometry.
+fn swd_clocks(op: ArmDapBatchOp) -> u64 {
+    use ArmDapBatchOp::*;
+    let units = match op {
+        SwjOutput { bits, .. } | SwdInput { bits } | JtagShift { bits, .. } => return bits.into(),
+        Transfer { .. } => 1,
+        Register {
+            ap, ignore_fault, ..
+        } => 1 + 4 * u64::from(ap.is_some()) + 3 * u64::from(ignore_fault),
+        SwdTargetSelect {
+            wake_from_dormant, ..
+        } => return 6 * 512 + 128 + 512 * u64::from(wake_from_dormant),
+        AccessPortV2 { .. } => 11,
+        ExtendedMemAp { .. } => 28,
+        MemAp { ignore_fault, .. } => 13 + 5 * u64::from(ignore_fault) + 16, // allow TAR high cleanup
+    };
+    units * 512
+}
+
+fn independent_read(op: ArmDapBatchOp) -> bool {
+    match op {
+        ArmDapBatchOp::Transfer {
+            ap: false,
+            read: true,
+            offset: 0,
+            value: 0,
+        } => true,
+        ArmDapBatchOp::AccessPortV2 {
+            read: true,
+            address,
+            value: 0,
+        } => address & 0xfff == 0xdfc,
+        _ => false,
+    }
+}
+
+fn plan_batches(
+    ops: &[ArmDapBatchOp],
+    caps: ArmDfpCapabilities,
+    transport: ArmDapBatchTransport,
+    hz: u32,
+    maximum: usize,
+) -> Result<Vec<&[ArmDapBatchOp]>, ProberError> {
+    let limit = usize::from(caps.max_operations).min(DFP_BATCH_MAX_OPS);
+    let budget = u64::from(hz) * u64::from(caps.max_batch_us) / 1_000_000;
+    let mut chunks = Vec::new();
+    let mut encoded = Vec::new();
+    let (mut start, mut bytes, mut clocks) = (0, 8, 0);
+    for (i, &op) in ops.iter().enumerate() {
+        encoded.clear();
+        op.encode(&mut encoded)?;
+        let cost = if transport == ArmDapBatchTransport::Swd {
+            swd_clocks(op)
+        } else {
+            0
+        };
+        if i > start
+            && (i - start >= limit
+                || bytes + encoded.len() > maximum
+                || RESULT_HEADER + (i - start + 1) * RESULT_ITEM > maximum
+                || clocks + cost > budget)
+        {
+            chunks.push(&ops[start..i]);
+            start = i;
+            bytes = 8;
+            clocks = 0;
+        }
+        bytes += encoded.len();
+        clocks += cost;
+    }
+    chunks.push(&ops[start..]);
+    Ok(chunks)
+}
+
 impl Session {
     pub fn arm_swj_pin_capabilities(&mut self) -> Result<ArmSwjPinCapabilities, ProberError> {
         self.require_initialized()?;
@@ -477,6 +552,8 @@ impl Session {
 
     /// Execute an ordered sequence in probe-side batches. `None` is returned
     /// only when capability negotiation rules out native execution.
+    /// Identification reads may be submitted ahead on TCP. On failure only
+    /// the successful prefix is reported, even if later reads were in flight.
     pub fn arm_run_dap_batches(
         &mut self,
         transport: ArmDapBatchTransport,
@@ -495,7 +572,7 @@ impl Session {
         if !ops.iter().copied().all(|op| caps.supports(transport, op)) {
             return Ok(None);
         }
-        let chunks = ops.chunks(usize::from(caps.max_operations));
+        let chunks = plan_batches(ops, caps, transport, clock_hz, self.transport.max_payload())?;
         if let Some(limit) = max_packets.filter(|&limit| chunks.len() > limit) {
             return Err(ProberError::InvalidArgument {
                 reason: format!(
@@ -506,7 +583,7 @@ impl Session {
         }
         // Validate every packet before submitting any operation.
         let payloads = chunks
-            .clone()
+            .iter()
             .map(|chunk| self.dap_batch_payload(caps, transport, clock_hz, chunk))
             .collect::<Result<Vec<_>, _>>()?;
         let mut execution = ArmDapBatchExecution {
@@ -514,7 +591,49 @@ impl Session {
             completed: Vec::with_capacity(ops.len()),
             failure: None,
         };
-        for (chunk, payload) in chunks.zip(payloads) {
+        // A failed dependent command must prevent every subsequent operation.
+        // Restrict read-ahead to identification registers and pure SWD batches.
+        if caps.max_operations > 16
+            && chunks.len() > 1
+            && transport == ArmDapBatchTransport::Swd
+            && ops.iter().copied().all(independent_read)
+        {
+            let mut submitted = 0;
+            let mut replies = chunks.into_iter();
+            let result = self.transport.exchange_dap_reads(
+                &mut payloads.into_iter().inspect(|_| submitted += 1),
+                &mut |reply| {
+                    let index = execution.completed.len();
+                    let chunk = replies.next().expect("one reply per submitted batch");
+                    match decode_receipt(&reply, chunk) {
+                        Ok(batch) => {
+                            execution.completed.extend(batch.completed);
+                            if let Some(mut failure) = batch.failure {
+                                failure.index += index;
+                                execution.failure =
+                                    Some(ArmDapBatchExecutionFailure::Operation(failure));
+                            }
+                        }
+                        Err(error) => {
+                            execution.failure =
+                                Some(ArmDapBatchExecutionFailure::Exchange { index, error })
+                        }
+                    }
+                    execution.failure.is_none()
+                },
+            );
+            execution.execution_packets = submitted;
+            if let Err(error) = result {
+                execution
+                    .failure
+                    .get_or_insert(ArmDapBatchExecutionFailure::Exchange {
+                        index: execution.completed.len(),
+                        error: error.into(),
+                    });
+            }
+            return Ok(Some(execution));
+        }
+        for (chunk, payload) in chunks.into_iter().zip(payloads) {
             let index = execution.completed.len();
             execution.execution_packets += 1;
             match self.exchange_dap_batch(&payload, chunk) {
@@ -556,10 +675,7 @@ impl Session {
         ops: &[ArmDapBatchOp],
     ) -> Result<ArmDapBatchResult, ProberError> {
         let response = self.transport.exchange(TUNNEL_ARM, payload)?;
-        if response.len() == 2 {
-            check_arm_basic(EXECUTE_DAP_BATCH, &response, 10, "ARM DFP batch rejected")?;
-        }
-        decode_batch(&response, ops)
+        decode_receipt(&response, ops)
     }
 
     /// Check the complete batch against negotiated capabilities before switching a target.
@@ -608,6 +724,16 @@ impl Session {
         }
         Ok(payload)
     }
+}
+
+fn decode_receipt(
+    response: &[u8],
+    ops: &[ArmDapBatchOp],
+) -> Result<ArmDapBatchResult, ProberError> {
+    if response.len() == 2 {
+        check_arm_basic(EXECUTE_DAP_BATCH, response, 10, "ARM DFP batch rejected")?;
+    }
+    decode_batch(response, ops)
 }
 
 fn decode_batch(response: &[u8], ops: &[ArmDapBatchOp]) -> Result<ArmDapBatchResult, ProberError> {
@@ -662,6 +788,48 @@ fn decode_batch(response: &[u8], ops: &[ArmDapBatchOp]) -> Result<ArmDapBatchRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swd_packet_limits_and_read_ahead() {
+        use ArmDapBatchTransport::Swd;
+        let dp = ArmDapBatchOp::Transfer {
+            ap: false,
+            read: true,
+            offset: 0,
+            value: 0,
+        };
+        let ap = ArmDapBatchOp::AccessPortV2 {
+            read: true,
+            address: 0x4dfc,
+            value: 0,
+        };
+        let lengths = |op, n, hz, max, bytes| {
+            let ops = vec![op; n];
+            let caps = ArmDfpCapabilities::from_wire(max, 20000, 0xffff, 0);
+            plan_batches(&ops, caps, Swd, hz, bytes)
+                .unwrap()
+                .iter()
+                .map(|x| x.len())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lengths(dp, 65, 20000000, 64, 4092), [64, 1]);
+        assert_eq!(lengths(dp, 33, 20000000, 16, 4092), [16, 16, 1]);
+        assert_eq!(lengths(ap, 8, 1000000, 64, 4092), [3, 3, 2]);
+        assert_eq!(lengths(dp, 5, 20000000, 64, 32), [2, 2, 1]);
+        assert_eq!(lengths(ap, 5, 20000000, 64, 44), [2, 2, 1]);
+        assert!(independent_read(dp) && independent_read(ap));
+        assert!(!independent_read(ArmDapBatchOp::Transfer {
+            ap: false,
+            read: false,
+            offset: 0,
+            value: 0
+        }));
+        assert!(!independent_read(ArmDapBatchOp::AccessPortV2 {
+            read: true,
+            address: 0x4d0c,
+            value: 0
+        }));
+    }
 
     #[test]
     fn dap_batch_uses_le_bits_and_preserves_failure_prefix() {

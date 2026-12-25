@@ -486,6 +486,7 @@ dependencies = [
  "nusb",
  "probex-core",
  "probex-proto",
+ "rustix",
  "serde_json",
 ]
 

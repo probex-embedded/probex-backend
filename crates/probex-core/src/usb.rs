@@ -225,6 +225,21 @@ pub trait TunnelTransport: Send {
             .map(|reply| (reply, 0))
     }
 
+    /// Read independent registers in order, retaining partial failure receipts.
+    /// Returning false stops admission. Already submitted reads must be drained.
+    fn exchange_dap_reads(
+        &mut self,
+        requests: &mut dyn Iterator<Item = Vec<u8>>,
+        accept: &mut dyn FnMut(Vec<u8>) -> bool,
+    ) -> Result<(), TransportError> {
+        for request in requests {
+            if !accept(self.exchange(crate::TUNNEL_ARM, &request)?) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// Exchange FIFO requests with individual responses. Each request carries
     /// its expected successful reply length. USB normally admits two requests,
     /// or four for independent short EXECUTEs on the explicit OScan1 tunnel.
