@@ -147,7 +147,7 @@ impl Stop {
                 let base = h & 15;
                 let rt = l >> 12;
                 match h & 0xfff0 {
-                    0xe8d0 if l & 0xffe0 == 0xf000 && l & 15 < 13 && base != 13 => {
+                    0xe8d0 if l & 0xffe0 == 0xf000 && !matches!(l & 15, 13 | 15) && base != 13 => {
                         table = true;
                         width = 1 + ((l >> 4) & 1);
                         let origin = if base == 15 { self.pc + 4 } else { r(base) };
@@ -160,7 +160,11 @@ impl Stop {
                         let pre = h & 256 != 0;
                         let wb = h & 32 != 0;
                         let rt2 = l >> 8 & 15;
-                        if rt >= 13 || rt2 >= 13 || rt == rt2 || wb && (base == rt || base == rt2) {
+                        if matches!(rt, 13 | 15)
+                            || matches!(rt2, 13 | 15)
+                            || rt == rt2
+                            || wb && (base == rt || base == rt2)
+                        {
                             return None;
                         }
                         literal = base == 15;
@@ -187,11 +191,25 @@ impl Stop {
                             (1 << rt) | (1 << rt2),
                         )
                     }
+                    0xeb00 | 0xeba0
+                        if base == 13 && l & 0xff30 == 0x0d00 && !matches!(l & 15, 13 | 15) =>
+                    {
+                        // ADD/SUB SP,SP,Rm,LSL #0..3
+                        let offset = r(l & 15).checked_mul(1 << (l >> 6 & 3))?;
+                        let new = if h & 0x80 == 0 {
+                            sp.checked_add(offset)?
+                        } else {
+                            sp.checked_sub(offset)?
+                        };
+                        v.stack(sp, new)?;
+                        after[13] = new;
+                        (false, 0, 0)
+                    }
                     0xf100 | 0xf1a0 | 0xf200 | 0xf2a0 | 0xf500 | 0xf5a0 | 0xf600 | 0xf6a0
                         if base == 13 && l & 0x8000 == 0 =>
                     {
                         let rd = (l >> 8) & 15;
-                        if rd > 13 {
+                        if rd == 15 {
                             return None;
                         }
                         let imm = ((h & 0x400) << 1) | ((l & 0x7000) >> 4) | (l & 255);
@@ -214,12 +232,13 @@ impl Stop {
                         after[rd as usize] = val;
                         (false, 0, 0)
                     }
-                    0xe8b0 | 0xe8a0 | 0xe920 | 0xe930 => {
+                    0xe880 | 0xe890 | 0xe900 | 0xe910 | 0xe8b0 | 0xe8a0 | 0xe920 | 0xe930 => {
+                        let wb = h & 32 != 0;
                         let load = h & 16 != 0;
                         let down = h & 256 != 0;
                         if base == 15
                             || l.count_ones() < 2
-                            || l & (1 << base) != 0
+                            || wb && l & (1 << base) != 0
                             || l & 0x2000 != 0
                             || (!load && l & 0x8000 != 0)
                             || l & 0xc000 == 0xc000
@@ -235,12 +254,16 @@ impl Stop {
                         if base == 13 {
                             v.stack(sp, new)?
                         }
-                        writeback = Some((base, new));
+                        if wb {
+                            writeback = Some((base, new));
+                        }
                         (load, new.min(r(base)), l)
                     }
                     0xf8d0 | 0xf8c0 | 0xf890 | 0xf8b0 | 0xf990 | 0xf9b0 | 0xf880 | 0xf8a0
                     | 0xf850 | 0xf840 | 0xf810 | 0xf830 | 0xf910 | 0xf930 | 0xf800 | 0xf820
-                        if rt < 13 =>
+                        if rt < 13
+                            || rt == 14
+                            || rt == 15 && matches!(h & 0xfff0, 0xf850 | 0xf8d0) =>
                     {
                         let load = h & 16 != 0;
                         width = match h & 0x60 {
@@ -259,7 +282,7 @@ impl Stop {
                         } else if literal {
                             start.checked_sub(l & 4095)?
                         } else if l & 0x800 == 0 {
-                            if l & 0xfc0 != 0 || l & 15 >= 13 {
+                            if l & 0xfc0 != 0 || matches!(l & 15, 13 | 15) {
                                 return None;
                             }
                             start.checked_add(r(l & 15).checked_mul(1 << (l >> 4 & 3))?)?

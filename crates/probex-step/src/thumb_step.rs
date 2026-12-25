@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! Cortex-M Thumb instruction stepping planner.
 //!
-//! Narrow 16-bit forms are supported on ARMv6-M and ARMv7-M cores; wide 32-bit
-//! forms additionally require a Mainline core without Security extensions.
+//! Ordinary stops use the core register profile. Owned Flash breakpoints also
+//! carry domain and feature evidence for M23 wide forms, DSP and Armv8.1-M.
 //! Callers must establish ownership of the comparator or live SRAM `BKPT` and
 //! must never retry on the CPU once a register write has been dispatched.
 
 mod conditional;
 mod dsp;
 mod integer;
+mod long_shift;
+mod multiply;
+mod scalar;
 mod transfers;
 
 const N: u32 = 1 << 31;
@@ -366,7 +369,7 @@ fn wide_mod_imm(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> 
     let set_flags = h & 0x10 != 0;
     let rn = (h & 15) as usize;
     let rd = ((l >> 8) & 15) as usize;
-    if rd == 13 || rd == 14 || rn == 13 || rn == 14 {
+    if rd == 13 || rn == 13 && !matches!(op, 8 | 13) {
         return None;
     }
     let test_only = rd == 15;
@@ -421,7 +424,9 @@ fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
     let l = u32::from(low);
     let d = ((l >> 8) & 15) as usize;
     let n = (h & 15) as usize;
-    if d >= 13 {
+    if matches!(d, 13 | 15)
+        && !(d == 15 && h & 0xfe10 == 0xea10 && matches!((h >> 5) & 15, 0 | 4 | 8 | 13))
+    {
         return None;
     }
     let imm = ((h & 0x400) << 1) | ((l & 0x7000) >> 4) | (l & 255);
@@ -435,10 +440,20 @@ fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
         };
         return Some(());
     }
-    if n >= 13 {
+    if n == 15 && matches!(form, 0xf200 | 0xf2a0) {
+        let base = (r[15] + 4) & !3;
+        r[d] = if form == 0xf200 {
+            base.wrapping_add(imm)
+        } else {
+            base.wrapping_sub(imm)
+        };
+        return Some(());
+    }
+    let op = (h >> 5) & 15;
+    if n == 13 && !matches!(h & 0xffe0, 0xeb00 | 0xeba0) || n == 15 && !matches!(op, 2 | 3) {
         return None;
     }
-    let x = r[n];
+    let x = if n == 15 { 0 } else { r[n] };
     if matches!(form, 0xf200 | 0xf2a0) {
         r[d] = if form == 0xf200 {
             x.wrapping_add(imm)
@@ -448,21 +463,23 @@ fn wide_step(r: &mut [u32; 17], f: &mut u32, h: u32, low: u16) -> Option<()> {
         return Some(());
     }
     let m = (l & 15) as usize;
-    if m >= 13 || h & 0xfe00 != 0xea00 {
+    if matches!(m, 13 | 15) || h & 0xfe00 != 0xea00 {
         return None;
     }
     let kind = (l >> 4) & 3;
     let amount = ((l >> 10) & 28) | ((l >> 6) & 3);
-    if kind == 3 && amount == 0 {
-        return None;
-    } // RRX
     let mut flags = *f;
-    let y = shift(
-        &mut flags,
-        r[m],
-        kind,
-        if amount == 0 && kind != 0 { 32 } else { amount },
-    );
+    let y = if kind == 3 && amount == 0 {
+        flags = (flags & !C) | ((r[m] & 1) << 29);
+        (r[m] >> 1) | ((*f & C) << 2)
+    } else {
+        shift(
+            &mut flags,
+            r[m],
+            kind,
+            if amount == 0 && kind != 0 { 32 } else { amount },
+        )
+    };
     let carry = *f & C != 0;
     r[d] = match (h >> 5) & 15 {
         0 => x & y,
@@ -524,7 +541,7 @@ impl Stop {
             if view.secure
                 || self.core.pfr1 != Some(0x200)
                 || view.dscsr & 0x10003 != 0
-                || mvfr1 & 0xf00 != 0
+                || (mvfr1 >> 8) & 15 > 2
                 || special & 0xfc00_0000 != 0
                 || self.regs[16] & 0x0600fc00 != 0
                 || view.guards != 0
@@ -571,19 +588,30 @@ impl Stop {
         let [base, size] = view.code;
         let code = base..base.checked_add(size)?;
         let h = u32::from(self.instruction);
+        if h >= 0xe800 {
+            if let Some(step) = self.scalar(view, access) {
+                return Some(FlashStep::Registers(step));
+            }
+        }
         if access == Access::Wide {
             if let Some(step) = self.dsp(view.isar3) {
                 return Some(FlashStep::Registers(step));
             }
         }
-        if let Some(step) = self.decode(access) {
+        let m23 = self.core.v8_profile() == Some(V8Profile::Baseline);
+        let wide_baseline = m23
+            && (h & 0xf800 == 0xf000 && self.wide.is_some_and(|l| l & 0xd000 == 0x9000)
+                || matches!(h & 0xfbf0, 0xf240 | 0xf2c0)
+                    && self.wide.is_some_and(|l| l & 0x8000 == 0)
+                || matches!(h & 0xfff0, 0xfb90 | 0xfbb0));
+        if let Some(step) = self.decode(if wide_baseline { Access::Wide } else { access }) {
             // Only ordinary in-bank calls and branches. Do not synthesize a
             // security transition or an exception return.
             let link = matches!(h, 0x4780..=0x47ff)
                 || h & 0xf800 == 0xf000 && self.wide? & 0xd000 == 0xd000;
             return (code.contains(&step.after[15])
                 && step.after[13] == self.regs[13]
-                && (link || step.after[14] == self.regs[14]))
+                && (link || h >= 0xe800 || step.after[14] == self.regs[14]))
                 .then_some(FlashStep::Registers(step));
         }
         if view.simulate_memory && view.guards == 0 && self.ccr & (1 << 18) == 0 {
@@ -986,6 +1014,170 @@ impl Stop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn registers(s: &Stop, v: &FlashView) -> [u32; 17] {
+        let Some(FlashStep::Registers(p)) = s.plan_flash(v) else {
+            panic!("unexpected fallback {:04x} {:?}", s.instruction, s.wide)
+        };
+        let mut actual = s.regs;
+        for &(i, x) in &p.writes {
+            actual[i as usize] = x;
+        }
+        assert_eq!(actual, p.after);
+        assert_eq!(p.writes.last(), Some(&(15, p.after[15])));
+        actual
+    }
+
+    #[test]
+    fn baseline_wide_whitelist_checks_bank_and_divide_trap() {
+        let (mut s, mut v) = flash_case(0xf240);
+        s.core = Core {
+            cpuid: 0x410cd200,
+            pfr1: None,
+        };
+        s.dhcsr = 0x30003;
+        v.secure = false;
+        v.dscsr = 0;
+        v.auth = Some(3);
+        s.regs[0] = 1;
+        s.regs[1] = 15;
+        s.regs[2] = 3;
+        for (h, l, x) in [
+            (0xf240, 9, 9),
+            (0xf2c0, 1, 65537),
+            (0xfb91, 0xf0f2, 5),
+            (0xfbb1, 0xf0f2, 5),
+        ] {
+            s.instruction = h;
+            s.wide = Some(l);
+            assert_eq!(registers(&s, &v)[0], x);
+        }
+        s.regs[2] = 0;
+        s.ccr = 16;
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xf000;
+        s.wide = Some(0xb801);
+        assert_eq!(registers(&s, &v)[15], s.pc + 6);
+        s.wide = Some(0x9000);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xea4f;
+        s.wide = Some(0x0240);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn wide_aliases_preserve_flags_and_mrs_masks_epsr() {
+        let (mut s, mut v) = flash_case(0xea5f);
+        s.regs[1] = 3;
+        s.regs[16] |= C | V;
+        s.wide = Some(0x31);
+        let r = registers(&s, &v);
+        assert_eq!((r[0], r[16]), (0x80000001, 0x01000000 | N | C | V));
+        for (h, l, x) in [
+            (0xf20f, 4, 0x08000108),
+            (0xf3ef, 0x8003, C | V),
+            (0xf3ef, 0x8006, 0),
+            (0xfa5f, 0xf081, 3),
+            (0xf3af, 0x8000, 0),
+        ] {
+            s.instruction = h;
+            s.wide = Some(l);
+            assert_eq!(registers(&s, &v)[0], x);
+        }
+        s.instruction = 0xf3ef;
+        s.wide = Some(0x8014);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xeac1;
+        s.wide = Some(2);
+        assert!(s.plan_flash(&v).is_none());
+        v.isar3 = Some(0x30);
+        s.regs[2] = 0x4567abcd;
+        assert_eq!(registers(&s, &v)[0], 0x45670003);
+    }
+
+    #[test]
+    fn dsp_accumulators_sticky_q_exchange_and_unsigned_long() {
+        let (mut s, mut v) = flash_case(0xfb13);
+        s.wide = Some(0x2303);
+        s.regs[2] = 0x2468acf0;
+        s.regs[3] = 240;
+        assert!(s.plan_flash(&v).is_none());
+        v.isar3 = Some(0x30);
+        assert_eq!(registers(&s, &v)[3], 0x24698df0);
+        s.instruction = 0xfb21;
+        s.wide = Some(0xf002);
+        s.regs[1] = 0x80008000;
+        s.regs[2] = s.regs[1];
+        let r = registers(&s, &v);
+        assert_eq!((r[0], r[16]), (0x80000000, 0x09000000));
+        s.instruction = 0xfaa1;
+        s.wide = Some(0xf002);
+        s.regs[1] = 0x00030002;
+        s.regs[2] = 0x00050007;
+        let r = registers(&s, &v);
+        assert_eq!((r[0], r[16]), (0x000afffd, 0x010c0000));
+        s.instruction = 0xfbe1;
+        s.wide = Some(0x0362);
+        s.regs[..4].fill(u32::MAX);
+        let r = registers(&s, &v);
+        assert_eq!((r[0], r[3]), (u32::MAX, u32::MAX));
+    }
+
+    #[test]
+    fn v81_selection_is_scalar_but_long_shifts_require_mve() {
+        let (mut s, mut v) = flash_case(0xea51);
+        s.dhcsr = 0x30003;
+        v.secure = false;
+        v.dscsr = 0;
+        s.core.pfr1 = Some(0x200);
+        for id in [0x630fd240, 0x410fd220, 0x410fd230] {
+            s.core.cpuid = id;
+            v.scalar = Some([0, 0]);
+            s.regs[2] = 4;
+            s.instruction = 0xea51;
+            s.wide = Some(0xb002);
+            assert_eq!(registers(&s, &v)[0], (-4i32) as u32);
+            s.instruction = 0xea50;
+            s.wide = Some(0x110f);
+            assert!(s.plan_flash(&v).is_none());
+            v.scalar = Some([0x100, 0]);
+            s.regs[0] = 0xf0000000;
+            s.regs[1] = 2;
+            let r = registers(&s, &v);
+            assert_eq!((r[0], r[1]), (0, 47));
+            s.wide = Some(0x1f3f);
+            let r = registers(&s, &v);
+            assert_eq!((r[0], r[16]), (0x80000000, 0x09000000));
+            s.instruction = 0xea51;
+            s.wide = Some(0x21ad);
+            s.regs[1] = 0x40000000;
+            let r = registers(&s, &v);
+            assert_eq!((r[0], r[1], r[16]), (u32::MAX, 0x7fff, 0x09000000));
+            s.wide = Some(0x01ad);
+            assert!(s.plan_flash(&v).is_none());
+        }
+    }
+
+    #[test]
+    fn no_writeback_loads_include_base_and_validate_pc() {
+        let (mut s, mut v) = flash_case(0xe891);
+        s.wide = Some(0x4002);
+        v.words = Some((s.regs[1], vec![7, 9]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!((p.after[1], p.after[14]), (7, 9));
+        s.instruction = 0xe8b1;
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xf8d1;
+        s.wide = Some(0xf000);
+        v.words = Some((s.regs[1], vec![s.pc + 5]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[15], s.pc + 4);
+        v.words = Some((s.regs[1], vec![0xfffffff9]));
+        assert!(s.plan_flash(&v).is_none());
+    }
     fn stop(h: u16) -> Stop {
         let mut regs = [0; 17];
         regs[15] = 0x8000102;
@@ -1369,7 +1561,7 @@ mod tests {
         s.core.pfr1 = Some(0x200);
         for id in [0x630fd240, 0x410fd220, 0x410fd230] {
             s.core.cpuid = id;
-            for evidence in [None, Some([0x100, 0]), Some([0, 0x10000000])] {
+            for evidence in [None, Some([0x300, 0]), Some([0, 0x10000000])] {
                 v.scalar = evidence;
                 assert!(s.plan_flash(&v).is_none())
             }
@@ -1587,9 +1779,16 @@ mod tests {
             assert_eq!(p.after[0], result);
             assert_eq!(p.after[15], s.pc + 4);
             assert_eq!(p.after[16], 0x01000000 | if h == 0xeb10 { C } else { 0 });
-            for invalid in [l | 0x0d00, l | 0x0f00] {
-                s.wide = Some(invalid);
-                assert!(s.plan().is_none());
+            for suffix in [l | 0x0d00, l | 0x0f00] {
+                s.wide = Some(suffix);
+                if h == 0xeb10 && suffix & 0xf00 == 0xf00 {
+                    // ADDS with Rd=PC is the CMN alias, no destination write.
+                    let result = s.plan().unwrap();
+                    assert_eq!(result.after[0], u32::MAX);
+                    assert_eq!(result.after[16], 0x01000000 | C);
+                } else {
+                    assert!(s.plan().is_none());
+                }
             }
             if h & 0xfe00 == 0xea00 {
                 s.wide = Some(l | 0x8000);
