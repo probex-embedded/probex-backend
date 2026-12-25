@@ -14,6 +14,7 @@ mod integer;
 mod long_shift;
 mod multiply;
 mod scalar;
+mod softfp;
 mod transfers;
 
 const N: u32 = 1 << 31;
@@ -594,7 +595,7 @@ impl Stop {
         let [base, size] = view.code;
         let code = base..base.checked_add(size)?;
         let h = u32::from(self.instruction);
-        if (0xec00..=0xeeff).contains(&h) && access == Access::Wide {
+        if matches!(h,0xec00..=0xeeff|0xfe00..=0xfeff) && access == Access::Wide {
             return self.floating(view, next);
         }
         if h >= 0xe800 {
@@ -1331,6 +1332,35 @@ mod tests {
         assert!(s.plan_flash(&v).is_none());
     }
     #[test]
+    fn paired_transfers_and_stack_aliases() {
+        let (mut s, v) = flash_case(0xe9c1);
+        s.regs[2] = 0x12345678;
+        s.wide = Some(0x2200);
+        let p = fp_plan(&s, &v);
+        assert_eq!(p.mem_writes.len(), 2);
+        for (i, w) in p.mem_writes.iter().enumerate() {
+            assert_eq!((w.address, w.value), (s.regs[1] + 4 * i as u32, s.regs[2]));
+        }
+        s.instruction = 0xe9d1;
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[1] = v.code[0] + 0x100;
+        s.wide = Some(0x2300);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read { count: 2, .. })
+        ));
+        s.instruction = 0xe9c1;
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xea4f;
+        s.wide = Some(0x000d);
+        assert_eq!(fp_plan(&s, &v).after[0], s.regs[13]);
+        s.instruction = 0xf1bd;
+        s.wide = Some(0x0d04);
+        let p = fp_plan(&s, &v);
+        assert_eq!(p.after[13], s.regs[13] - 4);
+        assert!(p.reg_writes.iter().any(|(i, _)| *i == 16));
+    }
+    #[test]
     fn special_masks_and_prefetch_do_not_access_peripherals() {
         let (mut s, mut v) = flash_case(0xf3ef);
         s.wide = Some(0x8011);
@@ -1342,6 +1372,10 @@ mod tests {
         assert!(s.plan_flash(&v).is_none());
         v.isar3 = Some(0x30);
         assert_eq!(registers(&s, &v)[16], 0xf90f0000);
+        for sys in 1..=3 {
+            s.wide = Some(0x8c00 | sys);
+            assert_eq!(registers(&s, &v)[16], 0xf90f0000);
+        }
         s.wide = Some(0x8810);
         assert!(s.plan_flash(&v).is_none());
         s.regs[2] = 0x40000000;

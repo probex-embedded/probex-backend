@@ -208,6 +208,53 @@ pub fn remove_backup_file(path: &Path, expected: &[u8]) -> Result<(), String> {
     fs::remove_file(path).map_err(io_err)
 }
 
+/// Reserve the last FPB comparator for instructions with hardware side effects.
+/// Call only for validated code addresses, before overlaying any BKPT. This
+/// ranks automatic requests only and never authorizes a Flash mutation.
+pub fn prefer_fpb(first: u16, free: usize) -> bool {
+    free > 1 || free == 1 && hardware_sensitive(first)
+}
+
+/// Conservative prefix classifier. Unknown coprocessor and system operations
+/// compete for FPB ahead of routine data processing and transfers.
+pub fn hardware_sensitive(h: u16) -> bool {
+    matches!(h, 0xb660..=0xb67f | 0xbe00..=0xbeff | 0xbf20 | 0xbf30 | 0xbf40 |
+        0xde00..=0xdfff | 0xe840..=0xe85f | 0xe8c0..=0xe8df | 0xe97f |
+        0xec00..=0xefff | 0xf380..=0xf3ff | 0xf7f0..=0xf7ff | 0xfc00..=0xffff)
+}
+
+/// Count disabled FPB comparators. Only the actual installer may claim a slot.
+pub fn free_fpb<E>(mut read: impl FnMut(u32) -> Result<u32, E>) -> Result<usize, E> {
+    let ctrl = read(0xe0002000)?;
+    let n = (ctrl >> 8 & 112) | (ctrl >> 4 & 15);
+    let mut free = 0;
+    for i in 0..n {
+        if read(0xe0002008 + 4 * i)? & 1 == 0 {
+            free += 1;
+            if free == 2 {
+                break;
+            }
+        }
+    }
+    Ok(free)
+}
+
+#[test]
+fn priority_reserves_only_available_comparators() {
+    assert!(!prefer_fpb(0xe850, 0));
+    assert!(prefer_fpb(0xe850, 1));
+    assert!(!prefer_fpb(0x2001, 1));
+    assert!(prefer_fpb(0x2001, 2));
+    assert_eq!(
+        free_fpb(|a| Ok::<_, ()>(match a {
+            0xe0002000 => 0x30,
+            0xe000200c => 0,
+            _ => 1,
+        })),
+        Ok(1)
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

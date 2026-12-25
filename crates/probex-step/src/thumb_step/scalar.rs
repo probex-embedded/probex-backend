@@ -33,16 +33,18 @@ impl Stop {
             r[d] = match l & 255 {
                 8 if privileged && !process => r[13],
                 9 if privileged && process => r[13],
+                10 if privileged && !process && (main || v.secure) => v.stack_limit?,
+                11 if privileged && process && (main || v.secure) => v.stack_limit?,
                 16 if privileged => special & 1,
                 17 if privileged && main => (special >> 8) & 255,
                 19 if privileged && main => (special >> 16) & 1,
-                20 if self.core.v8_profile() != Some(V8Profile::V81) => {
+                20 if !v81 || special & 0xf8000000 == 0 => {
                     special >> 24 & if v.secure { 15 } else { 7 }
                 }
                 _ => return None,
             };
-        } else if op == 0xf380 && general(n) && matches!(l, 0x8400 | 0x8800 | 0x8c00) {
-            // MSR APSR only. Interrupt masks, execution mode and stack writes stay on hardware.
+        } else if op == 0xf380 && general(n) && matches!(l & !3, 0x8400 | 0x8800 | 0x8c00) {
+            // MSR APSR fields through the xPSR aliases. Interrupt masks, execution mode and stack writes stay on hardware.
             if l & 0x400 != 0 && (!dsp || access != Access::Wide) {
                 return None;
             }

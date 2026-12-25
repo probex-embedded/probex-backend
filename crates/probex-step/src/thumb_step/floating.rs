@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Bitwise FP transfers only. Never create a context or complete lazy stacking.
+//! FP transfers and scalar arithmetic. Never create a context or complete lazy stacking.
 use super::{integer::general, transfers::contains, FlashStep, FlashView, MemStep, MemWrite, Stop};
 
 /// Active floating-point context at a halted Flash breakpoint.
@@ -23,6 +23,9 @@ fn lane(num: usize, extra: usize, double: bool) -> Option<usize> {
 impl Stop {
     pub(super) fn floating(&self, v: &FlashView, next: u32) -> Option<FlashStep> {
         let fp = v.fp.as_ref()?;
+        if self.instruction >= 0xfe00 && self.core.v8_profile().is_none() {
+            return None;
+        }
         if !matches!(
             self.core.v8_profile(),
             Some(super::V8Profile::Mainline | super::V8Profile::V81)
@@ -190,7 +193,7 @@ impl Stop {
                     }
                 }
             }
-            _ => return None,
+            _ => super::softfp::execute(fp, h, l, after[16], &mut writes)?,
         }
         writes.extend(
             (0..15)
