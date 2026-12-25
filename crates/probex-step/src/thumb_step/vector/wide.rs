@@ -45,7 +45,7 @@ pub(super) fn shift_mul(h: u16, l: u16, a: u128, b: u128, d: u128, qc: &mut bool
                 }
             }));
         }
-        if op == 0xb40 && w >= 16 {
+        if op == 0xb40 {
             return Some(pack(w, |i| {
                 sat(
                     (get(a, i, w, false) * get(b, i, w, false) * 2 + (i128::from(u) << (w - 1)))
@@ -247,16 +247,8 @@ fn resize(h: u16, l: u16, b: u128, d: u128, qc: &mut bool) -> Option<u128> {
     }))
 }
 
-// Binary32 complex rotations, scalar fused multiply-add and half conversions.
-fn floating(
-    h: u16,
-    l: u16,
-    a: u128,
-    b: u128,
-    d: u128,
-    regs: &[u32; 17],
-    status: &mut u32,
-) -> Option<u128> {
+// Convert selected halves of each 32-bit beat.
+fn convert_half(h: u16, l: u16, b: u128, d: u128, status: &mut u32) -> Option<u128> {
     let top = u32::from(l >> 12 & 1);
     let u = h & 4096 != 0;
     use super::super::softfp::{input, result};
@@ -268,63 +260,24 @@ fn floating(
     let round = Round::NearestTiesToEven;
     for i in 0..4 {
         let lane = |q: u128, j: u32| (q >> (32 * j)) as u32;
-        let value = if h & 0xefff == 0xee3f && l & 0xff1 == 0xe01 {
-            if u {
-                let raw = lane(b, i) >> (16 * top) & 65535;
-                if raw & 32767 != 0 && matches!(raw >> 10 & 31, 0 | 31) {
-                    return None;
-                }
-                let converted: StatusAnd<Single> =
-                    Half::from_bits(raw.into()).convert_r(round, &mut false);
-                result(converted, status)?
-            } else {
-                let converted: StatusAnd<Half> = input(lane(b, i))?.convert_r(round, &mut false);
-                let bits = converted.value.to_bits() as u32;
-                if bits & 32767 <= 1024 && (bits & 32767 != 0 || !converted.status.is_empty())
-                    || bits & 32767 >= 0x7c00
-                {
-                    return None;
-                }
-                *status |= u32::from(converted.status.bits());
-                (lane(d, i) & !(65535 << (16 * top))) | (bits << (16 * top))
-            }
-        } else if h & 0xfff1 == 0xee31 {
-            let r = usize::from(l & 15);
-            if !general(r) {
+        let value = if u {
+            let raw = lane(b, i) >> (16 * top) & 65535;
+            if raw & 32767 != 0 && matches!(raw >> 10 & 31, 0 | 31) {
                 return None;
             }
-            result(
-                input(lane(a, i))?.mul_add_r(input(lane(d, i))?, input(regs[r])?, round),
-                status,
-            )?
+            let converted: StatusAnd<Single> =
+                Half::from_bits(raw.into()).convert_r(round, &mut false);
+            result(converted, status)?
         } else {
-            // A complex pair spans two beats. Do not emulate overlapping
-            // inputs when a later beat can depend on the earlier write.
-            if l >> 13 == h >> 1 & 7 || l >> 13 == l >> 1 & 7 {
+            let converted: StatusAnd<Half> = input(lane(b, i))?.convert_r(round, &mut false);
+            let bits = converted.value.to_bits() as u32;
+            if bits & 32767 <= 1024 && (bits & 32767 != 0 || !converted.status.is_empty())
+                || bits & 32767 >= 0x7c00
+            {
                 return None;
             }
-            let acc = h & 0xfe00 == 0xfc00;
-            let rotation = if acc {
-                u32::from(h >> 7 & 3)
-            } else {
-                2 * top + u32::from(l & 1)
-            };
-            let swap = rotation & 1;
-            let x = input(lane(a, (i & !1) + swap))?;
-            let y = input(lane(b, i ^ swap))?;
-            let y = if (rotation >= 2) ^ (swap == 1 && i % 2 == 0) {
-                -y
-            } else {
-                y
-            };
-            result(
-                if acc {
-                    x.mul_add_r(y, input(lane(d, i))?, round)
-                } else {
-                    x.mul_r(y, round)
-                },
-                status,
-            )?
+            *status |= u32::from(converted.status.bits());
+            (lane(d, i) & !(65535 << (16 * top))) | (bits << (16 * top))
         };
         z |= u128::from(value) << (32 * i);
     }
@@ -382,15 +335,11 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
                 &mut qc,
             )
         })
-    } else if h & 0xfe71 == 0xfc30
-        || h & 0xfff1 == 0xfe30 && l & 0xff0 == 0xe00
-        || h & 0xfff1 == 0xee31 && l & 0x1ff0 == 0x1e40
-        || h & 0xefff == 0xee3f && l & 0xff1 == 0xe01
-    {
+    } else if h & 0xefff == 0xee3f && l & 0xff1 == 0xe01 {
         if v.scalar?[0] >> 8 & 15 != 2 || status & 0x04c89f00 != 0 {
             return None;
         }
-        floating(h, l, a, b, d, &s.after, &mut status)?
+        convert_half(h, l, b, d, &mut status)?
     } else if l & 0xe00 == 0xa00 {
         let r = usize::from(l >> 12);
         if !general(r) || h & 64 != 0 && l & 32 != 0 {
@@ -407,26 +356,29 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
             },
             |_| s.after[r].into(),
         )
-    } else if h & 0xfffd == 0xeeec && l & 0xf71 == 0xf00 && v.scalar?[0] >> 8 & 15 == 2 {
+    } else if h & 0xeffd == 0xeeec && l & 0xf71 == 0xf00 && v.scalar?[0] >> 8 & 15 == 2 {
         let r = usize::from(l >> 12);
         if !general(r) {
             return None;
         }
         let mut x = s.after[r];
-        for i in 0..4 {
-            x = extreme(x, (b >> (32 * i)) as u32, h & 2 == 0, l & 128 != 0)?;
+        let bits = if u { 16 } else { 32 };
+        for i in 0..128 / bits {
+            x = extreme(x, (b >> (bits * i)) as u32, h & 2 == 0, l & 128 != 0, u)?;
         }
         s.core_write(r, x);
         return Some(s.finish(next));
-    } else if h == 0xee3f && l & 0xff1 == 0xe81 && v.scalar?[0] >> 8 & 15 == 2 {
+    } else if h & 0xefff == 0xee3f && l & 0xff1 == 0xe81 && v.scalar?[0] >> 8 & 15 == 2 {
         let mut z = 0;
-        for i in 0..4 {
+        let bits = if u { 16 } else { 32 };
+        for i in 0..128 / bits {
             z |= u128::from(extreme(
-                (d >> (32 * i)) as u32,
-                (b >> (32 * i)) as u32,
+                (d >> (bits * i)) as u32,
+                (b >> (bits * i)) as u32,
                 true,
                 top != 0,
-            )?) << (32 * i);
+                u,
+            )?) << (bits * i);
         }
         z
     } else if h & 128 != 0 {
@@ -454,6 +406,14 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
         }
     } else if h & 64 != 0 {
         return None;
+    } else if size == 3 && odd && l & 0xff1 == 0xe00 {
+        // VMULLB/T.P8 and P16 multiply polynomials without carries.
+        let bits = if u { 16 } else { 8 };
+        pack(2 * bits, |i| {
+            let x = get(a, 2 * i + top, bits, true);
+            let y = get(b, 2 * i + top, bits, true);
+            (0..bits).fold(0, |product, j| product ^ ((x * ((y >> j) & 1)) << j))
+        })
     } else if size == 3 && odd && l & 0xf71 == 0xe01 {
         if h & 3 == 1 && l & 128 == 0 && h & 12 < 8 {
             let bits = 8 << ((h >> 2) & 3);
@@ -548,9 +508,8 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
                 (get(a, i, w, u) * get(b, i, w, u) + (i128::from(top) << (w - 1))) >> w
             })
         } else {
-            if w == 32 && (dest == usize::from(h >> 1 & 7) || dest == usize::from(l >> 1 & 7)) {
-                return None;
-            }
+            // A dual multiply writes only one beat per pair. The other
+            // beat remains intact even when the destination aliases a source.
             pack(w, |i| {
                 if i % 2 != top {
                     return get(d, i, w, true);
@@ -657,7 +616,15 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
 }
 
 // Compare finite normal binary32 operands without host FP mode dependencies.
-fn extreme(a: u32, b: u32, abs: bool, min: bool) -> Option<u32> {
+fn extreme(a: u32, b: u32, abs: bool, min: bool, half: bool) -> Option<u32> {
+    if half {
+        use rustc_apfloat::{ieee::Half, Float};
+        let x = super::fp_value::<Half>(a & 65535)?;
+        let y = super::fp_value::<Half>(b & 65535)?;
+        let y = if abs { y.abs() } else { y };
+        let smaller = if x == y { x.is_negative() } else { x < y };
+        return Some(if smaller == min { x } else { y }.to_bits() as u32);
+    }
     let b = if abs { b & 0x7fffffff } else { b };
     for x in [a, b] {
         if x & 0x7fffffff != 0 && matches!(x >> 23 & 255, 0 | 255) {

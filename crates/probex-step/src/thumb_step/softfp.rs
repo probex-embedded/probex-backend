@@ -75,6 +75,27 @@ pub(super) fn execute(
     let unary = h & 0xffbf;
     let alt = l & 128 != 0;
     let bits = match (unary, sub) {
+        (0xeeb2 | 0xeeb3, true) if flags & 0x04c80000 == 0 => {
+            use rustc_apfloat::{ieee::Half, FloatConvert};
+            let shift = if alt { 16 } else { 0 };
+            if unary == 0xeeb2 {
+                let x = Half::from_bits(((s[m] >> shift) & 0xffff).into());
+                if !x.is_finite() || x.is_denormal() {
+                    return None;
+                }
+                result(x.convert_r(round, &mut false), &mut flags)?
+            } else {
+                let x: StatusAnd<Half> = input(s[m])?.convert_r(round, &mut false);
+                let raw = x.value.to_bits() as u32;
+                if raw & 32767 >= 0x7c00
+                    || raw & 32767 <= 1024 && (raw & 32767 != 0 || !x.status.is_empty())
+                {
+                    return None;
+                }
+                flags |= u32::from(x.status.bits());
+                (s[d] & !(65535 << shift)) | (raw << shift)
+            }
+        }
         (0xeeb0, true) if alt => s[m] & 0x7fffffff,
         (0xeeb1, true) if !alt => s[m] ^ 0x80000000,
         (0xeeb1, true) => sqrt(s[m], round, &mut flags)?,
@@ -102,7 +123,7 @@ pub(super) fn execute(
             // Only exact, in-range results: saturation and inexact flags stay on core.
             let width = if alt { 32 } else { 16 };
             let frac = width - m as i32;
-            if frac <= 0 {
+            if frac < 0 {
                 return None;
             }
             let signed = h & 1 == 0;
@@ -126,7 +147,7 @@ pub(super) fn execute(
                 } else {
                     x.to_u128_r(width as usize, TowardZero, &mut exact).value as u32
                 };
-                if !exact || !alt && value > 65535 {
+                if !exact {
                     return None;
                 }
                 value
@@ -267,10 +288,152 @@ pub(super) fn half(
         *status |= u32::from(x.status.bits());
         Some(x.value)
     };
+    let round = Round::NearestTiesToEven;
+    let unary = h & 0xffbf;
+    if l & 64 != 0
+        && matches!(unary,0xeeb0..=0xeeb1|0xeeb4..=0xeeb8|0xeeba..=0xeebf|0xfeb8..=0xfebf)
+    {
+        let alt = l & 128 != 0;
+        let directed = [
+            Round::NearestTiesToAway,
+            round,
+            Round::TowardPositive,
+            Round::TowardNegative,
+        ][h & 3];
+        let bits = match unary {
+            0xeeb0 if alt => fp.singles[m] & 0x7fff,
+            0xeeb0 => return None,
+            0xeeb1 if !alt => (fp.singles[m] & 0xffff) ^ 0x8000,
+            0xeeb1 => {
+                let x = read(m)?;
+                let raw = x.to_bits() as u32;
+                if raw & 32767 == 0 {
+                    raw
+                } else {
+                    if raw & 32768 != 0 {
+                        return None;
+                    }
+                    let exp = (raw >> 10) as i32 - 15;
+                    let scaled = ((raw & 1023) | 1024) << (10 + (exp & 1));
+                    let root = scaled.isqrt();
+                    let rem = scaled - root * root;
+                    if rem != 0 {
+                        flags |= 16;
+                    }
+                    ((((exp >> 1) + 14) as u32) << 10) + root + u32::from(rem > root)
+                }
+            }
+            0xeeb4 | 0xeeb5 => {
+                let x = read(d)?;
+                let y = if unary == 0xeeb4 {
+                    read(m)?
+                } else if m == 0 {
+                    Half::ZERO
+                } else {
+                    return None;
+                };
+                let nzcv = if x == y {
+                    6
+                } else if x < y {
+                    8
+                } else {
+                    2
+                };
+                writes.push((33, (flags & 0xfffffff) | (nzcv << 28)));
+                return Some(());
+            }
+            0xeeba | 0xeebb | 0xeebe | 0xeebf => {
+                use rustc_apfloat::FloatConvert;
+                let width = if alt { 32 } else { 16 };
+                let frac = width - m as i32;
+                if frac < 0 {
+                    return None;
+                }
+                let signed = h & 1 == 0;
+                if h & 4 == 0 {
+                    let raw = fp.singles[d];
+                    let integer = match (signed, alt) {
+                        (true, true) => raw as i32 as i128,
+                        (true, false) => raw as i16 as i128,
+                        (false, true) => raw as i128,
+                        (false, false) => raw as u16 as i128,
+                    };
+                    // Binary32 must be exact to avoid double rounding before narrowing.
+                    let x = Single::from_i128_r(integer, round);
+                    if !x.status.is_empty() {
+                        return None;
+                    }
+                    finish(x.value.scalbn(-frac).convert(&mut false), &mut flags)?.to_bits() as u32
+                } else {
+                    let x: Single = read(d)?.convert(&mut false).value;
+                    let x = x.scalbn(frac);
+                    let (status, bits) = if signed {
+                        let r = x.to_i128_r(width as usize, Round::TowardZero, &mut false);
+                        (r.status, r.value as u32)
+                    } else {
+                        let r = x.to_u128_r(width as usize, Round::TowardZero, &mut false);
+                        (r.status, r.value as u32)
+                    };
+                    if status.contains(Status::INVALID_OP) {
+                        return None;
+                    }
+                    flags |= u32::from(status.bits());
+                    bits
+                }
+            }
+            0xeeb8 => {
+                let x = if alt {
+                    Half::from_i128_r(fp.singles[m] as i32 as i128, round)
+                } else {
+                    Half::from_u128_r(fp.singles[m].into(), round)
+                };
+                finish(x, &mut flags)?.to_bits() as u32
+            }
+            0xeebc | 0xeebd | 0xfebc..=0xfebf => {
+                let (signed, r) = if h >= 0xfe00 {
+                    (alt, directed)
+                } else {
+                    (h & 1 != 0, if alt { Round::TowardZero } else { round })
+                };
+                let x = read(m)?;
+                let (status, val) = if signed {
+                    let a = x.to_i128_r(32, r, &mut false);
+                    (a.status, a.value as u32)
+                } else {
+                    let a = x.to_u128_r(32, r, &mut false);
+                    (a.status, a.value as u32)
+                };
+                if status.contains(Status::INVALID_OP) {
+                    return None;
+                }
+                flags |= u32::from(status.bits());
+                val
+            }
+            _ if !alt || unary == 0xeeb6 => {
+                let r = if h >= 0xfe00 {
+                    directed
+                } else if alt {
+                    Round::TowardZero
+                } else {
+                    round
+                };
+                let a = read(m)?.round_to_integral(r);
+                if unary == 0xeeb7 {
+                    flags |= u32::from(a.status.bits());
+                }
+                a.value.to_bits() as u32
+            }
+            _ => return None,
+        };
+        writes.push((64 + d as u8, bits));
+        if flags != fp.fpscr {
+            writes.push((33, flags));
+        }
+        return Some(());
+    }
     let a = read(n)?;
     let b = read(m)?;
     let sub = l & 64 != 0;
-    let round = Round::NearestTiesToEven;
     let result = match h & 0xffb0 {
         0xee30 => a.add_r(if sub { -b } else { b }, round),
         0xee20 => (if sub { -a } else { a }).mul_r(b, round),

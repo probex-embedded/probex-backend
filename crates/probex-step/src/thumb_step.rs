@@ -1614,6 +1614,86 @@ mod tests {
         assert!(s.plan_flash(&v).is_none());
     }
 
+    #[test]
+    fn vector_float_rounding_and_exceptions() {
+        let (mut s, mut v) = mve_case(0xffb7, 0x44);
+        v.fp.as_mut().unwrap().singles.fill(0x41003e00); // 1.5, 2.5
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0x30002));
+        s.wide = Some(0x144);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0x20002));
+        s.instruction = 0xffb6;
+        s.wide = Some(0x4c4);
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.reg_writes[0], (64, 0x40004000));
+        assert!(step.reg_writes.contains(&(33, 0x40010)));
+        v.fp.as_mut().unwrap().singles[11] = 0x7e000000;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn scalar_half_conversions_preserve_the_other_half_only_for_top_and_bottom() {
+        let (mut s, mut v) = mve_case(0xeeb3, 0xac4);
+        let fp = v.fp.as_mut().unwrap();
+        fp.singles[0] = 0xdeadbeef;
+        fp.singles[8] = 0x3fc00000;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0x3e00beef));
+        s.instruction = 0xeeb8;
+        s.wide = Some(0x9c4);
+        v.fp.as_mut().unwrap().singles[8] = (-2i32) as u32;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0xc000));
+        s.instruction = 0xeebe;
+        s.wide = Some(0x947);
+        v.fp.as_mut().unwrap().singles[0] = 0xbe00;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, (-6i32) as u32));
+        s.wide = Some(0x94f);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn vector_rotation_overlap_and_predicate_guards() {
+        let (mut s, mut v) = mve_case(0xfc82, 0x844);
+        v.fp.as_mut().unwrap().singles.fill(0x40003c00);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0x4200bc00));
+        s.instruction = 0xfc30;
+        s.wide = Some(0x844);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xee73;
+        s.wide = Some(0xf04);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 0x88ffff));
+        s.instruction = 0xfe23;
+        s.wide = Some(0xf40);
+        s.regs[0] = 0x40003c00;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 65535));
+        s.wide = Some(0xf4d);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn context_load_requires_secure_active_state_and_stores_stay_native() {
+        let (mut s, mut v) = mve_case(0xedd1, 0xcf80);
+        for bad in [0x40000, 0x80000000, 0x80040100] {
+            v.words = Some((s.regs[1], vec![bad]));
+            assert!(s.plan_flash(&v).is_none());
+        }
+        v.words = Some((s.regs[1], vec![0x80040010]));
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (33, 0x40010));
+        s.instruction = 0xedc1;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn interleaved_sp_base_never_writes_back() {
+        let (mut s, v) = mve_case(0xfc9d, 0x1e00);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x20001000,
+                count: 8
+            })
+        ));
+        s.instruction = 0xfcbd;
+        assert!(s.plan_flash(&v).is_none());
+    }
     fn mve_case(h: u16, l: u16) -> (Stop, FlashView) {
         let (mut s, mut v) = fp_case(h, l);
         s.core = Core {
