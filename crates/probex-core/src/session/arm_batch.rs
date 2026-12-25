@@ -299,6 +299,31 @@ pub struct ArmDfpCapabilities {
 }
 
 impl ArmDfpCapabilities {
+    /// Decode a successful GET_DFP_CAPS response without its opcode and status.
+    pub fn decode_body(body: &[u8]) -> Result<Option<Self>, ProberError> {
+        if body.len() != 12 || body[2..4] != [0, 0] {
+            return Err(ProberError::Protocol(
+                "invalid ARM DFP capability reply".into(),
+            ));
+        }
+        if body[0] != DFP_BATCH_VERSION {
+            return Ok(None);
+        }
+        let max_batch_us = u32::from_le_bytes(body[8..12].try_into().unwrap());
+        if body[1] == 0 || max_batch_us == 0 {
+            return Err(ProberError::Protocol(
+                "invalid ARM DFP device limits".into(),
+            ));
+        }
+        let caps = ArmDfpCapabilities {
+            max_operations: body[1].min(DFP_BATCH_MAX_OPS as u8),
+            swd_flags: u16::from_le_bytes(body[4..6].try_into().unwrap()),
+            jtag_flags: u16::from_le_bytes(body[6..8].try_into().unwrap()),
+            max_batch_us,
+        };
+        Ok(Some(caps))
+    }
+
     /// Rebuild capabilities from the wire-owned flag words. ProbeX Insight's
     /// transport bridge parses `GET_DFP_CAPS` without owning a host-tools Session.
     pub fn from_wire(
@@ -525,29 +550,12 @@ impl Session {
             14,
             "ARM DFP capability query failed",
         )?;
-        if response[0] != GET_DFP_CAPS || response.len() != 14 || response[4..6] != [0, 0] {
-            return Err(ProberError::Protocol(
-                "invalid ARM DFP capability reply".into(),
-            ));
+        if response[0] != GET_DFP_CAPS {
+            return Err(ProberError::Protocol("unexpected DFP opcode".into()));
         }
-        if response[2] != DFP_BATCH_VERSION {
-            self.arm_dfp_caps = Some(None);
-            return Ok(None);
-        }
-        let max_batch_us = u32::from_le_bytes(response[10..14].try_into().unwrap());
-        if response[3] == 0 || max_batch_us == 0 {
-            return Err(ProberError::Protocol(
-                "invalid ARM DFP device limits".into(),
-            ));
-        }
-        let caps = ArmDfpCapabilities {
-            max_operations: response[3].min(DFP_BATCH_MAX_OPS as u8),
-            swd_flags: u16::from_le_bytes(response[6..8].try_into().unwrap()),
-            jtag_flags: u16::from_le_bytes(response[8..10].try_into().unwrap()),
-            max_batch_us,
-        };
-        self.arm_dfp_caps = Some(Some(caps));
-        Ok(Some(caps))
+        let caps = ArmDfpCapabilities::decode_body(&response[2..])?;
+        self.arm_dfp_caps = Some(caps);
+        Ok(caps)
     }
 
     /// Execute an ordered sequence in probe-side batches. `None` is returned
@@ -697,7 +705,20 @@ impl Session {
         clock_hz: u32,
         ops: &[ArmDapBatchOp],
     ) -> Result<Vec<u8>, ProberError> {
-        let limit = usize::from(capabilities.max_operations).min(DFP_BATCH_MAX_OPS);
+        capabilities.encode_batch(transport, clock_hz, ops, self.transport.max_payload())
+    }
+}
+
+impl ArmDfpCapabilities {
+    /// Encode one validated packet including the opcode, excluding the transport header.
+    pub fn encode_batch(
+        self,
+        transport: ArmDapBatchTransport,
+        clock_hz: u32,
+        ops: &[ArmDapBatchOp],
+        max_payload: usize,
+    ) -> Result<Vec<u8>, ProberError> {
+        let limit = usize::from(self.max_operations).min(DFP_BATCH_MAX_OPS);
         if clock_hz == 0 || !(1..=limit).contains(&ops.len()) {
             return Err(ProberError::Protocol(
                 "invalid ARM DFP batch clock or operation count".into(),
@@ -708,14 +729,13 @@ impl Session {
         payload.extend_from_slice(&[transport as u8, 0]);
         payload.extend_from_slice(&(ops.len() as u16).to_le_bytes());
         for (index, op) in ops.iter().copied().enumerate() {
-            if !capabilities.supports(transport, op) {
+            if !self.supports(transport, op) {
                 return Err(ProberError::Protocol(format!(
                     "debugger does not support ARM DFP batch operation {index}: {op:?}"
                 )));
             }
             op.encode(&mut payload)?;
         }
-        let max_payload = self.transport.max_payload();
         if payload.len() - 1 > max_payload || RESULT_HEADER + RESULT_ITEM * ops.len() > max_payload
         {
             return Err(ProberError::Protocol(
@@ -724,6 +744,133 @@ impl Session {
         }
         Ok(payload)
     }
+}
+
+/// Non-invasive link stability test. Only DPIDR reads are admitted.
+#[derive(Clone, Copy, Debug)]
+pub struct SwdCheck(u16);
+
+impl SwdCheck {
+    const READ: ArmDapBatchOp = ArmDapBatchOp::Transfer {
+        ap: false,
+        read: true,
+        offset: 0,
+        value: 0,
+    };
+
+    pub fn new(count: u16) -> Result<Self, String> {
+        if !(1..=4096).contains(&count) {
+            return Err("SWD sample count must be 1..=4096".into());
+        }
+        Ok(Self(count))
+    }
+
+    /// Parse a decoded GDB monitor command. Leave unrelated commands untouched.
+    pub fn monitor(command: &str) -> Option<Result<Self, String>> {
+        let mut args = command.split_whitespace();
+        if args.next()? != "swd-check" {
+            return None;
+        }
+        let count = args.next().unwrap_or("256").parse().ok();
+        Some(match (count, args.next()) {
+            (Some(n), None) => Self::new(n),
+            _ => Err("usage: monitor swd-check [count]".into()),
+        })
+    }
+
+    /// Packet bodies for asynchronous bridges using the same planner as Session.
+    pub fn packets(
+        self,
+        caps: ArmDfpCapabilities,
+        hz: u32,
+        maximum: usize,
+    ) -> Result<Vec<Vec<u8>>, ProberError> {
+        let ops = vec![Self::READ; usize::from(self.0)];
+        plan_batches(&ops, caps, ArmDapBatchTransport::Swd, hz, maximum)?
+            .into_iter()
+            .map(|chunk| {
+                let packet = caps.encode_batch(ArmDapBatchTransport::Swd, hz, chunk, maximum)?;
+                Ok(packet[1..].to_vec())
+            })
+            .collect()
+    }
+
+    /// Validate a successful EXECUTE_DAP_BATCH reply against its request body.
+    pub fn decode(request: &[u8], body: &[u8]) -> Result<Vec<ArmDapBatchItem>, String> {
+        let n = request.get(6..8).ok_or("missing DAP count")?;
+        let count = usize::from(u16::from_le_bytes([n[0], n[1]]));
+        if !(1..=DFP_BATCH_MAX_OPS).contains(&count) {
+            return Err("invalid DAP count".into());
+        }
+        let response = [&[EXECUTE_DAP_BATCH, 0][..], body].concat();
+        decode_batch(&response, &vec![Self::READ; count])
+            .map(|b| b.completed)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn report(self, items: &[ArmDapBatchItem], packets: usize) -> Result<String, String> {
+        if items.len() != usize::from(self.0) {
+            return Err("incomplete SWD check".into());
+        }
+        let id = items[0].value;
+        if id & 1 == 0 || id >= u64::from(u32::MAX) {
+            return Err(format!("invalid DPIDR {id:#x}"));
+        }
+        if let Some(i) = items
+            .iter()
+            .position(|x| x.ack != 1 || x.status != FirmwareStatus::Ok || x.value != id)
+        {
+            return Err(format!("SWD identity mismatch at sample {i}"));
+        }
+        Ok(format!(
+            "DPIDR={id:#010x} samples={} packets={packets}",
+            self.0
+        ))
+    }
+
+    pub(crate) fn execute(self, session: &mut Session, hz: u32) -> Result<String, String> {
+        let batch = session
+            .arm_run_dap_batches(
+                ArmDapBatchTransport::Swd,
+                hz,
+                &vec![Self::READ; usize::from(self.0)],
+                None,
+            )
+            .map_err(|e| e.to_string())?
+            .ok_or("Probe lacks SWD DAP batch support")?;
+        if let Some(failure) = batch.failure {
+            return Err(format!(
+                "SWD check failed after {} samples: {failure:?}",
+                batch.completed.len()
+            ));
+        }
+        self.report(&batch.completed, batch.execution_packets)
+    }
+}
+
+#[test]
+fn swd_check_respects_wire_limits_and_validates_every_reply() {
+    let check = SwdCheck::monitor("swd-check 65").unwrap().unwrap();
+    for (limit, n) in [(16, 5), (64, 2)] {
+        let caps = ArmDfpCapabilities::from_wire(limit, 20000, 0xffff, 0);
+        let packets = check.packets(caps, 20_000_000, 4092).unwrap();
+        assert_eq!(packets.len(), n);
+        assert!(SwdCheck::decode(&packets[0], &[]).is_err());
+    }
+    for cmd in ["swd-check 0", "swd-check 4097", "swd-check 2 extra"] {
+        assert!(SwdCheck::monitor(cmd).unwrap().is_err());
+    }
+    let mut items = vec![
+        ArmDapBatchItem {
+            ack: 1,
+            status: FirmwareStatus::Ok,
+            value: 0x4c01_3477
+        };
+        65
+    ];
+    assert!(check.report(&items, 2).is_ok());
+    items[64].value += 2;
+    assert!(check.report(&items, 2).is_err());
 }
 
 fn decode_receipt(
