@@ -2,6 +2,18 @@
 //! Register-only Flash plans. Keep optional encodings out of the generic decoder.
 use super::{integer::general, shift, taken, Access, FlashView, Step, Stop, V8Profile};
 
+// Armv8-M ARM B3.29. Only immediate Branch Future hints with a
+// nonzero branch-point offset. Exclude register forms and reserved cond.
+fn immediate_branch_future(h: u32, l: u32) -> bool {
+    h & 0xf800 == 0xf000
+        && h & 0x780 != 0
+        && match l & 0xf001 {
+            0xc001 => true, // BFL
+            0xe001 => h & 0x60 == 0x40 || h & 0x40 == 0 && (h >> 2) & 15 < 14,
+            _ => false,
+        }
+}
+
 impl Stop {
     pub(super) fn scalar(&self, v: &FlashView, access: Access) -> Option<Step> {
         let h = u32::from(self.instruction);
@@ -17,7 +29,14 @@ impl Stop {
         let x = r[n];
         let y = r[m];
         let op = h & 0xfff0;
-        if h == 0xf3ef && l & 0xf0f8 == 0x8000 && general(d) {
+        if v81 && immediate_branch_future(h, l) {
+            // With CCR.LOB clear the branch cache is disabled. Execute
+            // the ordinary fallback sequence at the branch point, including
+            // its own link write. This hint changes only the sequential PC.
+            if self.ccr & (1 << 19) != 0 {
+                return None;
+            }
+        } else if h == 0xf3ef && l & 0xf0f8 == 0x8000 && general(d) {
             // Only the xPSR aliases. EPSR reads as zero through MRS.
             let sys = l & 7;
             if sys == 4 {

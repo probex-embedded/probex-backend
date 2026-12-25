@@ -1477,6 +1477,54 @@ mod tests {
     }
 
     #[test]
+    fn branch_future_only_advances_pc_with_disabled_loop_cache() {
+        let (mut s, mut v) = flash_case(0xf080);
+        v.secure = false;
+        v.dscsr = 0;
+        v.scalar = Some([0, 0]);
+        s.dhcsr = 0x30003;
+        s.core.pfr1 = Some(0x200);
+        s.regs[14] = 0x08000201;
+        s.regs[16] = 0xb1000000;
+        let mut expected = s.regs;
+        expected[15] += 4;
+        for cpu in [0x630fd240, 0x410fd220, 0x410fd230] {
+            s.core.cpuid = cpu;
+            for (h, l) in [
+                (0xf080, 0xc001),
+                (0xf7ff, 0xcfff),
+                (0xf0c0, 0xe001),
+                (0xf7df, 0xefff),
+                (0xf080, 0xe001),
+                (0xf7b7, 0xefff),
+            ] {
+                s.instruction = h;
+                s.wide = Some(l);
+                assert_eq!(registers(&s, &v), expected);
+                s.ccr |= 1 << 19;
+                assert!(s.plan_flash(&v).is_none());
+                s.ccr &= !(1 << 19);
+            }
+            for (h, l) in [
+                (0xf000, 0xc001),
+                (0xf0b8, 0xe001),
+                (0xf0bc, 0xe001),
+                (0xf0e0, 0xe001),
+                (0xf080, 0xc000),
+            ] {
+                s.instruction = h;
+                s.wide = Some(l);
+                assert!(s.plan_flash(&v).is_none());
+            }
+        }
+        s.instruction = 0xf080;
+        s.wide = Some(0xc001);
+        s.core.cpuid = 0x410fd210;
+        v.scalar = None;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
     fn secure_v81_scalar_requires_authenticated_owned_stop() {
         let (mut s, mut v) = flash_case(0x2007);
         s.core.pfr1 = Some(0x230);
