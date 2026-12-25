@@ -18,7 +18,7 @@ fn branch_future(h: u32, l: u32) -> bool {
         }
 }
 
-fn loop_distance(l: u32) -> u32 {
+pub(super) fn loop_distance(l: u32) -> u32 {
     ((l & 0x7fe) | ((l >> 11) & 1)) << 1
 }
 

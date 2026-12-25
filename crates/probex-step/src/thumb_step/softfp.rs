@@ -4,12 +4,12 @@
 use super::floating::FloatContext;
 use rustc_apfloat::{ieee::Single, Float, Round, Status, StatusAnd};
 
-fn input(bits: u32) -> Option<Single> {
+pub(super) fn input(bits: u32) -> Option<Single> {
     let mag = bits & 0x7fffffff;
     (mag == 0 || (0x00800000..0x7f800000).contains(&mag)).then(|| Single::from_bits(bits.into()))
 }
 
-fn result(r: StatusAnd<Single>, fpscr: &mut u32) -> Option<u32> {
+pub(super) fn result(r: StatusAnd<Single>, fpscr: &mut u32) -> Option<u32> {
     let bits = r.value.to_bits() as u32;
     // ARM detects tininess before rounding. Decline the boundary as well.
     if bits & 0x7fffffff <= 0x800000 && (bits << 1 != 0 || !r.status.is_empty())

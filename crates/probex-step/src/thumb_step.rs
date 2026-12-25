@@ -1531,6 +1531,110 @@ mod tests {
             }
         }
     }
+    fn mve_case(h: u16, l: u16) -> (Stop, FlashView) {
+        let (mut s, mut v) = fp_case(h, l);
+        s.core = Core {
+            cpuid: 0x410fd230,
+            pfr1: Some(0x230),
+        };
+        v.auth = Some(0xff);
+        v.scalar = Some([0x200, 0xc000000]);
+        v.vpr = Some(0);
+        v.cpacr = Some(0xf00000);
+        v.fp.as_mut().unwrap().fpscr = 0x40000;
+        (s, v)
+    }
+
+    #[test]
+    fn mve_complex_rotation_and_exception_guards() {
+        let (s, mut v) = mve_case(0xfcb4, 0x846);
+        let f = v.fp.as_mut().unwrap();
+        f.singles[..4].fill(0);
+        f.singles[8..12].fill(0x3f400000);
+        f.singles[12..16].fill(0x3f800000);
+        assert_eq!(
+            fp_plan(&s, &v).reg_writes[..2],
+            [(64, 0xbf400000), (65, 0x3f400000)]
+        );
+        v.fp.as_mut().unwrap().singles[9] = 0x7fc00001;
+        assert!(s.plan_flash(&v).is_none());
+        v.scalar = Some([0x100, 0xc000000]);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn mve_interleave_only_touches_selected_words() {
+        let (mut s, mut v) = mve_case(0xfca1, 0x5e80);
+        let f = v.fp.as_mut().unwrap();
+        f.singles[8..12].fill(0x22221111);
+        f.singles[12..16].fill(0x44443333);
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.after[1], s.regs[1] + 32);
+        assert_eq!(
+            step.mem_writes
+                .iter()
+                .map(|x| (x.address - s.regs[1], x.value))
+                .collect::<Vec<_>>(),
+            [
+                (0, 0x33331111),
+                (4, 0x44442222),
+                (24, 0x33331111),
+                (28, 0x44442222)
+            ]
+        );
+        s.instruction = 0xfcb1;
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read { count: 8, .. })
+        ));
+        v.words = Some((s.regs[1], vec![0; 7]));
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[1] += 1;
+        v.words = None;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn mve_tail_loop_changes_lr_and_ltpsize() {
+        let (mut s, mut v) = mve_case(0xf012, 0xe001);
+        s.regs[2] = 11;
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.after[14], 11);
+        assert_eq!(step.reg_writes[0], (33, 0x10000));
+        s.instruction = 0xf01f;
+        s.wide = Some(0xc003);
+        assert!(s.plan_flash(&v).is_none());
+        v.fp.as_mut().unwrap().fpscr = 0x10000;
+        s.regs[14] = 11;
+        let Some(FlashStep::Memory(step)) = s.plan_flash(&v) else {
+            panic!("expected loop branch")
+        };
+        assert_eq!(step.after[14], 3);
+        assert_eq!(step.after[15], s.pc);
+        s.regs[14] = 3;
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.after[14], 3);
+        assert_eq!(step.reg_writes[0], (33, 0x40000));
+    }
+
+    #[test]
+    fn mve_dual_product_and_saturation() {
+        let (mut s, mut v) = mve_case(0xeef4, 0x5e06);
+        let f = v.fp.as_mut().unwrap();
+        f.singles[8..12].fill(0x00020001);
+        f.singles[12..16].fill(0x00040003);
+        assert_eq!(fp_plan(&s, &v).after[4], 40);
+        s.instruction = 0xee14;
+        s.wide = Some(0xe07);
+        let f = v.fp.as_mut().unwrap();
+        f.singles[..4].fill(0x12340000);
+        f.singles[8..16].fill(0x80008000);
+        assert_eq!(
+            fp_plan(&s, &v).reg_writes[..2],
+            [(33, 0x8040000), (64, 0x12347fff)]
+        );
+    }
+
     #[test]
     fn v81_mve_checks_context_and_memory_bounds() {
         let (mut s, mut v) = fp_case(0xef04, 0x2846);
