@@ -2,19 +2,20 @@
 
 Select the built-in `Pico2-RP2350` target only on a 4 MiB Pico 2 running secure Arm core 0
 with the default XIP mapping. Reserve 8 KiB at 0x20070000 for the loader.
-Stop DMA and watchdog resets, back up the affected sectors and halt core 1
-before core 0. Keep both halted between commands. Use exclusive probe access.
+Stop DMA and watchdog resets, back up affected sectors and use exclusive probe access.
+The backend checks both core identities, halts core 1 for the ROM transaction
+and resumes it only if it was running or sleeping. A previously halted core
+stays halted. On a transport failure inspect both cores before resuming.
 
 Use a Cortex-enabled probex-cli with the bundled catalog. In Insight select
 Secure and AP0. GDBServer accepts the same device name with --device and
 MCP accepts it as the device argument to probex_flash in a cortex-m-bundled
-build. All clients require core 1 halted before programming.
+build.
 
 ```sh
 probe() {
   probex-cli --probe "$PROBE" --daemon off --non-interactive --transport swd --clock-hz 20000000 "$@"
 }
-probe --ap 1 halt
 probe --ap 0 halt
 probe --ap 0 --device Pico2-RP2350 flash "$IMAGE" --base "$ADDRESS" --dry-run
 ```
@@ -27,6 +28,15 @@ The backend loads the FLM into SRAM over SWD. The algorithm uses the secure
 RP2350 Boot ROM FLASH_OP entry with BOOTLOCK1 and invalidates affected XIP
 cache lines before debugger readback. One logical 4096-byte program call
 covers sixteen 256-byte pages. No USB boot mode is required.
+
+## Flash software breakpoints
+
+Use AP0 in secure privileged Thumb thread mode. The debugger backs up
+the complete 4 KiB sector, programs BKPT and verifies the replacement.
+Removing the point restores the original sector. Leave the work RAM free,
+disable trace and keep core 1 away from the patched instruction during
+execution. Core 1 is paused only while editing Flash. Prefer hardware points
+for frequent changes to limit erase cycles.
 
 ## Rebuild the embedded algorithm
 
@@ -41,7 +51,8 @@ cmp /tmp/pico2/Pico2.FLM assets/rp2350/Pico2.FLM
 ## Destructive HIL test
 
 Only use a board with four disposable blank sectors at 0x10200000 through
-0x10203fff. With both cores halted as above, supply two CLI builds using the
+0x10203fff. For the older baseline halt both cores explicitly with
+`probe --ap 1 halt` and `probe --ap 0 halt`. Then supply two CLI builds using the
 same host revision and different backend revisions. Use a fresh output path.
 
 ```sh

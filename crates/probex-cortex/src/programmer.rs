@@ -37,6 +37,8 @@ mod debug_patch;
 pub mod dfp_flash;
 #[path = "dfp_runtime.rs"]
 mod dfp_runtime;
+#[path = "pico2.rs"]
+mod pico2;
 pub use dfp_flash::{prepare_sequence, program_sequence, program_sequence_with_cancel};
 
 const AP_CSW: u8 = 0x00;
@@ -712,6 +714,9 @@ pub struct Arm<'a> {
     dfp_files: DfpFiles,
     dfp_ports: DebugPorts,
     dfp_algorithm: Option<(Loader, Range)>,
+    #[cfg(feature = "bundled-catalog")]
+    pico_patch: bool,
+    pico_security: bool,
     ap_view_saved: Option<(ApPort, u32)>,
     ap_view_control: Option<ApViewControl>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
@@ -817,21 +822,10 @@ impl<'a> Arm<'a> {
             globals,
             report,
         } = hooks;
-        let mut port = self.ap_port();
-        if loader.name == "RP2350 Pico 2 Boot ROM" {
-            // Firmware maps legacy AP0 memory transactions to core 0, but
-            // raw CSW and IDR accesses need the ADIv6 MEM-AP address.
-            if dpidr != 0x4c01_3477
-                || self.ap != 0
-                || !matches!(self.link, ArmLink::Swd)
-                || self.word(0x4000_0000)? & 0x0fff_ffff != 0x4927
-                || self.word(0xd000_0000)? != 0
-            {
-                return Err("Pico 2 requires RP2350 Arm core 0 over SWD".into());
-            }
-            port = ApPort::V2(0x4000);
+        if loader.name == pico2::ROM {
+            self.select_pico2_security_port(dpidr)?;
         }
-        self.apply_security_view_on(port, settings.security_state, &settings.core)?;
+        self.apply_security_view(settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
         self.check_core(flm_core(loader, &settings.core))?;
         self.check_device_id(plan)?;
@@ -849,17 +843,24 @@ impl<'a> Arm<'a> {
         }
         self.hook(script, "AfterHalt", globals, report)?;
         self.hook(script, "HandleBeforeFlashProg", globals, report)?;
-        let outcome = self.program_flm_work(
-            loader,
-            plan,
-            image,
-            settings,
-            FlashHooks {
-                script,
-                globals,
-                report,
-            },
-        );
+        let mut program = |arm: &mut Self| {
+            arm.program_flm_work(
+                loader,
+                plan,
+                image,
+                settings,
+                FlashHooks {
+                    script,
+                    globals,
+                    report,
+                },
+            )
+        };
+        let outcome = if loader.name == pico2::ROM {
+            self.with_pico_peer(program)
+        } else {
+            program(self)
+        };
         let after = self.hook(script, "HandleAfterFlashProg", globals, report);
         combine(outcome, after, "HandleAfterFlashProg")
     }
@@ -1326,6 +1327,9 @@ impl<'a> Arm<'a> {
             dfp_files: DfpFiles::default(),
             dfp_ports: DebugPorts::default(),
             dfp_algorithm: None,
+            #[cfg(feature = "bundled-catalog")]
+            pico_patch: false,
+            pico_security: false,
             ap_view_saved: None,
             ap_view_control: None,
             ap_view_applied: None,
@@ -1355,6 +1359,9 @@ impl<'a> Arm<'a> {
             dfp_files: DfpFiles::default(),
             dfp_ports: DebugPorts::default(),
             dfp_algorithm: None,
+            #[cfg(feature = "bundled-catalog")]
+            pico_patch: false,
+            pico_security: false,
             ap_view_saved: None,
             ap_view_control: None,
             ap_view_applied: None,
@@ -2198,15 +2205,11 @@ impl<'a> Arm<'a> {
         state: Option<CortexSecurityState>,
         core: &str,
     ) -> Result<(), String> {
-        self.apply_security_view_on(self.ap_port(), state, core)
-    }
-
-    fn apply_security_view_on(
-        &mut self,
-        port: ApPort,
-        state: Option<CortexSecurityState>,
-        core: &str,
-    ) -> Result<(), String> {
+        let port = if self.pico_security && self.ap == 0 {
+            ApPort::V2(0x4000)
+        } else {
+            self.ap_port()
+        };
         let Some(view) = state.and_then(|state| state.security_view_for_core(core)) else {
             return Ok(());
         };

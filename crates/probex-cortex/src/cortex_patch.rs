@@ -877,3 +877,25 @@ fn sector_catalog_admission() {
         assert_eq!(report, std::fs::read_to_string(path).unwrap());
     }
 }
+
+#[cfg(test)]
+#[test]
+fn pico2_patch_requires_secure_halt_on_both_samples() {
+    let catalog = Catalog::bundled_shared();
+    let device = catalog
+        .devices
+        .iter()
+        .find(|d| d.name == "Pico2-RP2350")
+        .unwrap();
+    let binding = download_binding(&catalog, device, &device.banks[0]).unwrap();
+    check_download(&binding).unwrap();
+    let mut samples = [
+        0x411fd210, 0x130003, 0x201, 0, 0xfa050000, 0, 0, 0xfa050000, 0x411fd210, 0x130003, 0x201,
+    ];
+    assert!(flash::identity_for(binding.part, samples).is_ok());
+    for i in [1, 9] {
+        samples[i] ^= 1 << 20;
+        assert!(flash::identity_for(binding.part, samples).is_err());
+        samples[i] ^= 1 << 20;
+    }
+}

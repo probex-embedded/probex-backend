@@ -125,6 +125,15 @@ pub const MAX_PROBE_WORDS: usize = 11 + 7;
 
 // Authorise each batch from the previous observations. Never touch vendor
 // registers before confirming the core and halt, or UID before capacity.
+pub(crate) fn expected_halt(pico: bool) -> u32 {
+    // RP2350 secure debug requires DHCSR.S_SDE as well as S_HALT and S_REGRDY.
+    if pico {
+        0x130001
+    } else {
+        0x30001
+    }
+}
+
 pub fn probe_step(
     part: u32,
     pages: u32,
@@ -135,7 +144,8 @@ pub fn probe_step(
     if n > MAX_PROBE_WORDS {
         return None;
     }
-    if n >= 2 && values[1] & 0x027f0005 != 0x30001 {
+    let halted = expected_halt(device == Some("Pico2-RP2350") && part >> 30 == 1);
+    if n >= 2 && values[1] & 0x027f0005 != halted {
         return None;
     }
     if let Some(p) = generic(part) {
@@ -345,7 +355,9 @@ pub fn identity_for(part: u32, c: [u32; 11]) -> Result<[u32; 5], String> {
         || c[2] != c[10]
         || c[2] & 0xb0000 != 0
         || c[3] & 0x1ff != 0
-        || [c[1], c[9]].iter().any(|v| v & 0x027f0005 != 0x30001)
+        || [c[1], c[9]]
+            .iter()
+            .any(|v| v & 0x027f0005 != expected_halt(p.device == "Pico2-RP2350"))
     {
         return Err(
             "Flashloader requires a matching halted core in thread mode with caches off".into(),
