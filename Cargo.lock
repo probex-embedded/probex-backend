@@ -412,6 +412,7 @@ dependencies = [
  "probex-core",
  "probex-proto",
  "probex-script",
+ "probex-step",
  "probex-targets",
  "roxmltree",
  "serde",

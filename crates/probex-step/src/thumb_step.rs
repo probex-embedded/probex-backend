@@ -113,6 +113,19 @@ impl Core {
     }
 }
 
+/// Live secure Pico 2 debug view, sampled while core 0 is stopped.
+#[derive(serde::Deserialize, Clone, Copy)]
+pub struct Pico2View {
+    /// SYSINFO.CHIP_ID.
+    pub chip: u32,
+    /// SIO.CPUID.
+    pub core_id: u32,
+    /// Debug Security Control and Status Register.
+    pub dscsr: u32,
+    /// Patched halfword read from XIP at the stop PC.
+    pub live: u16,
+}
+
 /// Captured Cortex-M halt state for single-instruction stepping.
 #[derive(serde::Deserialize)]
 pub struct Stop {
@@ -412,8 +425,8 @@ impl Stop {
     /// instruction encoding requires hardware stepping.
     pub fn plan(&self) -> Option<Step> {
         let pc = self.pc;
-        let mut r = self.regs;
-        let mut f = r[16];
+        let r = self.regs;
+        let f = r[16];
         // Require Thumb thread mode with no IT/ICI continuation, a single
         // breakpoint event, no pending exception, reset, lockup or caches.
         if !self.core.register_context(f, self.dhcsr, self.ccr)
@@ -425,6 +438,42 @@ impl Stop {
         {
             return None;
         }
+        self.decode(self.core.access())
+    }
+
+    /// Register-only displacement of an owned Pico 2 XIP breakpoint.
+    /// The caller must validate the original in its journal, AP0 routing and
+    /// the live BKPT before committing writes. Never use for arbitrary M33 code.
+    pub fn plan_pico2(&self, view: Pico2View) -> Option<Step> {
+        let xip = 0x1000_0000..0x1040_0000;
+        if self.core.cpuid & 0xff0f_fff0 != 0x410f_d210
+            || self.core.pfr1 != Some(0x210)
+            || view.chip & 0x0fff_ffff != 0x4927
+            || view.core_id != 0 || view.dscsr & (1 << 16) == 0
+            || view.live != 0xbe00
+            || self.dhcsr & 0x027f_0007 != 0x0013_0003
+            || self.dfsr != 2 || self.ccr & 0xb0000 != 0
+            || self.regs[16] & 0x0720_fdff != 0x0100_0000
+            || self.pc & 1 != 0 || !xip.contains(&self.pc) || self.regs[15] != self.pc
+            // ISRPENDING alone includes disabled external interrupts. Reject
+            // active exceptions, VECTPENDING, NMI, SysTick and PendSV.
+            || self.icsr & 0x941f_f1ff != 0
+            || matches!(self.instruction,0x4700..=0x47ff)
+            || (needs_suffix(self.instruction) && self.wide? & 0x8000 != 0)
+        {
+            return None;
+        }
+        let step = self.decode(Access::Wide)?;
+        (xip.contains(&step.after[15])
+            && step.after[13] == self.regs[13]
+            && step.after[14] == self.regs[14])
+            .then_some(step)
+    }
+
+    fn decode(&self, access: Access) -> Option<Step> {
+        let pc = self.pc;
+        let mut r = self.regs;
+        let mut f = r[16];
         let h = u32::from(self.instruction);
         let d = (h & 7) as usize;
         let m = ((h >> 3) & 7) as usize;
@@ -436,13 +485,13 @@ impl Stop {
             _ if needs_suffix(self.instruction) => {
                 let low = self.wide?;
                 if h & 0xf800 == 0xf000 && low & 0x8000 != 0 {
-                    let (target, new_lr) = wide_branch(pc, h, low, f, self.core.access())?;
+                    let (target, new_lr) = wide_branch(pc, h, low, f, access)?;
                     if let Some(lr) = new_lr {
                         r[14] = lr;
                     }
                     next = target;
                 } else {
-                    if self.core.access() != Access::Wide {
+                    if access != Access::Wide {
                         return None;
                     }
                     if h & 0xfa00 == 0xf000 && low & 0x8000 == 0 {
@@ -537,7 +586,7 @@ impl Stop {
             }
             // CBZ / CBNZ (ARMv7-M+)
             0xb100..=0xb1ff | 0xb300..=0xb3ff | 0xb900..=0xb9ff | 0xbb00..=0xbbff => {
-                if self.core.access() != Access::Wide {
+                if access != Access::Wide {
                     return None;
                 }
                 let nonzero = (h >> 11) & 1 != 0;
@@ -762,6 +811,49 @@ mod tests {
             icsr: 0,
             ccr: 0,
         }
+    }
+
+    #[test]
+    fn pico2_requires_an_owned_secure_stop_and_register_only_instruction() {
+        let mut s = stop(0x4608);
+        s.core = Core {
+            cpuid: 0x411fd210,
+            pfr1: Some(0x210),
+        };
+        s.dhcsr = 0x05130003;
+        s.pc = 0x10200002;
+        s.regs[15] = s.pc;
+        s.regs[1] = 7;
+        let v = Pico2View {
+            chip: 0x10004927,
+            core_id: 0,
+            dscsr: 0x30000,
+            live: 0xbe00,
+        };
+        assert!(s.plan().is_none());
+        assert_eq!(s.plan_pico2(v).unwrap().writes, [(0, 7), (15, s.pc + 2)]);
+        for bad in [
+            Pico2View { chip: 0, ..v },
+            Pico2View { core_id: 1, ..v },
+            Pico2View { dscsr: 0, ..v },
+            Pico2View { live: 0, ..v },
+        ] {
+            assert!(s.plan_pico2(bad).is_none());
+        }
+        for h in [0xb510, 0x6800, 0x6000, 0x4770, 0xbe00, 0xbf30, 0xdf00] {
+            s.instruction = h;
+            assert!(s.plan_pico2(v).is_none());
+        }
+        s.instruction = 0x3001;
+        s.regs[0] = u32::MAX;
+        let step = s.plan_pico2(v).unwrap();
+        assert_eq!(step.after[0], 0);
+        assert_eq!(step.after[16], 0x61000000);
+        s.icsr = 1 << 12;
+        assert!(s.plan_pico2(v).is_none());
+        s.icsr = 0;
+        s.regs[16] |= 1 << 10;
+        assert!(s.plan_pico2(v).is_none());
     }
 
     #[test]
