@@ -8,14 +8,16 @@ use super::{FlashStep, FlashView, MemStep, MemWrite, Stop};
 pub fn candidate(h: u16, l: Option<u16>) -> bool {
     matches!(h >> 8, 0xef | 0xff)
         || l.is_some_and(|l| {
-            lane_move(h, l)
+            fp_system_move(h, l)
+                || fp_compare(h, l)
+                || lane_move(h, l)
                 || system_transfer(h, l)
                 || h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00
                 || h & 0xffc0 == 0xf000
                     && (matches!(l, 0xe801 | 0xe001)
                         || l & 0xf001 == 0xc001 && !matches!(h, 0xf00f | 0xf02f))
                 || h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00
-                || h & 0xfe71 == 0xfc30 && l & 0x1ff1 == 0x840
+                || (h & 0xfe61 == 0xfc20 || h & 0xfee1 == 0xfc80) && l & 0x1ff1 == 0x840
                 || h & 0xffb1 == 0xeea0 && matches!(l & 0xfff, 0xb10 | 0xb30)
                 || h & 0xef00 == 0xee00 && l & 0xe00 == 0xe00
                 || h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00
@@ -66,6 +68,298 @@ fn lane_move(h: u16, l: u16) -> bool {
 }
 fn system_transfer(h: u16, l: u16) -> bool {
     h & 0xfe00 == 0xec00 && h & 0x120 != 0 && l & 0x1f80 == 0xf80
+}
+// Floating-point vector operations are planned only for complete, unpredicated beats.
+// Restoring a context is safe only if SFPA stays set and the
+// unsupported FPSCR controls and low-overhead loop state are unchanged.
+fn active_context(payload: u32, old: u32) -> Option<u32> {
+    let fpscr = payload & 0xfffffff;
+    (payload >> 28 == 8 && (old ^ fpscr) & !0xfbc0009f == 0).then_some(fpscr)
+}
+fn fp_system_move(h: u16, l: u16) -> bool {
+    h & 0xffe0 == 0xeee0 && matches!(h & 15, 2 | 12..=15) && l & 0xfff == 0xa10
+}
+fn fp_compare(h: u16, l: u16) -> bool {
+    h & 0xefb1 == 0xee31
+        && l & 0xf10 == 0xf00
+        && (if l & 64 == 0 {
+            l & 32 == 0 && (l & 4096 != 0 || l & 1 == 0)
+        } else {
+            l & 15 != 13 && (l & 4096 != 0 || l & 32 == 0)
+        })
+}
+
+#[derive(Clone, Copy)]
+enum FpOp {
+    Add,
+    Sub,
+    Mul,
+    Fma,
+    Fms,
+    Fmas,
+    AbsDiff,
+    Min,
+    Max,
+    Compare,
+    Complex { rotation: u16, add: bool, acc: bool },
+    Fixed(u16),
+    Sign(bool),
+    Integral(rustc_apfloat::Round, bool),
+}
+fn fp_op(h: u16, l: u16) -> Option<(FpOp, bool, bool)> {
+    use FpOp::*;
+    if matches!(h, 0xffb6 | 0xffba) && l & 16 == 0 {
+        use rustc_apfloat::Round::*;
+        let r = match l & 0x1ff1 {
+            0x440 | 0x4c0 => NearestTiesToEven,
+            0x540 => NearestTiesToAway,
+            0x5c0 => TowardZero,
+            0x6c0 => TowardNegative,
+            0x7c0 => TowardPositive,
+            _ => return None,
+        };
+        return Some((Integral(r, l & 0x1ff1 == 0x4c0), h == 0xffb6, false));
+    }
+    if matches!(h, 0xffb5 | 0xffb9) && l & 0x1f71 == 0x740 {
+        return Some((Sign(l & 128 != 0), h == 0xffb5, false));
+    }
+    if matches!(h, 0xffb7 | 0xffbb) && matches!(l & 0x1e71, 0x640 | 0x040 | 0x240) {
+        return Some((Fixed(h), h == 0xffb7, false));
+    }
+    if h & 0xefe0 == 0xefa0 && l & 0x1cf1 == 0xc50 {
+        return Some((Fixed(h), l & 512 == 0, false));
+    }
+    let add = h & 0xfee1 == 0xfc80;
+    if (add || h & 0xfe61 == 0xfc20) && l & 0x1ff1 == 0x840 {
+        let rotation = if add { 1 + ((h >> 7) & 2) } else { h >> 7 & 3 };
+        return Some((
+            Complex {
+                rotation,
+                add,
+                acc: !add,
+            },
+            h & 16 == 0,
+            false,
+        ));
+    }
+    if h & 0xeff1 == 0xee30 && l & 0xff0 == 0xe00 {
+        return Some((
+            Complex {
+                rotation: ((l >> 11) & 2) | (l & 1),
+                add: false,
+                acc: false,
+            },
+            h & 4096 == 0,
+            false,
+        ));
+    }
+    let scalar = l & 64 != 0;
+    if fp_compare(h, l) {
+        return Some((Compare, h & 4096 != 0, scalar));
+    }
+    let op = match (h & 0xeff1, l & 0x1ff0) {
+        (0xee30, 0xf40) => Add,
+        (0xee30, 0x1f40) => Sub,
+        (0xee31, 0xe40) => Fma,
+        (0xee31, 0x1e40) => Fmas,
+        (0xee31, 0xe60) => Mul,
+        _ => {
+            let op = match (h & 0xffe1, l & 0x1ff1) {
+                (0xef00, 0xd40) => Add,
+                (0xef20, 0xd40) => Sub,
+                (0xef00, 0xc50) => Fma,
+                (0xef20, 0xc50) => Fms,
+                (0xff00, 0xd50) => Mul,
+                (0xff20, 0xd40) => AbsDiff,
+                (0xff00, 0xf50) => Max,
+                (0xff20, 0xf50) => Min,
+                _ => return None,
+            };
+            return Some((op, h & 16 != 0, false));
+        }
+    };
+    Some((op, h & 4096 != 0, true))
+}
+
+fn fp_value<F: rustc_apfloat::Float>(bits: u32) -> Option<F> {
+    let x = F::from_bits(bits.into());
+    (x.is_finite() && !x.is_denormal()).then_some(x)
+}
+
+// Scale in binary32 before narrowing to avoid overflowing an intermediate
+// half when the original fixed-point integer exceeds 65504.
+fn fixed(h: u16, l: u16, b: u128, status: &mut u32) -> Option<u128> {
+    use rustc_apfloat::{
+        ieee::{Half, Single},
+        Float, FloatConvert, Round, Status, StatusAnd,
+    };
+    let plain = l & 16 == 0;
+    let half = if plain { h == 0xffb7 } else { l & 512 == 0 };
+    let unsigned = if plain { l & 128 != 0 } else { h & 4096 != 0 };
+    let directed = plain && l & 0x400 == 0;
+    let rounding = if directed {
+        [
+            Round::NearestTiesToAway,
+            Round::NearestTiesToEven,
+            Round::TowardPositive,
+            Round::TowardNegative,
+        ][usize::from(l >> 8 & 3)]
+    } else {
+        Round::TowardZero
+    };
+    let frac = if plain { 0 } else { i32::from(64 - (h & 63)) };
+    let width = if half { 16 } else { 32 };
+    if frac > width {
+        return None;
+    }
+    let mask = (1u128 << width) - 1;
+    let mut out = 0;
+    for i in (0..128).step_by(width as usize) {
+        let bits = (b >> i) & mask;
+        let raw = if !directed && l & 256 == 0 {
+            let sign = 128 - width;
+            let x = if unsigned {
+                bits as i128
+            } else {
+                ((bits << sign) as i128) >> sign
+            };
+            let val = Single::from_i128_r(x, Round::NearestTiesToEven);
+            *status |= u32::from(val.status.bits());
+            let scaled = val.value.scalbn(-frac);
+            if half {
+                let cv: StatusAnd<Half> = scaled.convert(&mut false);
+                if !cv.value.is_finite()
+                    || cv.value.is_denormal()
+                    || cv.status.contains(Status::UNDERFLOW)
+                    || cv.value.abs() == Half::smallest_normalized()
+                {
+                    return None;
+                }
+                *status |= u32::from(cv.status.bits());
+                cv.value.to_bits()
+            } else {
+                scaled.to_bits()
+            }
+        } else {
+            let x: Single = if half {
+                fp_value::<Half>(bits as u32)?.convert(&mut false).value
+            } else {
+                fp_value(bits as u32)?
+            };
+            let scaled = x.scalbn(frac);
+            let (flags, value) = if unsigned {
+                let a = scaled.to_u128_r(width as usize, rounding, &mut false);
+                (a.status, a.value)
+            } else {
+                let a = scaled.to_i128_r(width as usize, rounding, &mut false);
+                (a.status, a.value as u128)
+            };
+            if flags.contains(Status::INVALID_OP) {
+                return None;
+            }
+            *status |= u32::from(flags.bits());
+            value & mask
+        };
+        out |= raw << i;
+    }
+    Some(out)
+}
+fn fp_lanes<F: rustc_apfloat::Float>(
+    op: FpOp,
+    l: u16,
+    a: u128,
+    b: u128,
+    d: u128,
+    status: &mut u32,
+) -> Option<u128> {
+    use rustc_apfloat::{Round, Status};
+    use FpOp::*;
+    if let Fixed(h) = op {
+        return fixed(h, l, b, status);
+    }
+    let w = F::BITS;
+    let mask = (1u128 << w) - 1;
+    let round = Round::NearestTiesToEven;
+    if let Sign(negate) = op {
+        let signs = (u128::MAX / mask) << (w - 1);
+        return Some(if negate { b ^ signs } else { b & !signs });
+    }
+    let mut out = 0;
+    for i in (0..128).step_by(w) {
+        let at = |v: u128| fp_value::<F>(((v >> i) & mask) as u32);
+        if let Integral(r, exact) = op {
+            let x = at(b)?.round_to_integral(r);
+            if exact {
+                *status |= u32::from(x.status.bits());
+            }
+            out |= x.value.to_bits() << i;
+            continue;
+        }
+        let x = at(a)?;
+        let y = at(b)?;
+        let z = match op {
+            Fixed(_) | Sign(_) | Integral(..) => return None,
+            Complex { rotation, add, acc } => {
+                let swap = usize::from(rotation & 1);
+                let j = if add { i } else { (i & !w) + swap * w };
+                let x = fp_value::<F>(((a >> j) & mask) as u32)?;
+                let y = fp_value::<F>(((b >> (i ^ (swap * w))) & mask) as u32)?;
+                let y = if (rotation >= 2) ^ (swap == 1 && i & w == 0) {
+                    -y
+                } else {
+                    y
+                };
+                if add {
+                    x.add_r(y, round)
+                } else if acc {
+                    x.mul_add_r(y, at(d)?, round)
+                } else {
+                    x.mul_r(y, round)
+                }
+            }
+            Compare => {
+                let gt = if l & 64 == 0 { l & 1 != 0 } else { l & 32 != 0 };
+                let yes = if l & 4096 == 0 {
+                    x == y
+                } else if gt {
+                    x > y
+                } else {
+                    x >= y
+                };
+                if yes ^ (l & 128 != 0) {
+                    out |= ((1 << (w / 8)) - 1) << (i / 8);
+                }
+                continue;
+            }
+            Min | Max => {
+                let smaller = if x == y { x.is_negative() } else { x < y };
+                out |= if smaller == matches!(op, Min) { x } else { y }.to_bits() << i;
+                continue;
+            }
+            Add => x.add_r(y, round),
+            Sub | AbsDiff => x.sub_r(y, round),
+            Mul => x.mul_r(y, round),
+            Fma => x.mul_add_r(y, at(d)?, round),
+            Fms => (-x).mul_add_r(y, at(d)?, round),
+            Fmas => x.mul_add_r(at(d)?, y, round),
+        };
+        if !z.value.is_finite()
+            || z.value.is_denormal()
+            || z.status.intersects(Status::INVALID_OP | Status::UNDERFLOW)
+            || z.value.abs() == F::smallest_normalized()
+        {
+            return None;
+        }
+        *status |= u32::from(z.status.bits());
+        out |= if matches!(op, AbsDiff) {
+            z.value.abs()
+        } else {
+            z.value
+        }
+        .to_bits()
+            << i;
+    }
+    Some(out)
 }
 fn quad(s: &[u32; 32], q: usize) -> u128 {
     (0..4).fold(0, |v, i| v | (u128::from(s[q * 4 + i]) << (32 * i)))
@@ -195,9 +489,9 @@ fn select(p: u32, yes: u128, no: u128) -> u128 {
     (yes & mask) | (no & !mask)
 }
 
-// Integer VPT compares two Q registers and replicates each decision
+// Integer VPT compares vector lanes against a vector or scalar and replicates each decision
 // across the byte predicate bits for that element.
-fn predicate(h: u16, l: u16, s: &[u32; 32], p: u32) -> Option<u32> {
+fn predicate(h: u16, l: u16, s: &[u32; 32], p: u32, regs: &[u32; 17]) -> Option<u32> {
     let mask = u32::from((h >> 3 & 8) | (l >> 13));
     if h & !0x40 == 0xfe31 && l & 0x1fff == 0x0f4d {
         return Some(if mask == 0 {
@@ -207,17 +501,27 @@ fn predicate(h: u16, l: u16, s: &[u32; 32], p: u32) -> Option<u32> {
         });
     }
     let size = (h >> 4) & 3;
-    if size == 3 || l & 0x70 != 0 {
+    if size == 3 || l & 16 != 0 || l & 0x60 == 0x20 {
         return None;
     }
     let a = quad(s, usize::from(h >> 1 & 7));
     let b = quad(s, usize::from(l >> 1 & 7));
+    let (scalar, condition) = if l & 64 != 0 {
+        let x = match l & 15 {
+            13 => return None,
+            15 => 0,
+            r => regs[usize::from(r)],
+        };
+        (Some(x), (l & 0x1080) | ((l >> 5) & 1))
+    } else {
+        (None, l & 0x1081)
+    };
     let mut bits = mask * 0x110000;
     lanes(size, |bit, m| {
         let x = (a >> bit) as u32 & m;
-        let y = (b >> bit) as u32 & m;
+        let y = scalar.unwrap_or((b >> bit) as u32) & m;
         let signed = |v: u32| (v << m.leading_zeros()) as i32;
-        let pass = match l & 0x1081 {
+        let pass = match condition {
             0 => x == y,
             0x80 => x != y,
             1 => x >= y,
@@ -310,6 +614,27 @@ impl Stop {
         if h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00 {
             return self.interleave(v, step, next);
         }
+        if fp_system_move(h, l) {
+            let r = usize::from(l >> 12);
+            if !super::integer::general(r) {
+                return None;
+            }
+            let value = self.regs[r];
+            match (h & 15, h & 16 != 0) {
+                (2, true) => step.core_write(r, fp.fpscr & 0xf8000000),
+                (2, false) => step
+                    .reg_writes
+                    .push((33, (fp.fpscr & 0x07ffffff) | (value & 0xf8000000))),
+                (12 | 13, true) => step.core_write(r, p),
+                (12, false) if value >> 16 == 0 => step.reg_writes.push((36, value)),
+                (13, false) => step.reg_writes.push((36, value & 65535)),
+                (14 | 15, false) if v.secure => {
+                    step.reg_writes.push((33, active_context(value, fp.fpscr)?))
+                }
+                _ => return None,
+            }
+            return Some(step.finish(next));
+        }
         if lane_move(h, l) {
             let rt = usize::from(l >> 12);
             if !super::integer::general(rt) {
@@ -378,10 +703,12 @@ impl Stop {
             if address & 3 != 0 || !v.sram(address, address.checked_add(4)?) {
                 return None;
             }
-            // Leave FPCXT operations to the core: they can switch security contexts.
+            // Accept only secure loads preserving the active SFPA. Stores can
+            // reset FPSCR to FPDSCR_NS or produce an unknown payload.
             let (reg, old, writable) = match (h & 64 != 0, dest) {
                 (false, 1) => (33, fp.fpscr, u32::MAX),
                 (false, 2) => (33, fp.fpscr, 0xf8000000),
+                (true, 6 | 7) if v.secure && h & 16 != 0 => (33, fp.fpscr, u32::MAX),
                 (true, 4 | 5) => (36, v.vpr?, 0xffff),
                 _ => return None,
             };
@@ -395,7 +722,11 @@ impl Stop {
                 if *at != address || words.len() != 1 {
                     return None;
                 }
-                let value = (old & !writable) | (words[0] & writable);
+                let value = if dest >= 6 {
+                    active_context(words[0], old)?
+                } else {
+                    (old & !writable) | (words[0] & writable)
+                };
                 if dest == 1 && (old ^ value) & !0xfbc0009f != 0 || dest == 4 && words[0] >> 16 != 0
                 {
                     return None;
@@ -418,9 +749,56 @@ impl Stop {
         if h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00 {
             return self.vector_memory(v, step, next);
         }
-        if h & 0xfe71 == 0xfc30
-            || h & 0xef00 == 0xee00 && !(h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00)
-        {
+        if let Some((op, half, scalar)) = fp_op(h, l) {
+            if mask != 0 || tail != 4 || mvfr1 >> 8 & 15 != 2 || fp.fpscr & 0x04c89f00 != 0 {
+                return None;
+            }
+            if let FpOp::Complex { add, .. } = op {
+                if !half
+                    && (dest == usize::from(l >> 1 & 7) || !add && dest == usize::from(h >> 1 & 7))
+                {
+                    return None;
+                }
+            }
+            let mut flags = fp.fpscr;
+            let b = if scalar {
+                let r = usize::from(l & 15);
+                let x = if r == 15 && matches!(op, FpOp::Compare) {
+                    0
+                } else if super::integer::general(r) {
+                    u128::from(self.regs[r])
+                } else {
+                    return None;
+                };
+                if half {
+                    (x & 65535) * (u128::MAX / 65535)
+                } else {
+                    x * (u128::MAX / u128::from(u32::MAX))
+                }
+            } else {
+                q(l)
+            };
+            let d = quad(&fp.singles, dest);
+            let value = if half {
+                fp_lanes::<rustc_apfloat::ieee::Half>(op, l, q(h), b, d, &mut flags)?
+            } else {
+                fp_lanes::<rustc_apfloat::ieee::Single>(op, l, q(h), b, d, &mut flags)?
+            };
+            if matches!(op, FpOp::Compare) {
+                let pred = u32::from((h >> 3 & 8) | (l >> 13));
+                step.reg_writes.push((36, value as u32 | (pred * 0x110000)));
+            } else {
+                for i in 0..4 {
+                    step.reg_writes
+                        .push(((64 + dest * 4 + i) as u8, (value >> (32 * i)) as u32));
+                }
+            }
+            if flags != fp.fpscr {
+                step.reg_writes.push((33, flags));
+            }
+            return Some(step.finish(next));
+        }
+        if h & 0xef00 == 0xee00 && !(h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00) {
             return wide::plan(self, v, step, next);
         }
         let data: Option<[u32; 4]> = if h & 0xffc0 == 0xf000 {
@@ -436,7 +814,8 @@ impl Stop {
                 let result = select(p, q(h), q(l));
                 Some(std::array::from_fn(|i| (result >> (32 * i)) as u32))
             } else {
-                step.reg_writes.push((36, predicate(h, l, &fp.singles, p)?));
+                step.reg_writes
+                    .push((36, predicate(h, l, &fp.singles, p, &self.regs)?));
                 None
             }
         } else if h & 0xeff8 == 0xef80 && l & 0x10d0 == 0x50 {
@@ -503,7 +882,8 @@ impl Stop {
         let groups = if l & 1 == 0 { 2 } else { 4 };
         let addr = self.regs[n];
         let end = addr.checked_add(16 * groups as u32)?;
-        if !super::integer::general(n)
+        if n == 15
+            || n == 13 && h & 32 != 0
             || size == 3
             || part >= groups
             || dest + groups > 8

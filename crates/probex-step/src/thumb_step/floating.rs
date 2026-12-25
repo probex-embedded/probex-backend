@@ -62,6 +62,9 @@ impl Stop {
             self.core.v8_profile() == Some(super::V8Profile::V81)
                 && v.scalar.is_some_and(|a| a[0] >> 8 & 15 == 2)
         };
+        if matches!(h & 0xffbf, 0xeeb2 | 0xeeb3) && l & 0xf50 == 0xa40 && !half() {
+            return None;
+        }
         match h {
             0xee00..=0xee1f if l & 0xf7f == 0x910 && general(d) && half() => {
                 let i = 2 * n + (l >> 7 & 1);
