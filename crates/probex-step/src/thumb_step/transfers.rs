@@ -163,7 +163,7 @@ impl Stop {
                         let rt2 = l >> 8 & 15;
                         if matches!(rt, 13 | 15)
                             || matches!(rt2, 13 | 15)
-                            || rt == rt2
+                            || load && rt == rt2
                             || wb && (base == rt || base == rt2)
                         {
                             return None;
@@ -189,14 +189,35 @@ impl Stop {
                         (
                             load,
                             if pre { final_addr } else { origin },
-                            (1 << rt) | (1 << rt2),
+                            // Two beats even when STRD repeats its source. The pair
+                            // supplies the register order, the mask counts beats.
+                            3,
                         )
                     }
-                    0xeb00 | 0xeba0
+                    0xea40
+                        if h == 0xea4f && l & 0xf0f0 == 0 && (l & 15 == 13 || (l >> 8) == 13) =>
+                    {
+                        let rd = (l >> 8) as usize;
+                        let rm = l & 15;
+                        if rd == 15 || rm == 15 || rd == rm as usize {
+                            return None;
+                        }
+                        let val = r(rm);
+                        if rd == 13 {
+                            v.stack(sp, val)?;
+                        }
+                        after[rd] = val;
+                        (false, 0, 0)
+                    }
+                    0xeb00 | 0xeba0 | 0xeb10 | 0xebb0
                         if base == 13 && l & 0xff30 == 0x0d00 && !matches!(l & 15, 13 | 15) =>
                     {
                         // ADD/SUB SP,SP,Rm,LSL #0..3
                         let offset = r(l & 15).checked_mul(1 << (l >> 6 & 3))?;
+                        if h & 16 != 0 {
+                            let sub = h & 128 != 0;
+                            super::add(&mut after[16], sp, if sub { !offset } else { offset }, sub);
+                        }
                         let new = if h & 0x80 == 0 {
                             sp.checked_add(offset)?
                         } else {
@@ -206,7 +227,8 @@ impl Stop {
                         after[13] = new;
                         (false, 0, 0)
                     }
-                    0xf100 | 0xf1a0 | 0xf200 | 0xf2a0 | 0xf500 | 0xf5a0 | 0xf600 | 0xf6a0
+                    0xf110 | 0xf1b0 | 0xf510 | 0xf5b0 | 0xf100 | 0xf1a0 | 0xf200 | 0xf2a0
+                    | 0xf500 | 0xf5a0 | 0xf600 | 0xf6a0
                         if base == 13 && l & 0x8000 == 0 =>
                     {
                         let rd = (l >> 8) & 15;
@@ -222,6 +244,10 @@ impl Stop {
                         } else {
                             super::thumb_expand_imm_c(imm, false).0
                         };
+                        if h & 16 != 0 {
+                            let sub = h & 128 != 0;
+                            super::add(&mut after[16], sp, if sub { !offset } else { offset }, sub);
+                        }
                         let val = if h & 0x80 != 0 {
                             sp.checked_sub(offset)?
                         } else {
@@ -334,7 +360,7 @@ impl Stop {
             let start = addr & !3;
             let count = mask.count_ones() + u32::from(unaligned && (addr & 3) + width > 4);
             let end = start.checked_add(count * 4)?;
-            if !(if literal {
+            if !(if literal || load && contains(v.code, start, end) {
                 contains(v.code, start, end)
             } else {
                 v.sram(start, end)
@@ -399,6 +425,7 @@ impl Stop {
             after[i as usize] = val
         }
         let mut reg_writes: Vec<_> = (0..15)
+            .chain([16])
             .filter(|&i| after[i] != self.regs[i])
             .map(|i| (i as u8, after[i]))
             .collect();

@@ -148,7 +148,7 @@ impl Arm<'_> {
         };
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
-        let floating = matches!(instruction, 0xec00..=0xeeff)
+        let floating = matches!(instruction, 0xec00..=0xeeff|0xfe00..=0xfeff)
             && wide.is_some_and(|l| l & 0xe00 == 0xa00)
             && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
                 || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));

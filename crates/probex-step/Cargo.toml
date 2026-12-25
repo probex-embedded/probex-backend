@@ -9,10 +9,11 @@ publish.workspace = true
 
 [features]
 default = ["thumb", "rv32"]
-thumb = []
+thumb = ["dep:rustc_apfloat"]
 rv32 = ["dep:rv32-breakpoint-step"]
 
 [dependencies]
+rustc_apfloat = { version = "0.2.3", optional = true }
 rv32-breakpoint-step = { path = "../rv32-breakpoint-step", default-features = false, optional = true }
 serde = { version = "1.0", features = ["derive"] }
 
