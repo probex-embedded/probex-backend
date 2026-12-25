@@ -2363,7 +2363,11 @@ impl Catalog {
                 return Ok(loader);
             }
             #[cfg(feature = "bundled-catalog")]
-            Origin::Asset(id) => return bundled_assets::load(id, bank),
+            Origin::Asset(id) => {
+                let mut loader = bundled_assets::load(id, bank)?;
+                loader.session = bank.bus_session();
+                return Ok(loader);
+            }
             #[cfg(feature = "bundled-catalog")]
             Origin::Gd32MainFlash(index) => {
                 let mut loader = Loader::parse(GD32_MAIN_FLASH[index].2)?;
@@ -2582,6 +2586,7 @@ impl PinnedDevice {
             program_page: self.program_page,
             verify: None,
             fixed: None,
+            session: None,
             pinned: Some(PinnedLayout {
                 base: self.base,
                 buffer: self.buffer,
@@ -3948,4 +3953,22 @@ fn pico2_uses_bundled_rom_on_core_zero() {
     assert_eq!(loader.name, "RP2350 Pico 2 Boot ROM");
     assert_eq!(loader.page, 4096);
     assert_eq!(loader.regions, [(0, 4096)]);
+}
+
+#[cfg(feature = "bundled-catalog")]
+impl Bank {
+    pub fn bus_session(&self) -> Option<crate::flm::BusSession> {
+        match self.origin {
+            Origin::Asset(bundled_assets::ASSET_PICO2) => Some(crate::flm::BusSession {
+                dp: 0x4c01_3477,
+                ap: 0,
+                peer: 1,
+                security_port: 0x4000,
+                signature: [0x4000_0000, 0x0fff_ffff, 0x4927],
+                core_id: 0xd000_0000,
+                ids: [0, 1],
+            }),
+            _ => None,
+        }
+    }
 }

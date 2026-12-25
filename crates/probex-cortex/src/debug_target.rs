@@ -258,13 +258,9 @@ impl DebugTarget {
         {
             return Err("Missing in-session Flashloader setup checks".into());
         }
-        let pico = matches!(
-            bank.origin,
-            Origin::Asset(crate::bundled_assets::ASSET_PICO2)
-        ) && device.name == "Pico2-RP2350"
-            && device.ap == 0
+        let secure = bank.bus_session().is_some_and(|s| s.ap == device.ap)
             && bank.ownership == FlashOwnership::Secure;
-        if (!pico
+        if (!secure
             && !matches!(
                 bank.ownership,
                 FlashOwnership::Unknown
@@ -377,7 +373,7 @@ impl DebugTarget {
             && self.signature_ram.is_none_or(|ram| ram == value >> 16)
     }
     pub fn configure(&self, settings: &mut Settings) {
-        if self.loader.name == pico2::ROM {
+        if self.loader.session.is_some() {
             settings.security_state = Some(CortexSecurityState::Secure);
         }
         settings.ram = Some(self.ram);

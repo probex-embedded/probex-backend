@@ -113,17 +113,40 @@ impl Core {
     }
 }
 
-/// Live secure Pico 2 debug view, sampled while core 0 is stopped.
-#[derive(serde::Deserialize, Clone, Copy)]
-pub struct Pico2View {
-    /// SYSINFO.CHIP_ID.
-    pub chip: u32,
-    /// SIO.CPUID.
-    pub core_id: u32,
+/// Flash and RAM windows supplied by the active loader binding.
+#[derive(serde::Deserialize, Clone, Default)]
+pub struct FlashView {
+    /// Allowed code interval, start and length.
+    pub code: [u32; 2],
+    /// Writable SRAM intervals.
+    pub ram: Vec<[u32; 2]>,
+    /// Temporary executable word in the loader workspace.
+    pub scratch: Option<u32>,
+    /// Secure debug view required.
+    pub secure: bool,
+    /// MPU control and trace enable flags.
+    pub guards: u32,
     /// Debug Security Control and Status Register.
     pub dscsr: u32,
     /// Patched halfword read from XIP at the stop PC.
     pub live: u16,
+}
+
+/// One register simulation or one processor-executed instruction.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum FlashStep {
+    /// Register-only simulation.
+    Registers(Step),
+    /// Execute exactly once at the scratch address.
+    Ram {
+        /// Temporary aligned word.
+        scratch: u32,
+        /// Little endian instruction bytes.
+        opcode: u32,
+        /// Architectural fallthrough.
+        next: u32,
+    },
 }
 
 /// Captured Cortex-M halt state for single-instruction stepping.
@@ -441,33 +464,109 @@ impl Stop {
         self.decode(self.core.access())
     }
 
-    /// Register-only displacement of an owned Pico 2 XIP breakpoint.
-    /// The caller must validate the original in its journal, AP0 routing and
-    /// the live BKPT before committing writes. Never use for arbitrary M33 code.
-    pub fn plan_pico2(&self, view: Pico2View) -> Option<Step> {
-        let xip = 0x1000_0000..0x1040_0000;
-        if self.core.cpuid & 0xff0f_fff0 != 0x410f_d210
-            || self.core.pfr1 != Some(0x210)
-            || view.chip & 0x0fff_ffff != 0x4927
-            || view.core_id != 0 || view.dscsr & (1 << 16) == 0
-            || view.live != 0xbe00
-            || self.dhcsr & 0x027f_0007 != 0x0013_0003
-            || self.dfsr != 2 || self.ccr & 0xb0000 != 0
+    /// Plan displacement only for an owned breakpoint in a proven core context.
+    pub fn plan_flash(&self, view: &FlashView) -> Option<FlashStep> {
+        let [base, size] = view.code;
+        let code = base..base.checked_add(size)?;
+        let access = if view.secure {
+            if self.core.v8_profile() != Some(V8Profile::Mainline)
+                || self.core.cpuid & 0xff0f_fff0 == 0x630f_1320
+                || self.core.pfr1 != Some(0x210)
+                || view.dscsr & (1 << 16) == 0
+            {
+                return None;
+            }
+            Access::Wide
+        } else {
+            if !self.core.supported() {
+                return None;
+            }
+            self.core.access()
+        };
+        if view.live != 0xbe00
+            || self.dhcsr & 0x027f_0007 != 0x30003 | (u32::from(view.secure) << 20)
+            || self.dfsr != 2
+            || self.ccr & 0xb0000 != 0
             || self.regs[16] & 0x0720_fdff != 0x0100_0000
-            || self.pc & 1 != 0 || !xip.contains(&self.pc) || self.regs[15] != self.pc
-            // ISRPENDING alone includes disabled external interrupts. Reject
-            // active exceptions, VECTPENDING, NMI, SysTick and PendSV.
+            || self.pc & 1 != 0
+            || !code.contains(&self.pc)
+            || self.regs[15] != self.pc
             || self.icsr & 0x941f_f1ff != 0
-            || matches!(self.instruction,0x4700..=0x47ff)
-            || (needs_suffix(self.instruction) && self.wide? & 0x8000 != 0)
+            || matches!(self.instruction, 0x4700..=0x47ff)
         {
             return None;
         }
-        let step = self.decode(Access::Wide)?;
-        (xip.contains(&step.after[15])
-            && step.after[13] == self.regs[13]
-            && step.after[14] == self.regs[14])
-            .then_some(step)
+        let h = u32::from(self.instruction);
+        let next = self.pc.checked_add(if h >= 0xe800 { 4 } else { 2 })?;
+        if !code.contains(&next) {
+            return None;
+        }
+        if !needs_suffix(self.instruction) || self.wide? & 0x8000 == 0 {
+            if let Some(step) = self.decode(access) {
+                return (code.contains(&step.after[15]) && step.after[13..15] == self.regs[13..15])
+                    .then_some(FlashStep::Registers(step));
+            }
+        }
+        // Only position-independent transfers. Let the processor perform the
+        // actual load, store or stack update under its own privilege and limits.
+        let scratch = view.scratch?;
+        let ram = |a: u32, end: u32| {
+            a >= 0x20000000
+                && end <= 0x40000000
+                && view
+                    .ram
+                    .iter()
+                    .any(|&[b, n]| a >= b && b.checked_add(n).is_some_and(|e| end <= e))
+        };
+        let limit = scratch.checked_add(4)?;
+        if view.guards != 0
+            || scratch & 3 != 0
+            || !ram(scratch, limit)
+            || self.regs[13].abs_diff(scratch) < 256
+        {
+            return None;
+        }
+        let r = |i: u32| self.regs[i as usize];
+        let (addr, len) = match h {
+            0x5000..=0x5fff => (
+                r(h >> 3 & 7).checked_add(r(h >> 6 & 7))?,
+                [4, 2, 1, 1, 4, 2, 1, 2][(h >> 9 & 7) as usize],
+            ),
+            0x6000..=0x8fff => {
+                let n = match h >> 12 {
+                    6 => 4,
+                    7 => 1,
+                    _ => 2,
+                };
+                (r(h >> 3 & 7).checked_add((h >> 6 & 31) * n)?, n)
+            }
+            0x9000..=0x9fff => (r(13).checked_add((h & 255) * 4)?, 4),
+            0xb401..=0xb5ff => {
+                let n = (h & 511).count_ones() * 4;
+                (r(13).checked_sub(n)?, n)
+            }
+            0xbc01..=0xbcff => (r(13), (h & 255).count_ones() * 4),
+            0xf8c0..=0xf8df
+                if matches!(access, Access::Wide) && h & 15 != 15 && self.wide? >> 12 < 13 =>
+            {
+                (r(h & 15).checked_add(u32::from(self.wide? & 4095))?, 4)
+            }
+            _ => return None,
+        };
+        let end = addr.checked_add(len)?;
+        if addr % len.min(4) != 0 || !ram(addr, end) || (addr < limit && scratch < end) {
+            return None;
+        }
+        let opcode = h | if h >= 0xe800 {
+            u32::from(self.wide?) << 16
+        } else {
+            0xbe00_0000
+        };
+        Some(FlashStep::Ram {
+            scratch,
+            opcode,
+            next,
+        })
     }
 
     fn decode(&self, access: Access) -> Option<Step> {
@@ -814,7 +913,70 @@ mod tests {
     }
 
     #[test]
-    fn pico2_requires_an_owned_secure_stop_and_register_only_instruction() {
+    fn ram_transfer_depends_on_core_and_workspace() {
+        let mut stop = stop(0x6808);
+        stop.dhcsr = 0x30003;
+        stop.regs[1] = 0x20000200;
+        stop.regs[13] = 0x20008000;
+        let mut v = FlashView {
+            code: [0x08000000, 0x80000],
+            live: 0xbe00,
+            ram: vec![[0x20000000, 0x10000]],
+            scratch: Some(0x20001000),
+            ..Default::default()
+        };
+        for (cpuid, pfr1, allowed) in [
+            (0x410cc200, None, true),
+            (0x410fc241, None, true),
+            (0x410fd210, Some(0x200), true),
+            (0x410fd210, Some(0x210), false),
+            (0x410fd220, Some(0x200), false),
+            (0, None, false),
+        ] {
+            stop.core = Core { cpuid, pfr1 };
+            assert_eq!(
+                matches!(
+                    stop.plan_flash(&v),
+                    Some(FlashStep::Ram {
+                        opcode: 0xbe006808,
+                        ..
+                    })
+                ),
+                allowed
+            );
+        }
+        stop.core = Core {
+            cpuid: 0x410fc241,
+            pfr1: None,
+        };
+        for h in [0xb400, 0xbc00, 0xbd01, 0x4800, 0x4700, 0xbf30, 0xdf00] {
+            stop.instruction = h;
+            assert!(stop.plan_flash(&v).is_none());
+        }
+        stop.instruction = 0xf8d1;
+        stop.wide = Some(0x2004);
+        assert!(matches!(
+            stop.plan_flash(&v),
+            Some(FlashStep::Ram {
+                opcode: 0x2004f8d1,
+                next: 0x08000106,
+                ..
+            })
+        ));
+        stop.wide = Some(0xf004);
+        assert!(stop.plan_flash(&v).is_none());
+        stop.instruction = 0x6048;
+        stop.wide = None;
+        v.guards = 1;
+        assert!(stop.plan_flash(&v).is_none());
+        v.guards = 0;
+        stop.regs[1] = u32::MAX;
+        assert!(stop.plan_flash(&v).is_none());
+        stop.regs[1] = 0x2000fffc;
+        assert!(stop.plan_flash(&v).is_none());
+    }
+    #[test]
+    fn flash_requires_owned_stop_and_disjoint_ram() {
         let mut s = stop(0x4608);
         s.core = Core {
             cpuid: 0x411fd210,
@@ -824,36 +986,68 @@ mod tests {
         s.pc = 0x10200002;
         s.regs[15] = s.pc;
         s.regs[1] = 7;
-        let v = Pico2View {
-            chip: 0x10004927,
-            core_id: 0,
+        let v = FlashView {
+            code: [0x10000000, 0x400000],
+            secure: true,
             dscsr: 0x30000,
             live: 0xbe00,
+            ..FlashView::default()
         };
         assert!(s.plan().is_none());
-        assert_eq!(s.plan_pico2(v).unwrap().writes, [(0, 7), (15, s.pc + 2)]);
+        let FlashStep::Registers(reg) = s.plan_flash(&v).unwrap() else {
+            panic!()
+        };
+        assert_eq!(reg.writes, [(0, 7), (15, s.pc + 2)]);
         for bad in [
-            Pico2View { chip: 0, ..v },
-            Pico2View { core_id: 1, ..v },
-            Pico2View { dscsr: 0, ..v },
-            Pico2View { live: 0, ..v },
+            FlashView {
+                code: [0, 0],
+                ..v.clone()
+            },
+            FlashView {
+                secure: false,
+                ..v.clone()
+            },
+            FlashView {
+                dscsr: 0,
+                ..v.clone()
+            },
+            FlashView {
+                live: 0,
+                ..v.clone()
+            },
         ] {
-            assert!(s.plan_pico2(bad).is_none());
+            assert!(s.plan_flash(&bad).is_none());
         }
         for h in [0xb510, 0x6800, 0x6000, 0x4770, 0xbe00, 0xbf30, 0xdf00] {
             s.instruction = h;
-            assert!(s.plan_pico2(v).is_none());
+            assert!(s.plan_flash(&v).is_none());
+        }
+        let mut mem = v.clone();
+        mem.ram.push([0x20000000, 0x80000]);
+        mem.scratch = Some(0x20001000);
+        s.regs[13] = 0x20040000;
+        s.regs[1] = 0x20000100;
+        for h in [0x6808, 0x6048, 0xb403, 0xbc0c] {
+            s.instruction = h;
+            assert!(matches!(s.plan_flash(&mem), Some(FlashStep::Ram { .. })))
+        }
+        s.instruction = 0x6808;
+        for a in [0x40000000, 0x20001000, 0x20000001] {
+            s.regs[1] = a;
+            assert!(s.plan_flash(&mem).is_none())
         }
         s.instruction = 0x3001;
         s.regs[0] = u32::MAX;
-        let step = s.plan_pico2(v).unwrap();
+        let FlashStep::Registers(step) = s.plan_flash(&v).unwrap() else {
+            panic!()
+        };
         assert_eq!(step.after[0], 0);
         assert_eq!(step.after[16], 0x61000000);
         s.icsr = 1 << 12;
-        assert!(s.plan_pico2(v).is_none());
+        assert!(s.plan_flash(&v).is_none());
         s.icsr = 0;
         s.regs[16] |= 1 << 10;
-        assert!(s.plan_pico2(v).is_none());
+        assert!(s.plan_flash(&v).is_none());
     }
 
     #[test]
