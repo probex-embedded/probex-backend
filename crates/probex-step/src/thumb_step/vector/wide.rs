@@ -348,7 +348,41 @@ pub(super) fn plan(stop: &Stop, v: &FlashView, mut s: MemStep, next: u32) -> Opt
     let mut qc = false;
     let mut write = None;
     let mut status = fp.fpscr;
-    let result = if h & 0xfe71 == 0xfc30
+    let scalar_add =
+        h & 0xefc0 == 0xee00 && size < 3 && l & 0xfd0 == 0xf40 && (!odd || !u && l & 32 == 0);
+    let result = if scalar_add {
+        let r = usize::from(l & 15);
+        if !general(r) {
+            return None;
+        }
+        let scalar = get(s.after[r].into(), 0, w, u);
+        pack(w, |i| {
+            let x = get(a, i, w, u);
+            let sum = if top == 0 { x + scalar } else { x - scalar };
+            if odd {
+                sum
+            } else if l & 32 != 0 {
+                sat(sum, w, u, &mut qc)
+            } else {
+                sum >> 1
+            }
+        })
+    } else if h & 0xeff1 == 0xee30 && l & 0xff0 == 0xf60 {
+        let r = usize::from(l & 15);
+        if !general(r) || u && dest == usize::from(h >> 1 & 7) {
+            return None;
+        }
+        let bits = if u { 32 } else { 16 };
+        let scalar = get(s.after[r].into(), 0, bits, false);
+        pack(bits * 2, |i| {
+            sat(
+                2 * get(a, 2 * i + top, bits, false) * scalar,
+                bits * 2,
+                false,
+                &mut qc,
+            )
+        })
+    } else if h & 0xfe71 == 0xfc30
         || h & 0xfff1 == 0xfe30 && l & 0xff0 == 0xe00
         || h & 0xfff1 == 0xee31 && l & 0x1ff0 == 0x1e40
         || h & 0xefff == 0xee3f && l & 0xff1 == 0xe01

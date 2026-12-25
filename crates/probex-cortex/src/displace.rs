@@ -170,7 +170,12 @@ impl Arm<'_> {
             || matches!(instruction, 0xec00..=0xeeff|0xfe00..=0xfeff)
                 && wide.is_some_and(|l| {
                     l & 0xe00 == 0xa00
-                        || v81 && instruction & 0xff20 == 0xed00 && l & 0xf00 == 0x900
+                        || v81
+                            && matches!(
+                                instruction & 0xff20,
+                                0xed00 | 0xee00 | 0xee20 | 0xfe00 | 0xfe20
+                            )
+                            && l & 0xf00 == 0x900
                 })
                 && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
                     || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));
@@ -281,7 +286,17 @@ impl Arm<'_> {
             icsr: self.word(0xe000_ed04)?,
         };
         let mut plan = stop.plan_flash(&view);
-        if let Some(FlashStep::Read { read, count }) = plan {
+        if let Some(FlashStep::Gather { ref gather }) = plan {
+            let mut words = Vec::with_capacity(gather.len());
+            for &address in gather {
+                if j.addresses.iter().any(|a| a & !3 == address) {
+                    return Ok(None);
+                }
+                words.push(self.word(address)?);
+            }
+            view.words = Some((gather[0], words));
+            plan = stop.plan_flash(&view);
+        } else if let Some(FlashStep::Read { read, count }) = plan {
             // A literal overlapping a patched instruction must be fetched
             // in the original hardware context.
             if j.addresses
@@ -315,7 +330,19 @@ impl Arm<'_> {
                 self.thumb_store(id, store, &mut bytes[..width as usize])?;
                 step
             }
-            FlashStep::Read { .. } => return Err("Incomplete Thumb read plan".into()),
+            FlashStep::Scatter { lane_width, step } => {
+                for w in &step.mem_writes {
+                    let mut bytes = w.value.to_le_bytes();
+                    self.thumb_store(id, w.address, &mut bytes[..lane_width as usize])?;
+                }
+                probex_step::thumb_step::Step {
+                    after: step.after,
+                    writes: step.reg_writes,
+                }
+            }
+            FlashStep::Gather { .. } | FlashStep::Read { .. } => {
+                return Err("Incomplete Thumb read plan".into())
+            }
             FlashStep::Memory(step) => {
                 // Interleaving stores leave gaps owned by other beats.
                 for run in step

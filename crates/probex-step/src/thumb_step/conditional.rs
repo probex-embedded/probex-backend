@@ -78,11 +78,13 @@ impl Stop {
         let implicit = matches!(h,0..=0x27ff|0x3000..=0x3fff|0x4000..=0x43ff)
             && !(h >= 0x4000 && matches!((h >> 6) & 15, 8 | 10 | 11));
         let (after, writes) = match &mut plan {
-            FlashStep::Memory(p) => (&mut p.after, &mut p.reg_writes),
+            FlashStep::Memory(p) | FlashStep::Scatter { step: p, .. } => {
+                (&mut p.after, &mut p.reg_writes)
+            }
             FlashStep::Narrow { step: p, .. } | FlashStep::Registers(p) => {
                 (&mut p.after, &mut p.writes)
             }
-            FlashStep::Read { .. } => return Some(plan),
+            FlashStep::Read { .. } | FlashStep::Gather { .. } => return Some(plan),
             FlashStep::Ram { .. } => return None,
         };
         if new != 0 && (after[15] != next || after[14] != self.regs[14]) {

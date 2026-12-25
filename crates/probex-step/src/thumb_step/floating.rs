@@ -59,6 +59,13 @@ impl Stop {
         let vd = || lane(d, h >> 6 & 1, double);
         let vm = || lane(m, l >> 5 & 1, double);
         match h {
+            _ if matches!(h >> 8, 0xee | 0xfe)
+                && l & 0xf10 == 0x900
+                && self.core.v8_profile() == Some(super::V8Profile::V81)
+                && v.scalar?[0] >> 8 & 15 == 2 =>
+            {
+                super::softfp::half(h, l, fp, self.regs[16], &mut writes)?;
+            }
             // VLDR.16 / VSTR.16 use imm8 * 2 and the low half of Sn.
             // Never widen a halfword store or assume a PC-relative base.
             0xed00..=0xedff if h & 32 == 0 && l & 0xf00 == 0x900 => {
