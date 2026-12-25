@@ -8,7 +8,9 @@ use super::{FlashStep, FlashView, MemStep, MemWrite, Stop};
 pub fn candidate(h: u16, l: Option<u16>) -> bool {
     matches!(h >> 8, 0xef | 0xff)
         || l.is_some_and(|l| {
-            h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00
+            lane_move(h, l)
+                || system_transfer(h, l)
+                || h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00
                 || h & 0xffc0 == 0xf000
                     && (matches!(l, 0xe801 | 0xe001)
                         || l & 0xf001 == 0xc001 && !matches!(h, 0xf00f | 0xf02f))
@@ -18,6 +20,52 @@ pub fn candidate(h: u16, l: Option<u16>) -> bool {
                 || h & 0xef00 == 0xee00 && l & 0xe00 == 0xe00
                 || h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00
         })
+}
+// AdvSIMDExpandImm, replicated over a full MVE register.
+fn modified_immediate(h: u16, l: u16, old: u128) -> Option<u128> {
+    let imm = u128::from((h >> 5 & 128) | ((h & 7) << 4) | (l & 15));
+    let mode = l >> 8 & 15;
+    let op = l & 32 != 0;
+    let word = match mode {
+        0..=7 => imm << ((mode / 2) * 8),
+        8..=11 => (imm * 0x10001) << (((mode - 8) / 2) * 8),
+        12 => imm << 8 | 255,
+        13 => imm << 16 | 65535,
+        14 if op => {
+            let bits = (0..8).fold(0, |v, i| v | (((imm >> i & 1) * 255) << (8 * i)));
+            return Some(bits | bits << 64);
+        }
+        14 => imm * 0x01010101,
+        15 if !op => {
+            ((imm & 128) << 24)
+                | (if imm & 64 != 0 {
+                    0x3e000000
+                } else {
+                    0x40000000
+                })
+                | ((imm & 63) << 19)
+        }
+        _ => return None,
+    };
+    let mask = word * 0x00000001000000010000000100000001;
+    Some(if mode < 12 && mode & 1 != 0 {
+        if op {
+            old & !mask
+        } else {
+            old | mask
+        }
+    } else if op {
+        !mask
+    } else {
+        mask
+    })
+}
+
+fn lane_move(h: u16, l: u16) -> bool {
+    h & 0xff00 == 0xee00 && l & 0xf9f == 0xb10 && (h & 128 == 0 || h & 16 != 0)
+}
+fn system_transfer(h: u16, l: u16) -> bool {
+    h & 0xfe00 == 0xec00 && h & 0x120 != 0 && l & 0x1f80 == 0xf80
 }
 fn quad(s: &[u32; 32], q: usize) -> u128 {
     (0..4).fold(0, |v, i| v | (u128::from(s[q * 4 + i]) << (32 * i)))
@@ -262,6 +310,111 @@ impl Stop {
         if h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00 {
             return self.interleave(v, step, next);
         }
+        if lane_move(h, l) {
+            let rt = usize::from(l >> 12);
+            if !super::integer::general(rt) {
+                return None;
+            }
+            let index = usize::from((h & 15) * 2 + (h >> 5 & 1));
+            let op = l >> 5 & 3;
+            let (width, shift) = if h & 64 != 0 {
+                (8, op * 8)
+            } else if op & 1 != 0 {
+                (16, (op >> 1) * 16)
+            } else if op == 0 && h & 128 == 0 {
+                (32, 0)
+            } else {
+                return None;
+            };
+            let old = fp.singles[index];
+            let bits = u32::MAX >> (32 - width);
+            if h & 16 != 0 {
+                let x = (old >> shift) & bits;
+                let pad = 32 - width;
+                step.core_write(
+                    rt,
+                    if h & 128 != 0 {
+                        x
+                    } else {
+                        ((x << pad) as i32 >> pad) as u32
+                    },
+                );
+            } else {
+                step.reg_writes.push((
+                    64 + index as u8,
+                    (old & !(bits << shift)) | ((self.regs[rt] & bits) << shift),
+                ));
+            }
+            return Some(step.finish(next));
+        }
+        if h & 0xffe0 == 0xec00 && l & 0x1fe0 == 0xf00 {
+            let regs = [usize::from(l & 15), usize::from(h & 15)];
+            if !regs.into_iter().all(super::integer::general) || h & 16 == 0 && regs[0] == regs[1] {
+                return None;
+            }
+            for (i, rt) in regs.into_iter().enumerate() {
+                let idx = dest * 4 + 2 * i + usize::from(l >> 4 & 1);
+                if h & 16 == 0 {
+                    step.core_write(rt, fp.singles[idx]);
+                } else {
+                    step.reg_writes.push((64 + idx as u8, self.regs[rt]));
+                }
+            }
+            return Some(step.finish(next));
+        }
+        if system_transfer(h, l) {
+            let n = usize::from(h & 15);
+            if n == 15 || self.ccr & (1 << 18) != 0 {
+                return None;
+            }
+            let base = self.regs[n];
+            let delta = u32::from(l & 127) * 4;
+            let updated = if h & 128 != 0 {
+                base.checked_add(delta)?
+            } else {
+                base.checked_sub(delta)?
+            };
+            let address = if h & 256 != 0 { updated } else { base };
+            if address & 3 != 0 || !v.sram(address, address.checked_add(4)?) {
+                return None;
+            }
+            // Leave FPCXT operations to the core: they can switch security contexts.
+            let (reg, old, writable) = match (h & 64 != 0, dest) {
+                (false, 1) => (33, fp.fpscr, u32::MAX),
+                (false, 2) => (33, fp.fpscr, 0xf8000000),
+                (true, 4 | 5) => (36, v.vpr?, 0xffff),
+                _ => return None,
+            };
+            if h & 16 != 0 {
+                let Some((at, words)) = &v.words else {
+                    return Some(FlashStep::Read {
+                        read: address,
+                        count: 1,
+                    });
+                };
+                if *at != address || words.len() != 1 {
+                    return None;
+                }
+                let value = (old & !writable) | (words[0] & writable);
+                if dest == 1 && (old ^ value) & !0xfbc0009f != 0 || dest == 4 && words[0] >> 16 != 0
+                {
+                    return None;
+                }
+                step.reg_writes.push((reg, value));
+            } else {
+                step.mem_writes.push(MemWrite {
+                    address,
+                    value: old & writable,
+                });
+            }
+            if h & 32 != 0 {
+                if n == 13 {
+                    v.stack(base, updated)?;
+                }
+                step.core_write(n, updated);
+            }
+            return Some(step.finish(next));
+        }
         if h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00 {
             return self.vector_memory(v, step, next);
         }
@@ -286,6 +439,12 @@ impl Stop {
                 step.reg_writes.push((36, predicate(h, l, &fp.singles, p)?));
                 None
             }
+        } else if h & 0xeff8 == 0xef80 && l & 0x10d0 == 0x50 {
+            if tail != 4 || mask != 0 || l & 0xf00 == 0xf00 && mvfr1 >> 8 & 15 != 2 {
+                return None;
+            }
+            let value = modified_immediate(h, l, quad(&fp.singles, dest))?;
+            Some(std::array::from_fn(|i| (value >> (32 * i)) as u32))
         } else {
             let mut qc = false;
             let mut result = integer(h, l, q(h), q(l), &mut qc)

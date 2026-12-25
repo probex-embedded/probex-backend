@@ -58,7 +58,27 @@ impl Stop {
         let s = &fp.singles;
         let vd = || lane(d, h >> 6 & 1, double);
         let vm = || lane(m, l >> 5 & 1, double);
+        let half = || {
+            self.core.v8_profile() == Some(super::V8Profile::V81)
+                && v.scalar.is_some_and(|a| a[0] >> 8 & 15 == 2)
+        };
         match h {
+            0xee00..=0xee1f if l & 0xf7f == 0x910 && general(d) && half() => {
+                let i = 2 * n + (l >> 7 & 1);
+                if load {
+                    after[d] = s[i] & 0xffff;
+                } else {
+                    put(i, after[d] & 0xffff);
+                }
+            }
+            _ if h & 0xffb0 == 0xeeb0 && l & 0xff0 == 0x900 && half() => {
+                let imm = ((n << 4) | m) as u32;
+                let exponent = if imm & 64 != 0 { 0x3000 } else { 0x4000 };
+                put(
+                    2 * d + (h >> 6 & 1),
+                    ((imm & 128) << 8) | exponent | ((imm & 63) << 6),
+                );
+            }
             _ if matches!(h >> 8, 0xee | 0xfe)
                 && l & 0xf10 == 0x900
                 && self.core.v8_profile() == Some(super::V8Profile::V81)
@@ -67,23 +87,35 @@ impl Stop {
                 super::softfp::half(h, l, fp, self.regs[16], &mut writes)?;
             }
             // VLDR.16 / VSTR.16 use imm8 * 2 and the low half of Sn.
-            // Never widen a halfword store or assume a PC-relative base.
+            // PC-relative loads use the aligned Thumb PC.
             0xed00..=0xedff if h & 32 == 0 && l & 0xf00 == 0x900 => {
                 if self.core.v8_profile() != Some(super::V8Profile::V81)
-                    || n == 15
+                    || n == 15 && !load
                     || v.scalar?[0] >> 8 & 15 != 2
                 {
                     return None;
                 }
                 let lane = 2 * d + (h >> 6 & 1);
                 let delta = ((l & 255) * 2) as u32;
-                let addr = if h & 128 != 0 {
-                    after[n].checked_add(delta)?
+                let base = if n == 15 {
+                    self.pc.checked_add(4)? & !3
                 } else {
-                    after[n].checked_sub(delta)?
+                    after[n]
+                };
+                let addr = if h & 128 != 0 {
+                    base.checked_add(delta)?
+                } else {
+                    base.checked_sub(delta)?
                 };
                 let aligned = addr & !3;
-                if addr & 1 != 0 || !v.sram(aligned, aligned.checked_add(4)?) {
+                let end = aligned.checked_add(4)?;
+                if addr & 1 != 0
+                    || !(if n == 15 {
+                        contains(v.code, aligned, end)
+                    } else {
+                        v.sram(aligned, end)
+                    })
+                {
                     return None;
                 }
                 if !load {

@@ -293,7 +293,8 @@ impl Stop {
                     }
                     0xf8d0 | 0xf8c0 | 0xf890 | 0xf8b0 | 0xf990 | 0xf9b0 | 0xf880 | 0xf8a0
                     | 0xf850 | 0xf840 | 0xf810 | 0xf830 | 0xf910 | 0xf930 | 0xf800 | 0xf820
-                        if rt < 13
+                        if rt == 13 && matches!(h & 0xfff0, 0xf840 | 0xf850 | 0xf8c0 | 0xf8d0)
+                            || rt < 13
                             || rt == 14
                             || rt == 15 && matches!(h & 0xfff0, 0xf850 | 0xf8d0) =>
                     {
@@ -326,7 +327,8 @@ impl Stop {
                             let unprivileged = !wb && pre && l & 0x200 != 0;
                             if !wb && !pre
                                 || wb && base == rt
-                                || unprivileged && (rt == 15 || v.special? & 0x01000000 != 0)
+                                || unprivileged
+                                    && (matches!(rt, 13 | 15) || v.special? & 0x01000000 != 0)
                             {
                                 return None;
                             }
@@ -416,6 +418,9 @@ impl Stop {
                     }
                     after[15] = value & !1;
                 } else {
+                    if reg == 13 {
+                        v.stack(sp, value)?;
+                    }
                     after[reg] = match (width, signed) {
                         (1, true) => value as i8 as i32 as u32,
                         (1, false) => value & 255,

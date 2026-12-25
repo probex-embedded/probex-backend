@@ -1544,6 +1544,76 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn word_sp_transfers_require_valid_stack_and_addressing() {
+        let (mut s, mut v) = flash_case(0xf8d1);
+        s.wide = Some(0xd004);
+        v.words = Some((s.regs[1] + 4, vec![0x20000f00]));
+        assert_eq!(fp_plan(&s, &v).after[13], 0x20000f00);
+        for value in [0x20000f01, 0x20000400, 0x40000000] {
+            v.words = Some((s.regs[1] + 4, vec![value]));
+            assert!(s.plan_flash(&v).is_none());
+        }
+        s.instruction = 0xf8c1;
+        assert_eq!(fp_plan(&s, &v).mem_writes[0].value, s.regs[13]);
+        s.instruction = 0xf841;
+        s.wide = Some(0xde00);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn mve_immediates_preserve_unselected_bits() {
+        let (mut s, mut v) = mve_case(0xef83, 0x2053);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (68, 0x33));
+        v.fp.as_mut().unwrap().singles[4] = 0x12345678;
+        s.instruction = 0xef84;
+        s.wide = Some(0x2370);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (68, 0x12341678));
+        s.wide = Some(0x2e71);
+        assert_eq!(fp_plan(&s, &v).reg_writes[..2], [(68, 255), (69, 0xff0000)]);
+        s.wide = Some(0x2f71);
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn mve_lane_moves_and_system_writeback() {
+        let (mut s, mut v) = mve_case(0xee52, 0x2b10);
+        v.fp.as_mut().unwrap().singles[4] = 0x12345680;
+        assert_eq!(fp_plan(&s, &v).after[2], 0xffffff80);
+        s.instruction = 0xeed2;
+        assert_eq!(fp_plan(&s, &v).after[2], 128);
+        s.instruction = 0xec01;
+        s.wide = Some(0x2f02);
+        let step = fp_plan(&s, &v);
+        assert_eq!((step.after[2], step.after[1]), (0x12345680, 0x7fc00006));
+        s.instruction = 0xecf1;
+        s.wide = Some(0x8f81);
+        v.words = Some((s.regs[1], vec![0x55aa]));
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.after[1], s.regs[1] + 4);
+        assert_eq!(step.reg_writes[0], (36, 0x55aa));
+        v.words = Some((s.regs[1], vec![0x10000]));
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn half_moves_clear_upper_bits_and_literal_load_aligns_pc() {
+        let (mut s, mut v) = mve_case(0xeeb7, 0x2900);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (68, 0x3c00));
+        s.instruction = 0xee02;
+        s.wide = Some(0x2910);
+        s.regs[2] = 0xabcd1234;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (68, 0x1234));
+        s.instruction = 0xed9f;
+        s.wide = Some(0x2903);
+        s.pc += 2;
+        s.regs[15] = s.pc;
+        v.words = Some((((s.pc + 4) & !3) + 4, vec![0x56781234]));
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (68, 0x5678));
+        s.instruction = 0xed8f;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
     fn mve_case(h: u16, l: u16) -> (Stop, FlashView) {
         let (mut s, mut v) = fp_case(h, l);
         s.core = Core {
