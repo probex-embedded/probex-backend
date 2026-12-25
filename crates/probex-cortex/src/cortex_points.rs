@@ -6,6 +6,8 @@
 //! Unix `0o600` permissions, `.pending` crash guards, and `BKPT` overlay logic
 //! have a single source of truth.
 
+mod heat;
+pub use heat::BreakpointHeat;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
