@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 use super::*;
 impl Arm<'_> {
-    /// Commit a single naturally aligned SRAM transfer using its actual bus width.
+    /// Commit the exact SRAM byte range without reading and rewriting adjacent bytes.
     /// Both the AP route and the RAM range come from the trusted catalog.
     pub fn thumb_store(&mut self, part: u32, addr: u32, bytes: &mut [u8]) -> Result<(), String> {
         let g = crate::cortex_patch::generic(part).ok_or("Missing Thumb bank")?;
         let len = bytes.len() as u32;
         let end = addr.checked_add(len).ok_or("Invalid store address")?;
-        if !matches!(len, 1 | 2)
-            || !addr.is_multiple_of(len)
+        if !matches!(len, 1 | 2 | 4)
+            || len == 4 && addr.is_multiple_of(4)
             || self.ap != g.ap
             || addr < 0x20000000
             || end > 0x22000000
@@ -19,6 +19,22 @@ impl Arm<'_> {
             || !self.halted()?
         {
             return Err("Invalid narrow SRAM store".into());
+        }
+        if !addr.is_multiple_of(len) {
+            // Split an unaligned SRAM access into aligned beats. Never retry a
+            // partially committed write by executing the original instruction.
+            let mut offset = 0;
+            while offset < bytes.len() {
+                let current = addr + offset as u32;
+                let size = if current & 1 == 0 && bytes.len() - offset >= 2 {
+                    2
+                } else {
+                    1
+                };
+                self.thumb_store(part, current, &mut bytes[offset..offset + size])?;
+                offset += size;
+            }
+            return Ok(());
         }
         if let Some(port) = crate::cortex_patch::physical_port(part) {
             self.core_apv2_transfer(port, addr, bytes, false)?;
@@ -132,9 +148,15 @@ impl Arm<'_> {
         };
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
+        let floating = matches!(instruction, 0xec00..=0xeeff)
+            && wide.is_some_and(|l| l & 0xe00 == 0xa00)
+            && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
+                || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));
         let data = v81
+            || floating
             || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xebff|0xf800..=0xf9ff);
-        let stack = matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xebff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
+        let stack = floating
+            || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xebff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
         let limits = stack && matches!(profile, Some(V8Profile::Mainline | V8Profile::V81));
         let mut reads: Vec<_> = (0..17).map(Reg::Read).collect();
         if data {
@@ -164,6 +186,34 @@ impl Arm<'_> {
                 captured[18 + ((captured[17] >> 25) & 1) as usize]
             } else {
                 0
+            });
+        }
+        if data {
+            view.special = Some(captured[17]);
+        }
+        if floating {
+            // Debug register reads must not materialize a lazy FP frame.
+            let active = if view.secure { 0x0c000000 } else { 0x04000000 };
+            if !view.simulate_memory
+                || captured[17] & active != active
+                || self.word(0xe000ed88)? & 0xf00000 != 0xf00000
+                || self.word(0xe000ef34)? & 1 != 0
+            {
+                return Ok(None);
+            }
+            let mvfr0 = self.word(0xe000ef40)?;
+            if mvfr0 & 255 != 0x21 {
+                return Ok(None);
+            }
+            let fp_ops: Vec<_> = std::iter::once(33).chain(64..96).map(Reg::Read).collect();
+            let snapshot = self.regs(&fp_ops)?;
+            if snapshot.len() != 33 {
+                return Err("Incomplete FP context".into());
+            }
+            view.fp = Some(probex_step::thumb_step::FloatContext {
+                mvfr0,
+                fpscr: snapshot[0],
+                singles: snapshot[1..].try_into().map_err(|_| "Missing FP lanes")?,
             });
         }
         if v81 {
@@ -290,7 +340,25 @@ impl Arm<'_> {
                 return Ok(Some(next));
             }
         };
-        let writes: Vec<_> = plan.writes.iter().map(|&(i, v)| Reg::Write(i, v)).collect();
+        // Confirm FP writes before advancing PC. A failed transfer cannot be replayed.
+        let fp_count = plan
+            .writes
+            .iter()
+            .take_while(|(i, _)| matches!(i, 33 | 64..=95))
+            .count();
+        let (fp, core_writes) = plan.writes.split_at(fp_count);
+        if !fp.is_empty() {
+            self.regs(
+                &fp.iter()
+                    .map(|&(i, x)| Reg::Write(i, x))
+                    .collect::<Vec<_>>(),
+            )?;
+            let got = self.regs(&fp.iter().map(|&(i, _)| Reg::Read(i)).collect::<Vec<_>>())?;
+            if got.into_iter().ne(fp.iter().map(|&(_, x)| x)) {
+                return Err("Unconfirmed FP write. Inspect registers before resuming".into());
+            }
+        }
+        let writes: Vec<_> = core_writes.iter().map(|&(i, v)| Reg::Write(i, v)).collect();
         self.regs(&writes)?;
         self.write_word(DFSR, 2)?;
         if self.regs(&reads[..17])? != plan.after || self.word(DFSR)? & 31 != 0 {

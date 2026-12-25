@@ -8,6 +8,8 @@
 
 mod conditional;
 mod dsp;
+mod floating;
+pub use floating::FloatContext;
 mod integer;
 mod long_shift;
 mod multiply;
@@ -140,6 +142,10 @@ pub struct FlashView {
     pub auth: Option<u32>,
     /// Vector feature and execution control snapshot for v8.1-M.
     pub scalar: Option<[u32; 2]>,
+    /// Packed CONTROL, FAULTMASK, BASEPRI and PRIMASK.
+    pub special: Option<u32>,
+    /// Provided only with CP10/11 enabled and lazy preservation inactive.
+    pub fp: Option<FloatContext>,
     /// Active stack limit, required for stack writeback.
     pub stack_limit: Option<u32>,
     /// Exact address and contiguous words requested by a prior plan.
@@ -169,11 +175,11 @@ pub enum FlashStep {
         /// Number of consecutive words.
         count: u32,
     },
-    /// Single exact-width store. Commit before writing any registers.
+    /// Narrow or unaligned SRAM store. Commit before writing any registers.
     Narrow {
         /// Destination byte address.
         store: u32,
-        /// One or two bytes.
+        /// One, two or four bytes.
         width: u32,
         /// Low bytes of source register.
         value: u32,
@@ -542,7 +548,7 @@ impl Stop {
                 || self.core.pfr1 != Some(0x200)
                 || view.dscsr & 0x10003 != 0
                 || (mvfr1 >> 8) & 15 > 2
-                || special & 0xfc00_0000 != 0
+                || special & 0xf800_0000 != 0
                 || self.regs[16] & 0x0600fc00 != 0
                 || view.guards != 0
             {
@@ -588,6 +594,9 @@ impl Stop {
         let [base, size] = view.code;
         let code = base..base.checked_add(size)?;
         let h = u32::from(self.instruction);
+        if (0xec00..=0xeeff).contains(&h) && access == Access::Wide {
+            return self.floating(view, next);
+        }
         if h >= 0xe800 {
             if let Some(step) = self.scalar(view, access) {
                 return Some(FlashStep::Registers(step));
@@ -1178,6 +1187,172 @@ mod tests {
         v.words = Some((s.regs[1], vec![0xfffffff9]));
         assert!(s.plan_flash(&v).is_none());
     }
+    fn fp_case(h: u16, l: u16) -> (Stop, FlashView) {
+        let (mut s, mut v) = flash_case(h);
+        s.wide = Some(l);
+        v.special = Some(0x0c000000);
+        v.fp = Some(FloatContext {
+            mvfr0: 0x10110021,
+            fpscr: 0xa0000000,
+            singles: std::array::from_fn(|i| 0x7fc00000 + i as u32),
+        });
+        (s, v)
+    }
+    fn fp_plan(s: &Stop, v: &FlashView) -> MemStep {
+        let Some(FlashStep::Memory(p)) = s.plan_flash(v) else {
+            panic!("no FP plan {:04x} {:?}", s.instruction, s.wide)
+        };
+        assert_eq!(p.reg_writes.last(), Some(&(15, s.pc + 4)));
+        p
+    }
+    #[test]
+    fn vmov_preserves_payload_and_requires_active_context() {
+        let (mut s, mut v) = fp_case(0xee1f, 0xea90);
+        assert_eq!(fp_plan(&s, &v).after[14], 0x7fc0001f);
+        s.instruction = 0xee0f;
+        s.regs[14] = 0x80000000;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (95, 0x80000000));
+        s.instruction = 0xec53;
+        s.wide = Some(0x2b14);
+        assert_eq!(fp_plan(&s, &v).after[2..4], [0x7fc00008, 0x7fc00009]);
+        s.wide = Some(0x2a31);
+        assert_eq!(fp_plan(&s, &v).after[2..4], [0x7fc00003, 0x7fc00004]);
+        s.wide = Some(0x2a3f);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xeef7;
+        s.wide = Some(0x2a00);
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (69, 0x3f800000));
+        s.instruction = 0xeebf;
+        s.wide = Some(0x2b00);
+        assert!(s.plan_flash(&v).is_none());
+        v.fp.as_mut().unwrap().mvfr0 = 0x221;
+        assert_eq!(fp_plan(&s, &v).reg_writes[..2], [(68, 0), (69, 0xbff00000)]);
+        for special in [None, Some(0), Some(0x04000000), Some(0x0d000000)] {
+            v.special = special;
+            assert!(s.plan_flash(&v).is_none());
+        }
+        v.special = Some(0x0c000000);
+        v.fp = None;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn fpscr_changes_only_requested_flags() {
+        let (mut s, v) = fp_case(0xeef1, 0xfa10);
+        s.regs[16] = 0x590f0000;
+        assert_eq!(fp_plan(&s, &v).after[16], 0xa90f0000);
+        s.wide = Some(0x2a10);
+        assert_eq!(fp_plan(&s, &v).after[2], 0xa0000000);
+        s.instruction = 0xeee1;
+        s.regs[2] = 1;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (33, 1));
+        s.regs[2] = 0xffffffff;
+        assert!(s.plan_flash(&v).is_none());
+    }
+    #[test]
+    fn floating_stack_limits_lane_order_and_reserved_encodings() {
+        let (mut s, mut v) = fp_case(0xed6d, 0x1a06);
+        let p = fp_plan(&s, &v);
+        assert_eq!(p.after[13], 0x20000fe8);
+        assert_eq!(p.mem_writes.len(), 6);
+        assert_eq!(
+            p.mem_writes[0],
+            MemWrite {
+                address: 0x20000fe8,
+                value: 0x7fc00003
+            }
+        );
+        v.stack_limit = Some(0x20001000);
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xecbd;
+        s.wide = Some(0x4b06);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x20001000,
+                count: 6
+            })
+        ));
+        v.words = Some((0x20001000, (1..=6).collect()));
+        let p = fp_plan(&s, &v);
+        assert_eq!(
+            (p.reg_writes[0], p.reg_writes[5], p.after[13]),
+            ((72, 1), (77, 6), 0x20001018)
+        );
+        for l in [0x4b05, 0xfa03, 0x0a00] {
+            s.wide = Some(l);
+            assert!(s.plan_flash(&v).is_none());
+        }
+        s.instruction = 0xed81;
+        s.wide = Some(0x0a01);
+        s.regs[1] = 0x40000000;
+        assert!(s.plan_flash(&v).is_none());
+    }
+    #[test]
+    fn unprivileged_and_unaligned_loads_check_access_and_traps() {
+        let (mut s, mut v) = flash_case(0xf851);
+        s.wide = Some(0x0e02);
+        assert!(s.plan_flash(&v).is_none());
+        v.special = Some(0);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x20000200,
+                count: 2
+            })
+        ));
+        v.words = Some((s.regs[1], vec![0x44332211, 0x88776655]));
+        let Some(FlashStep::Memory(p)) = s.plan_flash(&v) else {
+            panic!()
+        };
+        assert_eq!(p.after[0], 0x66554433);
+        s.instruction = 0xf841;
+        v.exact_store = true;
+        s.regs[0] = 0xaabbccdd;
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Narrow {
+                store: 0x20000202,
+                width: 4,
+                value: 0xaabbccdd,
+                ..
+            })
+        ));
+        s.ccr = 8;
+        assert!(s.plan_flash(&v).is_none());
+        s.instruction = 0xf851;
+        s.ccr = 8;
+        assert!(s.plan_flash(&v).is_none());
+        s.ccr = 0;
+        v.guards = 1;
+        assert!(s.plan_flash(&v).is_none());
+        v.guards = 0;
+        s.regs[1] = 0x40000000;
+        assert!(s.plan_flash(&v).is_none());
+    }
+    #[test]
+    fn special_masks_and_prefetch_do_not_access_peripherals() {
+        let (mut s, mut v) = flash_case(0xf3ef);
+        s.wide = Some(0x8011);
+        v.special = Some(0x0c01a001);
+        assert_eq!(registers(&s, &v)[0], 0xa0);
+        s.instruction = 0xf380;
+        s.wide = Some(0x8c00);
+        s.regs[0] = u32::MAX;
+        assert!(s.plan_flash(&v).is_none());
+        v.isar3 = Some(0x30);
+        assert_eq!(registers(&s, &v)[16], 0xf90f0000);
+        s.wide = Some(0x8810);
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[2] = 0x40000000;
+        for (h, l) in [(0xf892, 0xf010), (0xf913, 0xf004), (0xf3af, 0x8001)] {
+            s.instruction = h;
+            s.wide = Some(l);
+            assert_eq!(registers(&s, &v)[15], s.pc + 4);
+        }
+        s.wide = Some(0x8003);
+        assert!(s.plan_flash(&v).is_none());
+    }
     fn stop(h: u16) -> Stop {
         let mut regs = [0; 17];
         regs[15] = 0x8000102;
@@ -1403,7 +1578,18 @@ mod tests {
             );
         }
         s.wide = Some(5);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Narrow {
+                store: 0x20000205,
+                width: 2,
+                value: 0x5678,
+                ..
+            })
+        ));
+        s.ccr = 8;
         assert!(s.plan_flash(&v).is_none());
+        s.ccr = 0;
         s.regs[1] = 0x40000000;
         s.wide = Some(6);
         assert!(s.plan_flash(&v).is_none());

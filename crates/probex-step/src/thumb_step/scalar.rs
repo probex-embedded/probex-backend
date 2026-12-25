@@ -25,10 +25,42 @@ impl Stop {
             }
             r[d] =
                 r[16] & (if sys < 4 { 0xf80f0000 } else { 0 } | if sys & 1 != 0 { 511 } else { 0 });
+        } else if h == 0xf3ef && l & 0xf000 == 0x8000 && general(d) {
+            let special = v.special?;
+            let privileged = special & 0x01000000 == 0;
+            let process = special & 0x02000000 != 0;
+            let main = access == Access::Wide;
+            r[d] = match l & 255 {
+                8 if privileged && !process => r[13],
+                9 if privileged && process => r[13],
+                16 if privileged => special & 1,
+                17 if privileged && main => (special >> 8) & 255,
+                19 if privileged && main => (special >> 16) & 1,
+                20 if self.core.v8_profile() != Some(V8Profile::V81) => {
+                    special >> 24 & if v.secure { 15 } else { 7 }
+                }
+                _ => return None,
+            };
+        } else if op == 0xf380 && general(n) && matches!(l, 0x8400 | 0x8800 | 0x8c00) {
+            // MSR APSR only. Interrupt masks, execution mode and stack writes stay on hardware.
+            if l & 0x400 != 0 && (!dsp || access != Access::Wide) {
+                return None;
+            }
+            let mut mask = if l & 0x800 != 0 { 0xf8000000 } else { 0 };
+            if l & 0x400 != 0 {
+                mask |= 0xf0000;
+            }
+            r[16] = (r[16] & !mask) | (x & mask);
         } else if access != Access::Wide {
             return None;
-        } else if h == 0xf3af && l == 0x8000 {
-            // NOP.W only. Other hints may have side effects.
+        } else if h == 0xf3af && matches!(l, 0x8000 | 0x8001) {
+            // NOP.W and YIELD. Never bypass barriers, event or sleep instructions.
+        } else if l >> 12 == 15
+            && (matches!(op, 0xf890 | 0xf990)
+                || matches!(op, 0xf810 | 0xf910)
+                    && (n == 15 || l & 0xf00 == 0xc00 || l & 0xfc0 == 0 && general(m)))
+        {
+            // PLD/PLI are prefetch hints. Do not issue a debug-bus read.
         } else if v81 && op == 0xea50 && l & 0xc000 == 0x8000 && m != 13 {
             let cond = (l >> 4) & 15;
             if n == 13 || m == 13 || !general(d) || cond >= 14 {
