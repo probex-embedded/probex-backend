@@ -97,7 +97,7 @@ impl Arm<'_> {
             } else {
                 None
             },
-            isar3: if matches!(instruction,0xfa80..=0xfadf|0xf300..=0xf3af) {
+            isar3: if matches!(instruction,0xfa00..=0xfbff|0xeac0..=0xeacf|0xf300..=0xf3af) {
                 Some(self.word(0xe000_ed6c)?)
             } else {
                 None
@@ -133,8 +133,8 @@ impl Arm<'_> {
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
         let data = v81
-            || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xe9ff|0xf800..=0xf9ff);
-        let stack = matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xe9ff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
+            || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xebff|0xf800..=0xf9ff);
+        let stack = matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xebff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
         let limits = stack && matches!(profile, Some(V8Profile::Mainline | V8Profile::V81));
         let mut reads: Vec<_> = (0..17).map(Reg::Read).collect();
         if data {
@@ -168,8 +168,14 @@ impl Arm<'_> {
         }
         if v81 {
             // BF/BFL can describe a branch point up to PC+30. Fail closed
-            // near sector boundaries or any potential preceding wide opcode.
-            if off < 34 || page[off - 34..off].chunks_exact(2).any(|w| w[1] >= 0xe8) {
+            // near sector boundaries or any possible Branch Future prefix.
+            if off < 34
+                || (off - 34..off - 2).step_by(2).any(|i| {
+                    let prefix = u16::from_le_bytes([page[i], page[i + 1]]);
+                    let suffix = u16::from_le_bytes([page[i + 2], page[i + 3]]);
+                    prefix & 0xf800 == 0xf000 && prefix & 0x780 != 0 && suffix & 0xd001 == 0xc001
+                })
+            {
                 return Ok(None);
             }
             view.scalar = Some([self.word(0xe000_ef44)?, captured[17]]);

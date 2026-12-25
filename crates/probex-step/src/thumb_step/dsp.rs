@@ -24,7 +24,7 @@ impl Stop {
         let n = (h & 15) as usize;
         let m = (l & 15) as usize;
         let d = ((l >> 8) & 15) as usize;
-        if n >= 13 || d >= 13 {
+        if matches!(n, 13 | 15) || matches!(d, 13 | 15) {
             return None;
         }
         let mut r = self.regs;
@@ -63,7 +63,7 @@ impl Stop {
                 value = b as u32;
             }
         } else {
-            if !dsp || m >= 13 || l >> 12 != 15 {
+            if !dsp || matches!(m, 13 | 15) || l >> 12 != 15 {
                 return None;
             }
             match (h & 0xfff0, l & 0xf0) {
@@ -84,15 +84,24 @@ impl Stop {
                         value |= src & (255 << (i * 8));
                     }
                 }
-                (0xfa80 | 0xfa90 | 0xfac0 | 0xfad0, 0 | 16 | 32 | 64 | 80 | 96) => {
+                (
+                    0xfa80 | 0xfa90 | 0xfaa0 | 0xfac0 | 0xfad0 | 0xfae0,
+                    0 | 16 | 32 | 64 | 80 | 96,
+                ) => {
                     let unsigned = l & 64 != 0;
-                    let bits = if h & 16 == 0 { 8 } else { 16 };
-                    let sub = h & 64 != 0;
+                    let cross = h & 32 != 0;
+                    let bits = if !cross && h & 16 == 0 { 8 } else { 16 };
+                    let y = if cross { y.rotate_left(16) } else { y };
                     let mut ge = 0;
                     for i in 0..32 / bits {
                         let shift = i * bits;
                         let a = lane(x >> shift, bits, unsigned);
                         let b = lane(y >> shift, bits, unsigned);
+                        let sub = if cross {
+                            (i == 0) ^ (h & 64 != 0)
+                        } else {
+                            h & 64 != 0
+                        };
                         let sum = if sub { a - b } else { a + b };
                         let out = match l & 48 {
                             16 => sat(sum, bits, unsigned),

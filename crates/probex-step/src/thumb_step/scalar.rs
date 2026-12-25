@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//! Register-only Flash plans. Keep optional encodings out of the generic decoder.
+use super::{integer::general, shift, taken, Access, FlashView, Step, Stop, V8Profile};
+
+impl Stop {
+    pub(super) fn scalar(&self, v: &FlashView, access: Access) -> Option<Step> {
+        let h = u32::from(self.instruction);
+        let l = u32::from(self.wide?);
+        let (n, m, d) = (
+            (h & 15) as usize,
+            (l & 15) as usize,
+            ((l >> 8) & 15) as usize,
+        );
+        let mut r = self.regs;
+        let dsp = v.isar3.is_some_and(|x| (x >> 4) & 15 == 3);
+        let v81 = self.core.v8_profile() == Some(V8Profile::V81);
+        let x = r[n];
+        let y = r[m];
+        let op = h & 0xfff0;
+        if h == 0xf3ef && l & 0xf0f8 == 0x8000 && general(d) {
+            // Only the xPSR aliases. EPSR reads as zero through MRS.
+            let sys = l & 7;
+            if sys == 4 {
+                return None;
+            }
+            r[d] =
+                r[16] & (if sys < 4 { 0xf80f0000 } else { 0 } | if sys & 1 != 0 { 511 } else { 0 });
+        } else if access != Access::Wide {
+            return None;
+        } else if h == 0xf3af && l == 0x8000 {
+            // NOP.W only. Other hints may have side effects.
+        } else if v81 && op == 0xea50 && l & 0xc000 == 0x8000 && m != 13 {
+            let cond = (l >> 4) & 15;
+            if n == 13 || m == 13 || !general(d) || cond >= 14 {
+                return None;
+            }
+            let alt = if m == 15 { 0 } else { y };
+            r[d] = if taken(cond, r[16]) {
+                if n == 15 {
+                    0
+                } else {
+                    x
+                }
+            } else {
+                match (l >> 12) & 3 {
+                    0 => alt,
+                    1 => alt.wrapping_add(1),
+                    2 => !alt,
+                    _ => alt.wrapping_neg(),
+                }
+            };
+        } else if v81
+            && op == 0xea50
+            && matches!(m, 13 | 15)
+            && matches!((v.scalar?[0] >> 8) & 15, 1 | 2)
+        {
+            super::long_shift::execute(&mut r, h, l)?;
+        } else if !general(d) || !general(m) {
+            return None;
+        } else if h & 0xff80 == 0xfa00 && l & 0xf0f0 == 0xf000 && general(n) {
+            let mut flags = r[16];
+            r[d] = shift(&mut flags, x, (h >> 5) & 3, y & 255);
+            if h & 16 != 0 {
+                r[16] = flags;
+            }
+        } else if (0xfa00..=0xfa50).contains(&op) && l & 0xf0c0 == 0xf080 && (n == 15 || general(n))
+        {
+            let kind = (h >> 4) & 7;
+            if !dsp && (n != 15 || matches!(kind, 2 | 3)) {
+                return None;
+            }
+            let base = if n == 15 { 0 } else { x };
+            let z = y.rotate_right((l >> 4 & 3) * 8);
+            let extend = |a: u32| {
+                if kind & 1 == 0 {
+                    a as i8 as u32
+                } else {
+                    a & 255
+                }
+            };
+            r[d] = match kind {
+                0 => base.wrapping_add(z as i16 as u32),
+                1 => base.wrapping_add(z & 65535),
+                2 | 3 => {
+                    (base.wrapping_add(extend(z)) & 65535)
+                        | ((base >> 16).wrapping_add(extend(z >> 16)) << 16)
+                }
+                _ => base.wrapping_add(extend(z)),
+            };
+        } else if dsp && op == 0xeac0 && l & 0x8010 == 0 && general(n) {
+            let amount = ((l >> 10) & 28) | ((l >> 6) & 3);
+            r[d] = if l & 32 == 0 {
+                (x & 65535) | ((y << amount) & 0xffff0000)
+            } else {
+                (x & 0xffff0000)
+                    | (((y as i32 >> if amount == 0 { 31 } else { amount }) as u32) & 65535)
+            };
+        } else if dsp && h & 0xff00 == 0xfb00 && general(n) {
+            super::multiply::execute(&mut r, h, l)?;
+        } else {
+            return None;
+        }
+        r[15] += 4;
+        let writes = (0..15)
+            .chain([16, 15])
+            .filter(|&i| r[i] != self.regs[i])
+            .map(|i| (i as u8, r[i]))
+            .collect();
+        Some(Step { after: r, writes })
+    }
+}
