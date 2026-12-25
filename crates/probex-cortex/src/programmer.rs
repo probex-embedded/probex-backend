@@ -62,7 +62,17 @@ enum ResetGoal {
 // C_STEP can remain set after a completed hardware step. Hold the core
 // halted, preserve C_MASKINTS and never consume DFSR or replay the step.
 pub fn completed_step_control(status: u32) -> Option<u32> {
-    (status & 0x027f_0005 == 0x0003_0005).then_some(0xa05f_0003 | (status & 8))
+    // S_SDE describes Secure debug permission, not a pending step or fault.
+    (status & 0x026f_0005 == 0x0003_0005).then_some(0xa05f_0003 | (status & 8))
+}
+
+#[test]
+fn completed_secure_step_keeps_mask_and_rejects_unsafe_stops() {
+    assert_eq!(completed_step_control(0x0013_0007), Some(0xa05f_0003));
+    assert_eq!(completed_step_control(0x0013_000f), Some(0xa05f_000b));
+    for status in [0x0013_0003, 0x0213_0007, 0x001b_0007, 0x0011_0005] {
+        assert_eq!(completed_step_control(status), None);
+    }
 }
 
 fn stale_f103_break(observed: u32, cause: u32) -> bool {
