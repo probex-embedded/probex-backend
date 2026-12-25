@@ -3183,6 +3183,30 @@ impl<'a> Arm<'a> {
         Ok(())
     }
 
+    /// First observation after continue. Never retry a dispatched resume, even
+    /// when its follow-up wait failed. One millisecond bounds interrupt latency.
+    pub fn resume_and_poll(&mut self) -> Result<Option<u32>, String> {
+        use probex_core::ArmRun;
+        let op = match self.dfp_ports.apv2 {
+            Some(base) => ArmRun::Apv2ResumeWait { base, wait_ms: 1 },
+            None => ArmRun::ResumeWait {
+                ap: self.ap,
+                stop_id: 0,
+                wait_ms: 1,
+            },
+        };
+        if let Some(run) = op.resume_on(&mut *self.wire, self.clock).map_err(error)? {
+            let core = run
+                .observation
+                .unwrap_or(run.command)
+                .core
+                .ok_or("Missing resume observation")?;
+            return Ok(core.halted.then_some(core.dfsr));
+        }
+        self.resume()?;
+        self.halted_dfsr()
+    }
+
     pub fn resume(&mut self) -> Result<(), String> {
         if self.dfp_ports.apv2.is_some() {
             if self.apv2_core(Apv2Action::Resume)?.is_some() {

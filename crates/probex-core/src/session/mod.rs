@@ -139,7 +139,8 @@ pub use arm::{
 };
 pub use arm::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
 pub use arm_native::{
-    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind,
+    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
+    ArmRunResult,
 };
 mod breakpoints;
 mod primitives;
