@@ -50,6 +50,14 @@ impl Arm<'_> {
                 result
             });
         }
+        if target.secure_v81(&settings.core) {
+            self.check_debug_authentication(Some(CortexSecurityState::Secure))?;
+            self.secure_patch = true;
+            let result =
+                self.patch_on_executor(target, settings, images, before, identity, preflight);
+            self.secure_patch = false;
+            return result;
+        }
         let Some(fixed) = target.loader().fixed else {
             return self.patch_on_executor(target, settings, images, before, identity, preflight);
         };
@@ -133,18 +141,30 @@ impl Arm<'_> {
         {
             return Err("Unverified Baseline debug domain".into());
         }
-        if matches!(core, Core::M52 | Core::M55 | Core::M85)
-            && (self.word(0xe000_ef44)? & 0xf00 != 0
-                || self.word(0xe000_ee08)? & 0x10003 != 0
-                || self.regs(&[Reg::Read(20)])?[0] & 0xfc00_0000 != 0)
-        {
-            return Err("Cannot preserve vector or protected branch state".into());
+        if matches!(core, Core::M52 | Core::M55 | Core::M85) {
+            let mve = self.word(0xe000_ef44)? & 0xf00;
+            let domain = self.word(0xe000_ee08)? & 0x10003;
+            let pfr = self.word(0xe000_ed44)?;
+            let control = self.regs(&[Reg::Read(20)])?[0];
+            // Only integer-only execution with FP/MVE access disabled, no lazy
+            // frame and no active FP context can leave Q0-Q7 and VPR untouched.
+            let inactive = mve == 0
+                || (self.secure_patch
+                    && matches!(mve, 0x100 | 0x200)
+                    && self.word(0xe000ed88)? & 0xf00000 == 0
+                    && self.word(0xe000ef34)? & 1 == 0);
+            if !inactive
+                || control & 0xfc00_0000 != 0
+                || if self.secure_patch {
+                    domain != 0x10000 || pfr != 0x230
+                } else {
+                    domain != 0 || pfr != 0x200
+                }
+            {
+                return Err("Cannot preserve vector or protected branch state".into());
+            }
         }
-        if matches!(
-            core,
-            Core::M33 | Core::M35P | Core::M52 | Core::M55 | Core::M85
-        ) && !self.patch_domain()?
-        {
+        if matches!(core, Core::M33 | Core::M35P) && !self.patch_domain()? {
             return Err("Unverified Armv8-M security domain".into());
         }
         let controller = policy.as_ref().map_or(Controller::Download, |p| {

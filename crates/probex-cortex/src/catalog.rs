@@ -2097,7 +2097,7 @@ impl Catalog {
                     .expect("RA8 MRAM asset")
                     .filename
                     .into(),
-                ownership: FlashOwnership::Unknown,
+                ownership: FlashOwnership::Disabled,
                 origin: Origin::Asset(bundled_assets::ASSET_RENESAS_RA8_MRAM),
             });
         }

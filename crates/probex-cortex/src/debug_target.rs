@@ -342,6 +342,11 @@ impl DebugTarget {
         })
     }
 
+    pub(crate) fn secure_v81(&self, core: &str) -> bool {
+        self.part == 0
+            && self.bank.ownership == FlashOwnership::Disabled
+            && matches!(core, "Cortex-M52" | "Cortex-M55" | "Cortex-M85")
+    }
     pub fn accepts_loader(&self, candidate: &Loader) -> bool {
         mcu::policy(self.part).is_some_and(|policy| approved(&policy, candidate))
             && candidate.page == self.loader.page

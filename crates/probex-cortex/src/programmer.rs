@@ -2204,6 +2204,26 @@ impl<'a> Arm<'a> {
     /// Validate the requested debug domain on entry and after a reset.
     /// Reset can invalidate CSW without changing the selected AP. Preserve
     /// the original CSW for disconnect but never trust a cached selection.
+    /// Select the authenticated MEM-AP view for one attached operation and
+    /// restore the caller's CSW even if the operation or setup fails.
+    pub fn with_secure_debug_view<T>(
+        &mut self,
+        core: &str,
+        op: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.ap_view_saved.is_some() {
+            return Err("Nested debug view".into());
+        }
+        let result = self
+            .configure_debug_view(Some(CortexSecurityState::Secure), core)
+            .and_then(|_| op(self));
+        match (result, self.restore_security_view()) {
+            (Err(e), Err(cleanup)) => Err(format!("{e}. {cleanup}")),
+            (_, Err(e)) => Err(e),
+            (result, _) => result,
+        }
+    }
+
     pub fn configure_debug_view(
         &mut self,
         state: Option<CortexSecurityState>,
