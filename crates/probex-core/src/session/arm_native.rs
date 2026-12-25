@@ -742,7 +742,7 @@ mod tests {
 
     #[test]
     fn apv2_preserves_component_and_wire_clock() {
-        for base in [0, 0x9000, 0x1_0000_4000, 0xffff_ffff_ff000] {
+        for base in [0, 0x9000, 0x1_0000_4000, 0x000f_ffff_ffff_f000] {
             for hz in [1_000_000, 4_000_000, 16_000_000] {
                 let b = apv2_request(base, hz, Apv2Action::StepRegisters, 42);
                 assert_eq!(&b[..3], &[NATIVE, APV2, STEP_REGS]);
