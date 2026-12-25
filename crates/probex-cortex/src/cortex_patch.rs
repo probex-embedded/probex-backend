@@ -688,9 +688,9 @@ mod tests {
         assert_eq!(rows.iter().filter(|r| r.ends_with("debug-e23")).count(), 15);
         assert_eq!(at32, 378);
         assert_eq!(gd_groups, [22, 78, 21]);
-        assert_eq!(devices, 7192);
-        assert_eq!(unique.len(), 385);
-        assert_eq!(rows.len(), 8085);
+        assert_eq!(devices, 7193);
+        assert_eq!(unique.len(), 386);
+        assert_eq!(rows.len(), 8086);
         assert_eq!(
             rows.iter().filter(|r| r.ends_with("debug-flm")).count(),
             206

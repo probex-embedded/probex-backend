@@ -106,6 +106,9 @@ pub(crate) const ASSET_RA_FACI_BASE: u16 = 32;
 #[cfg(feature = "bundled-catalog")]
 pub(crate) const ASSET_NSING_BASE: u16 = 42;
 
+#[cfg(feature = "bundled-catalog")]
+pub(crate) const ASSET_PICO2: u16 = 61;
+
 macro_rules! asset {
     (
         label: $label:expr,
@@ -601,6 +604,13 @@ pub(crate) const ASSETS: &[BundledAsset] = &[
         label: "ProbeX N32L43x",
         file: "ProbeX-N32L43x-128.FLM",
         path: "../../../assets/nsing-l43x/ProbeX-N32L43x-128.FLM",
+        external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
+        install: InstallReplace::None,
+    },
+    asset! {
+        label: "ProbeX Pico 2 RP2350 Boot ROM",
+        file: "Pico2.FLM",
+        path: "../../../assets/rp2350/Pico2.FLM",
         external: false, bound: false, dtcm: None, board: None, n6_xspi: false,
         install: InstallReplace::None,
     },
