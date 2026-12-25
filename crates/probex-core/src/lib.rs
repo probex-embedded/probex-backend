@@ -82,7 +82,9 @@ pub use session::{
     TriggerCandidate, TriggerCandidateReport,
 };
 pub use session::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
-pub use session::{ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmPointKind};
+pub use session::{
+    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind,
+};
 pub use session::{CaptureOutput, CaptureReport, PrimitiveBatch, PrimitiveRead, PrimitiveValue};
 pub use usb::{
     ProbeInfo, SbaDmaData, TransportError, TransportMetrics, TunnelTransport, CAPTURE_IN_TRANSFERS,

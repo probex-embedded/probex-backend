@@ -10,7 +10,8 @@ use crate::{
 };
 
 /// Core actions which address a full ADIv6 MEM-AP component.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Apv2Action {
     Status,
     Halt,
@@ -21,7 +22,7 @@ pub enum Apv2Action {
     StepRegisters,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Apv2Stop {
     pub receipt: ArmNativeReceipt,
     pub core: ArmCoreStatus,
