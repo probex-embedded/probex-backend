@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Top-level Arm 0x0E action numbers, also the bit positions in Control 0x2A.
+/// APv2 operation 12 is nested under action 11 and has no capability bit.
+pub const ARM_NATIVE_STEP_REGISTERS: u8 = 10;
+pub const ARM_NATIVE_APV2: u8 = 11;
+
 /// Firmware primitives available on a transport before a target is attached.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NativeDebugCapabilities {
@@ -53,6 +58,10 @@ pub enum NativeDebugOperation {
     Resume,
     #[serde(alias = "guarded_step")]
     Step,
+    /// APv1 step with a register file in the same receipt.
+    StepWithRegisters,
+    /// Full-address APv2 core control, register capture and receipt lookup.
+    Apv2Core,
 }
 
 impl NativeDebugOperation {
@@ -74,6 +83,12 @@ impl NativeDebugOperation {
         );
         if operations.contains(&Self::StopSnapshot) {
             operations.push(Self::CoreStatus);
+        }
+        if mask & (1 << ARM_NATIVE_STEP_REGISTERS) != 0 {
+            operations.push(Self::StepWithRegisters);
+        }
+        if mask & (1 << ARM_NATIVE_APV2) != 0 {
+            operations.push(Self::Apv2Core);
         }
         operations
     }
@@ -138,6 +153,8 @@ impl NativeDebugOperation {
                 | Self::DmReadv
                 | Self::DmWalk
                 | Self::WaitStopSnapshot
+                | Self::StepWithRegisters
+                | Self::Apv2Core
         )
     }
 }
@@ -162,6 +179,34 @@ impl NativeDebugProfile {
 #[cfg(test)]
 mod tests {
     use super::NativeDebugOperation::*;
+    #[test]
+    fn arm_extensions_are_independent_of_rv32_and_nested_commands() {
+        use super::{NativeDebugOperation as Op, NativeDebugProfile};
+        assert_eq!(Op::cortex_m(1 << 10), [StepWithRegisters]);
+        assert_eq!(Op::cortex_m(1 << 11), [Apv2Core]);
+        assert!(Op::cortex_m((1 << 12) | (1 << 31)).is_empty());
+        assert_eq!(Op::rv32((1 << 10) | (1 << 11)), [Step, WaitForStop]);
+        let profile = NativeDebugProfile {
+            transports: vec![],
+            operations: Op::cortex_m(0xffe),
+        };
+        assert_eq!(profile.common_operations(), Op::cortex_m(0x3fe));
+        assert_eq!(
+            profile.extension_operations(),
+            [StepWithRegisters, Apv2Core]
+        );
+        for (op, key) in [
+            (StepWithRegisters, "step_with_registers"),
+            (Apv2Core, "apv2_core"),
+        ] {
+            assert_eq!(serde_json::to_value(op).unwrap(), key);
+            assert_eq!(
+                serde_json::from_value::<Op>(serde_json::json!(key)).unwrap(),
+                op
+            );
+        }
+    }
+
     #[test]
     fn legacy_json_decodes_to_common_operations() {
         for (old, expected) in [
