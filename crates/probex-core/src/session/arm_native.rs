@@ -355,6 +355,41 @@ impl ArmNativeState {
         }
     }
 
+    /// Preflight before issuing a single step. Never retry a missing receipt.
+    pub fn step_snapshot(
+        &mut self,
+        clock: u32,
+        ap: u8,
+        stop_id: u32,
+        max_payload: usize,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<(ArmNativeReceipt, [u32; 17])>, ProberError> {
+        if !fits_wire_budget(clock, 68 * 12 * 512)
+            || max_payload < STEP_BODY_BYTES
+            || !self
+                .capabilities(&mut exchange)?
+                .is_some_and(|caps| caps.supports_step_with_registers())
+        {
+            return Ok(None);
+        }
+        let token = self.next_native_token()?;
+        let result = exchange(&header(STEP_REGS, ap, 0, clock, token, stop_id))
+            .and_then(|response| parse_stop(&response, STEP_REGS, token, None));
+        match result {
+            Ok(snapshot) => Ok(Some((
+                snapshot.receipt,
+                snapshot.registers.expect("validated step registers"),
+            ))),
+            Err(e @ (ProberError::ArmNativeFailed { .. } | ProberError::FirmwareError { .. })) => {
+                Err(e)
+            }
+            Err(e) => Err(ProberError::ArmNativeUnknown {
+                token,
+                message: e.to_string(),
+            }),
+        }
+    }
+
     /// Use the same token sequence for every native operation on this connection.
     pub fn command(
         &mut self,
@@ -541,10 +576,6 @@ impl ArmRun {
 }
 
 impl Session {
-    fn next_native_token(&mut self) -> Result<u32, ProberError> {
-        self.arm_native.next_native_token()
-    }
-
     pub fn try_apv2_core(
         &mut self,
         clock: u32,
@@ -611,36 +642,18 @@ impl Session {
         ap: u8,
         stop_id: u32,
     ) -> Result<Option<(ArmNativeReceipt, [u32; 17])>, ProberError> {
-        if !fits_wire_budget(clock, 68 * 12 * 512)
-            || self.transport.max_payload() < STEP_BODY_BYTES
-            || !self
-                .arm_native_capabilities()?
-                .is_some_and(|caps| caps.supports_step_with_registers())
-        {
-            return Ok(None);
+        self.require_initialized()?;
+        let result = self.arm_native.step_snapshot(
+            clock,
+            ap,
+            stop_id,
+            self.transport.max_payload(),
+            |bytes| Ok(self.transport.exchange(TUNNEL_ARM, bytes)?),
+        )?;
+        if result.is_some() {
+            self.state = probex_proto::TargetState::Halted;
         }
-        let token = self.next_native_token()?;
-        let result = self
-            .transport
-            .exchange(TUNNEL_ARM, &header(STEP_REGS, ap, 0, clock, token, stop_id))
-            .map_err(ProberError::from)
-            .and_then(|response| parse_stop(&response, STEP_REGS, token, None));
-        match result {
-            Ok(snapshot) => {
-                self.state = probex_proto::TargetState::Halted;
-                Ok(Some((
-                    snapshot.receipt,
-                    snapshot.registers.expect("validated step registers"),
-                )))
-            }
-            Err(e @ (ProberError::ArmNativeFailed { .. } | ProberError::FirmwareError { .. })) => {
-                Err(e)
-            }
-            Err(e) => Err(ProberError::ArmNativeUnknown {
-                token,
-                message: e.to_string(),
-            }),
-        }
+        Ok(result)
     }
 
     /// Only preflight may return None. Keep the mutation token even if the
