@@ -10,6 +10,12 @@ pub use mcu::FLASH_BASE as STM_BASE;
 // Generic profiles are resolved from the bundled bank again at execution.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Generic {
+    #[serde(default)]
+    pub secure: bool,
+    #[serde(default)]
+    pub ram: Vec<[u32; 2]>,
+    #[serde(default)]
+    pub scratch: Option<u32>,
     pub part: u32,
     pub device: String,
     pub core: String,
@@ -125,9 +131,9 @@ pub const MAX_PROBE_WORDS: usize = 11 + 7;
 
 // Authorise each batch from the previous observations. Never touch vendor
 // registers before confirming the core and halt, or UID before capacity.
-pub(crate) fn expected_halt(pico: bool) -> u32 {
-    // RP2350 secure debug requires DHCSR.S_SDE as well as S_HALT and S_REGRDY.
-    if pico {
+pub(crate) fn expected_halt(secure: bool) -> u32 {
+    // Secure debug requires DHCSR.S_SDE as well as S_HALT and S_REGRDY.
+    if secure {
         0x130001
     } else {
         0x30001
@@ -144,7 +150,7 @@ pub fn probe_step(
     if n > MAX_PROBE_WORDS {
         return None;
     }
-    let halted = expected_halt(device == Some("Pico2-RP2350") && part >> 30 == 1);
+    let halted = expected_halt(generic(part).is_some_and(|g| g.secure));
     if n >= 2 && values[1] & 0x027f0005 != halted {
         return None;
     }
@@ -357,7 +363,7 @@ pub fn identity_for(part: u32, c: [u32; 11]) -> Result<[u32; 5], String> {
         || c[3] & 0x1ff != 0
         || [c[1], c[9]]
             .iter()
-            .any(|v| v & 0x027f0005 != expected_halt(p.device == "Pico2-RP2350"))
+            .any(|v| v & 0x027f0005 != expected_halt(p.secure))
     {
         return Err(
             "Flashloader requires a matching halted core in thread mode with caches off".into(),

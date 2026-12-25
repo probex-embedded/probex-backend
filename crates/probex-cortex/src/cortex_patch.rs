@@ -102,6 +102,9 @@ pub fn download_binding(catalog: &Catalog, d: &Device, b: &Bank) -> Result<flash
     let target = fallback(catalog, d, b)?;
     let l = target.loader();
     let p = flash::Generic {
+        secure: l.session.is_some(),
+        ram: d.ram_regions.iter().map(|r| [r.start, r.size]).collect(),
+        scratch: b.ram.filter(|r| r.size >= 4).map(|r| r.start),
         part,
         device: d.name.clone(),
         core: d.core.clone(),

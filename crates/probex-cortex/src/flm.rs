@@ -6,10 +6,24 @@ use object::{
 
 use super::Range;
 
+/// Validated catalog routing for loaders that need exclusive bus access.
+#[derive(Debug, Clone, Copy)]
+pub struct BusSession {
+    pub dp: u32,
+    pub ap: u8,
+    pub peer: u8,
+    pub security_port: u64,
+    pub signature: [u32; 3],
+    pub core_id: u32,
+    pub ids: [u32; 2],
+}
+
 const MAX_CODE: usize = 1024 * 1024;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Loader {
+    #[serde(skip)]
+    pub session: Option<BusSession>,
     pub name: String,
     pub flash: Range,
     pub page: u32,
@@ -229,6 +243,7 @@ impl Loader {
             check_range: entry("ProbeXCheckRange")?,
             external_flash: false,
             fixed: None,
+            session: None,
             pinned: None,
         };
         loader.validate()?;
@@ -271,6 +286,7 @@ impl Loader {
                 identity: (0x1600_0000, 0xe453_1200),
                 relocatable: true,
             }),
+            session: None,
             pinned: None,
         }
     }

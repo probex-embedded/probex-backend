@@ -40,7 +40,7 @@ impl Extended {
                 return Err("Cannot prove a single-domain Armv8-M target".into());
             }
             // Armv8.1-M selectors are banked by execution security state.
-            let secure = arm.pico_patch
+            let secure = arm.secure_patch
                 || matches!(core, Core::M55 | Core::M85) && arm.word(0xe000ee08)? & (1 << 16) != 0;
             let (msp_limit, psp_limit) = if secure { (28, 29) } else { (30, 31) };
             let limits: [u32; 2] = arm
@@ -243,7 +243,7 @@ impl Arm<'_> {
             reset.set(true);
             return Err("Reset during debug FLM".into());
         }
-        Ok(dhcsr & 0x037f000d == crate::cortex_flash::expected_halt(self.pico_patch))
+        Ok(dhcsr & 0x037f000d == crate::cortex_flash::expected_halt(self.secure_patch))
     }
 
     pub(super) fn core_snapshot(
@@ -251,9 +251,9 @@ impl Arm<'_> {
         reset: &Cell<bool>,
         core: Core,
     ) -> Result<Snapshot, String> {
-        // RP2350 can have a pending masked IRQ (ISRPENDING). The ROM
+        // A halted core can have a pending masked IRQ (ISRPENDING). The ROM
         // wrapper runs with PRIMASK set. Exception entry remains forbidden.
-        let icsr_mask = if self.pico_patch {
+        let icsr_mask = if self.secure_patch {
             0x9efff1ff & !(1 << 22)
         } else {
             0x9efff1ff
@@ -364,7 +364,7 @@ impl Arm<'_> {
         let mut floating = None;
         if let Some(extra) = &state.extended {
             // Secure M33 also exposes CONTROL.SFPA. Both FP flags require a full FP snapshot.
-            let fp_flags = if self.pico_patch {
+            let fp_flags = if self.secure_patch {
                 0x0c00_0000
             } else {
                 0x0400_0000

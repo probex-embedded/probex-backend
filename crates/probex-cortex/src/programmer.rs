@@ -37,8 +37,11 @@ mod debug_patch;
 pub mod dfp_flash;
 #[path = "dfp_runtime.rs"]
 mod dfp_runtime;
-#[path = "pico2.rs"]
-mod pico2;
+#[cfg(feature = "bundled-catalog")]
+#[path = "displace.rs"]
+mod displace;
+#[path = "flash_session.rs"]
+mod flash_session;
 pub use dfp_flash::{prepare_sequence, program_sequence, program_sequence_with_cancel};
 
 const AP_CSW: u8 = 0x00;
@@ -725,8 +728,8 @@ pub struct Arm<'a> {
     dfp_ports: DebugPorts,
     dfp_algorithm: Option<(Loader, Range)>,
     #[cfg(feature = "bundled-catalog")]
-    pico_patch: bool,
-    pico_security: bool,
+    secure_patch: bool,
+    bus: Option<crate::flm::BusSession>,
     ap_view_saved: Option<(ApPort, u32)>,
     ap_view_control: Option<ApViewControl>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
@@ -832,8 +835,9 @@ impl<'a> Arm<'a> {
             globals,
             report,
         } = hooks;
-        if loader.name == pico2::ROM {
-            self.select_pico2_security_port(dpidr)?;
+        self.bus = None;
+        if let Some(bus) = loader.session {
+            self.select_bus(dpidr, bus)?;
         }
         self.apply_security_view(settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
@@ -866,8 +870,8 @@ impl<'a> Arm<'a> {
                 },
             )
         };
-        let outcome = if loader.name == pico2::ROM {
-            self.with_pico_peer(program)
+        let outcome = if loader.session.is_some() {
+            self.with_peer(program)
         } else {
             program(self)
         };
@@ -1338,8 +1342,8 @@ impl<'a> Arm<'a> {
             dfp_ports: DebugPorts::default(),
             dfp_algorithm: None,
             #[cfg(feature = "bundled-catalog")]
-            pico_patch: false,
-            pico_security: false,
+            secure_patch: false,
+            bus: None,
             ap_view_saved: None,
             ap_view_control: None,
             ap_view_applied: None,
@@ -1370,8 +1374,8 @@ impl<'a> Arm<'a> {
             dfp_ports: DebugPorts::default(),
             dfp_algorithm: None,
             #[cfg(feature = "bundled-catalog")]
-            pico_patch: false,
-            pico_security: false,
+            secure_patch: false,
+            bus: None,
             ap_view_saved: None,
             ap_view_control: None,
             ap_view_applied: None,
@@ -2215,8 +2219,8 @@ impl<'a> Arm<'a> {
         state: Option<CortexSecurityState>,
         core: &str,
     ) -> Result<(), String> {
-        let port = if self.pico_security && self.ap == 0 {
-            ApPort::V2(0x4000)
+        let port = if let Some(bus) = self.bus.filter(|b| b.ap == self.ap) {
+            ApPort::V2(bus.security_port)
         } else {
             self.ap_port()
         };
@@ -3159,7 +3163,7 @@ impl<'a> Arm<'a> {
             return Ok(());
         }
         Range::new(address, bytes.len().try_into().map_err(error)?)?;
-        // The legacy MEM-AP alias may be translated by firmware (e.g. RP2350).
+        // The legacy MEM-AP alias may be translated by firmware.
         // Keep SRAM reads on that path, excluding bit-band aliases and MMIO.
         if read
             && address >= 0x2000_0000
@@ -4326,6 +4330,7 @@ mod tests {
             check_range: None,
             external_flash: false,
             fixed: None,
+            session: None,
             pinned: None,
         };
         assert_eq!(loader.sector(0x8000801).unwrap().start, 0x8000800);
@@ -4500,6 +4505,7 @@ mod tests {
             check_range: None,
             external_flash: false,
             fixed: None,
+            session: None,
             pinned: None,
         };
         let layout = Layout::new(&loader, Range::new(0x2000_0000, 4096).unwrap(), 1024).unwrap();
@@ -4549,6 +4555,7 @@ mod tests {
             check_range: None,
             external_flash: false,
             fixed: None,
+            session: None,
             pinned: None,
         };
         let bank = Bank {
