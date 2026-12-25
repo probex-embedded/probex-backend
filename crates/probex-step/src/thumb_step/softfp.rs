@@ -237,6 +237,86 @@ pub(super) fn execute(
     Some(())
 }
 
+// Half precision uses the low half of Sn. Arithmetic clears the upper half.
+// Keep alternative-half, exceptional operands and tininess boundaries on core.
+pub(super) fn half(
+    h: usize,
+    l: usize,
+    fp: &FloatContext,
+    apsr: u32,
+    writes: &mut Vec<(u8, u32)>,
+) -> Option<()> {
+    use rustc_apfloat::ieee::Half;
+    let mut flags = fp.fpscr;
+    if flags & 0x04c89f00 != 0 || l & 0xf10 != 0x900 {
+        return None;
+    }
+    let d = (l >> 12) * 2 + (h >> 6 & 1);
+    let n = (h & 15) * 2 + (l >> 7 & 1);
+    let m = (l & 15) * 2 + (l >> 5 & 1);
+    let read = |i: usize| {
+        let raw = fp.singles[i] & 65535;
+        let v = raw & 32767;
+        (v == 0 || (1024..0x7c00).contains(&v)).then(|| Half::from_bits(raw.into()))
+    };
+    let finish = |x: StatusAnd<Half>, status: &mut u32| {
+        let mag = x.value.to_bits() & 32767;
+        if mag >= 0x7c00 || mag <= 1024 && (mag != 0 || !x.status.is_empty()) {
+            return None;
+        }
+        *status |= u32::from(x.status.bits());
+        Some(x.value)
+    };
+    let a = read(n)?;
+    let b = read(m)?;
+    let sub = l & 64 != 0;
+    let round = Round::NearestTiesToEven;
+    let result = match h & 0xffb0 {
+        0xee30 => a.add_r(if sub { -b } else { b }, round),
+        0xee20 => (if sub { -a } else { a }).mul_r(b, round),
+        0xee80 if !sub => a.div_r(b, round),
+        0xee90 | 0xeea0 | 0xee00 | 0xee10 => {
+            let acc = if h & 16 != 0 { -read(d)? } else { read(d)? };
+            if h & 128 != 0 {
+                (if sub { -a } else { a }).mul_add_r(b, acc, round)
+            } else {
+                let p = finish(a.mul_r(b, round), &mut flags)?;
+                acc.add_r(if sub { -p } else { p }, round)
+            }
+        }
+        0xfe80 => {
+            let pick = if a == b {
+                a.is_negative() == sub
+            } else {
+                (a < b) == sub
+            };
+            StatusAnd {
+                value: if pick { a } else { b },
+                status: Status::OK,
+            }
+        }
+        0xfe00..=0xfe30 if !sub => {
+            let z = apsr & (1 << 30) != 0;
+            let overflow = apsr & (1 << 28) != 0;
+            let ge = (apsr >> 31 != 0) == overflow;
+            StatusAnd {
+                value: if [z, overflow, ge, ge && !z][h >> 4 & 3] {
+                    a
+                } else {
+                    b
+                },
+                status: Status::OK,
+            }
+        }
+        _ => return None,
+    };
+    writes.push((64 + d as u8, finish(result, &mut flags)?.to_bits() as u32));
+    if flags != fp.fpscr {
+        writes.push((33, flags))
+    }
+    Some(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

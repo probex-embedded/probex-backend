@@ -182,6 +182,19 @@ pub enum FlashStep {
         /// Number of consecutive words.
         count: u32,
     },
+    /// Fetch aligned SRAM words in this order, without reading the gaps.
+    Gather {
+        /// Replay with words keyed by the first address in this list.
+        gather: Vec<u32>,
+    },
+    /// Byte or halfword stores to mapped SRAM. Never widen the accesses.
+    Scatter {
+        /// Width in bytes for each element of mem_writes.
+        lane_width: u32,
+        /// Memory effects precede register writeback.
+        #[serde(flatten)]
+        step: MemStep,
+    },
     /// Narrow or unaligned SRAM store. Commit before writing any registers.
     Narrow {
         /// Destination byte address.
@@ -239,7 +252,7 @@ pub struct Step {
     pub writes: Vec<(u8, u32)>,
 }
 
-/// One aligned 32-bit memory store planned by [`Stop::plan_with_memory`].
+/// A word store, or its low bytes when part of [`FlashStep::Scatter`].
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemWrite {
     pub address: u32,
@@ -1543,6 +1556,88 @@ mod tests {
         v.cpacr = Some(0xf00000);
         v.fp.as_mut().unwrap().fpscr = 0x40000;
         (s, v)
+    }
+
+    #[test]
+    fn mve_gather_doubleword_uses_low_offsets_and_validates_every_lane() {
+        let (mut s, mut v) = mve_case(0xfc91, 0x2fd7);
+        let addr = s.regs[1];
+        v.fp.as_mut().unwrap().singles[12..16].copy_from_slice(&[0, u32::MAX, 64, 1]);
+        let Some(FlashStep::Gather { gather }) = s.plan_flash(&v) else {
+            panic!("expected sparse request")
+        };
+        assert_eq!(gather, [addr, addr + 4, addr + 512, addr + 516]);
+        v.words = Some((addr, vec![1, 2, 3, 4]));
+        assert_eq!(
+            &fp_plan(&s, &v).reg_writes[..4],
+            &[(68, 1), (69, 2), (70, 3), (71, 4)]
+        );
+        v.words = Some((addr, vec![1, 2, 3]));
+        assert!(s.plan_flash(&v).is_none());
+        v.words = None;
+        s.instruction = 0xec81;
+        assert_eq!(
+            fp_plan(&s, &v)
+                .mem_writes
+                .iter()
+                .map(|w| w.address)
+                .collect::<Vec<_>>(),
+            gather
+        );
+        for offset in [0, 0x400, u32::MAX] {
+            v.fp.as_mut().unwrap().singles[14] = offset;
+            assert!(s.plan_flash(&v).is_none());
+        }
+    }
+
+    #[test]
+    fn mve_vector_base_updates_even_words_only() {
+        let (s, mut v) = mve_case(0xfdb4, 0x3f01);
+        let a = s.regs[1];
+        v.fp.as_mut().unwrap().singles[8..12].copy_from_slice(&[a, 11, a + 32, 22]);
+        v.words = Some((a + 8, vec![10, 20, 30, 40]));
+        assert_eq!(
+            fp_plan(&s, &v).reg_writes[4..],
+            [(72, a + 8), (74, a + 40), (15, s.pc + 4)]
+        );
+        v.fp.as_mut().unwrap().singles[10] = 0x40000000;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
+    fn mve_indexed_narrow_transfers_require_exact_stores() {
+        let (mut s, mut v) = mve_case(0xecb1, 0x2f04);
+        let addr = s.regs[1];
+        v.words = Some((addr, vec![0x80ff7f01]));
+        let p = fp_plan(&s, &v);
+        assert_eq!(p.after[1], addr + 4);
+        assert_eq!(
+            p.reg_writes[..4],
+            [(68, 1), (69, 127), (70, u32::MAX), (71, 0xffffff80)]
+        );
+        s.instruction = 0xeca1;
+        assert!(s.plan_flash(&v).is_none());
+        v.exact_store = true;
+        let Some(FlashStep::Scatter { lane_width, step }) = s.plan_flash(&v) else {
+            panic!("expected byte stores")
+        };
+        assert_eq!(lane_width, 1);
+        assert_eq!(step.mem_writes[3].address, addr + 3);
+        assert_eq!(step.after[1], addr + 4);
+    }
+
+    #[test]
+    fn mve_half_arithmetic_requires_active_fp_and_supported_inputs() {
+        let (s, mut v) = mve_case(0xee34, 0x906);
+        let f = v.fp.as_mut().unwrap();
+        f.singles[8] = 0xffff4000;
+        f.singles[12] = 0xffff3c00;
+        assert_eq!(fp_plan(&s, &v).reg_writes[0], (64, 0x4200));
+        v.fp.as_mut().unwrap().singles[8] = 0x7e00;
+        assert!(s.plan_flash(&v).is_none());
+        v.fp.as_mut().unwrap().singles[8] = 0x4000;
+        v.scalar = Some([0x100, 0xc000000]);
+        assert!(s.plan_flash(&v).is_none());
     }
 
     #[test]

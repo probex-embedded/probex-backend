@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! MVE integer operations with complete execution beats.
+mod memory;
 mod wide;
 use super::{FlashStep, FlashView, MemStep, MemWrite, Stop};
 
@@ -7,7 +8,7 @@ use super::{FlashStep, FlashView, MemStep, MemWrite, Stop};
 pub fn candidate(h: u16, l: Option<u16>) -> bool {
     matches!(h >> 8, 0xef | 0xff)
         || l.is_some_and(|l| {
-            h & 0xff60 == 0xed00 && l & 0x1e00 == 0x1e00
+            h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00
                 || h & 0xffc0 == 0xf000
                     && (matches!(l, 0xe801 | 0xe001)
                         || l & 0xf001 == 0xc001 && !matches!(h, 0xf00f | 0xf02f))
@@ -261,12 +262,15 @@ impl Stop {
         if h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00 {
             return self.interleave(v, step, next);
         }
+        if h & 0xee40 == 0xec00 && l & 0xe00 == 0xe00 {
+            return self.vector_memory(v, step, next);
+        }
         if h & 0xfe71 == 0xfc30
             || h & 0xef00 == 0xee00 && !(h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00)
         {
             return wide::plan(self, v, step, next);
         }
-        let data = if h & 0xffc0 == 0xf000 {
+        let data: Option<[u32; 4]> = if h & 0xffc0 == 0xf000 {
             let n = usize::from(h & 15);
             if !super::integer::general(n) {
                 return None;
@@ -280,48 +284,6 @@ impl Stop {
                 Some(std::array::from_fn(|i| (result >> (32 * i)) as u32))
             } else {
                 step.reg_writes.push((36, predicate(h, l, &fp.singles, p)?));
-                None
-            }
-        } else if h & 0xff60 == 0xed00 {
-            // Equal-width, contiguous, no writeback. Never expand a partial burst.
-            let scale = match l & 0x1f80 {
-                0x1e00 => 0,
-                0x1e80 => 1,
-                0x1f00 => 2,
-                _ => return None,
-            };
-            let n = usize::from(h & 15);
-            if n == 15 || self.ccr & (1 << 18) != 0 {
-                return None;
-            }
-            let base = self.regs[n];
-            let offset = u32::from(l & 127) << scale;
-            let addr = if h & 128 != 0 {
-                base.checked_add(offset)?
-            } else {
-                base.checked_sub(offset)?
-            };
-            if addr & 3 != 0 || !v.sram(addr, addr.checked_add(16)?) {
-                return None;
-            }
-            if h & 16 != 0 {
-                let Some((at, words)) = &v.words else {
-                    return Some(FlashStep::Read {
-                        read: addr,
-                        count: 4,
-                    });
-                };
-                if *at != addr {
-                    return None;
-                }
-                Some(<[u32; 4]>::try_from(words.as_slice()).ok()?)
-            } else {
-                for i in 0..4 {
-                    step.mem_writes.push(MemWrite {
-                        address: addr + 4 * i as u32,
-                        value: fp.singles[4 * dest + i],
-                    });
-                }
                 None
             }
         } else {
