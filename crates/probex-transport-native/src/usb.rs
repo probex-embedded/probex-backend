@@ -697,6 +697,68 @@ impl TunnelTransport for UsbTransport {
         self.exchange_frames_with_status(tunnel, instance, &[payload])
     }
 
+    fn exchange_dap_reads(
+        &mut self,
+        requests: &mut dyn Iterator<Item = Vec<u8>>,
+        accept: &mut dyn FnMut(Vec<u8>) -> bool,
+    ) -> Result<(), TransportError> {
+        const ARM: u8 = probex_core::TUNNEL_ARM;
+        const DAP: u8 = 0x0b;
+        if !matches!(self.writer, TransportWriter::Tcp(_)) {
+            for request in requests {
+                if !accept(self.exchange(ARM, &request)?) {
+                    break;
+                }
+            }
+            return Ok(());
+        }
+        if let Some(reason) = &self.session_lost {
+            return Err(TransportError::SessionLost(reason.clone()));
+        }
+        let started = Instant::now();
+        self.metrics.exchange_calls += 1;
+        let result = (|| {
+            let mut sending = true;
+            let mut accepting = true;
+            let mut pending = 0;
+            while sending || pending > 0 {
+                while sending && pending < 4 {
+                    let Some(q) = requests.next() else {
+                        sending = false;
+                        break;
+                    };
+                    validate_request(ARM, &q, self.max_payload)?;
+                    self.write_request_frame(ARM, &q)?;
+                    pending += 1;
+                }
+                if pending == 0 {
+                    break;
+                }
+                let reply = self.read_response_frame(ARM, DAP, true)?;
+                // The probe gates subsequent DAP commands on the preceding TCP ACK.
+                // Linux can re-enable delayed ACKs after each received segment.
+                #[cfg(target_os = "linux")]
+                if let TransportWriter::Tcp(stream) = &self.writer {
+                    let _ = rustix::net::sockopt::set_tcp_quickack(stream, true);
+                }
+                pending -= 1;
+                if accepting && !accept(reply) {
+                    accepting = false;
+                    sending = false;
+                }
+            }
+            Ok(())
+        })();
+        let elapsed = started.elapsed().as_secs_f64();
+        self.metrics.exchange_seconds_total += elapsed;
+        self.metrics.exchange_seconds_max = self.metrics.exchange_seconds_max.max(elapsed);
+        if result.is_err() {
+            self.metrics.exchange_errors += 1;
+            self.session_lost = Some("DAP read window interrupted".into());
+        }
+        self.classify_exchange_result(result)
+    }
+
     fn exchange_queued_instance(
         &mut self,
         tunnel: u8,
@@ -1126,6 +1188,51 @@ impl TunnelTransport for UsbTransport {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dap_window_preserves_error_receipt_and_drains() {
+        use super::{TunnelTransport, UsbTransport};
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::time::Duration;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let timeout = Duration::from_secs(3);
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            sock.set_read_timeout(Some(timeout)).unwrap();
+            for tag in [65535u16, 1, 2, 3, 4, 5] {
+                let mut frame = [0; 9];
+                sock.read_exact(&mut frame).unwrap();
+                assert_eq!(u16::from_le_bytes([frame[2], frame[3]]), tag);
+                assert_eq!(frame[6], if tag == 5 { 10 } else { 11 });
+                if tag == 3 {
+                    sock.write_all(&[3, 1, 255, 255, 1, 0, 11, 0, 42]).unwrap();
+                } else if tag == 4 {
+                    sock.write_all(&[3, 5, 1, 0, 1, 0, 11, 8, 19]).unwrap();
+                    for t in [2, 3, 4] {
+                        sock.write_all(&[3, 1, t, 0, 1, 0, 11, 0, 99]).unwrap();
+                    }
+                } else if tag == 5 {
+                    sock.write_all(&[3, 1, 5, 0, 0, 0, 10, 0]).unwrap();
+                }
+            }
+        });
+        let mut tr = UsbTransport::open(&format!("tcp://{addr}"), timeout).unwrap();
+        tr.next_tag = u16::MAX;
+        let mut replies = vec![];
+        let mut requests = (0..8).map(|_| vec![11, 0]);
+        tr.exchange_dap_reads(&mut requests, &mut |reply| {
+            let ok = reply[1] == 0;
+            replies.push(reply);
+            ok
+        })
+        .unwrap();
+        assert_eq!(replies, [vec![11, 0, 42], vec![11, 8, 19]]);
+        assert_eq!(requests.len(), 3);
+        assert_eq!(tr.exchange(3, &[10, 0]).unwrap(), [10, 0]);
+        server.join().unwrap();
+    }
+
     #[test]
     fn tcp_arm_read_window_slides_then_drains_after_a_fault() {
         use super::{TunnelTransport, UsbTransport};
