@@ -40,6 +40,8 @@ mod dfp_runtime;
 #[cfg(feature = "bundled-catalog")]
 #[path = "displace.rs"]
 mod displace;
+#[cfg(feature = "bundled-catalog")]
+pub use displace::FlashStepCache;
 #[path = "flash_session.rs"]
 mod flash_session;
 pub use dfp_flash::{prepare_sequence, program_sequence, program_sequence_with_cancel};

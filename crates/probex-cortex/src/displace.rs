@@ -1,5 +1,46 @@
 // SPDX-License-Identifier: BSD-3-Clause
 use super::*;
+/// Immutable feature registers for one live core. Drop on reconnect or AP change.
+#[derive(Default)]
+pub struct FlashStepCache {
+    identity: Option<[u32; 5]>,
+    features: std::collections::BTreeMap<u32, u32>,
+}
+impl FlashStepCache {
+    fn read(&mut self, arm: &mut Arm<'_>, address: u32) -> Result<u32, String> {
+        if let Some(&v) = self.features.get(&address) {
+            return Ok(v);
+        }
+        let v = arm.word(address)?;
+        self.features.insert(address, v);
+        Ok(v)
+    }
+}
+
+// Include destinations even for write-only operands so skipped writes and
+// post-step verification use a real snapshot. LR carries loop state.
+fn core_mask(h: u16, l: Option<u16>) -> u32 {
+    let operands = match h {
+        0xbf00 | 0xd000..=0xddff | 0xe000..=0xe7ff => 0,
+        0x2000..=0x3fff => 1 << ((h >> 8) & 7),
+        0x6000..=0x8fff | 0x4280..=0x42bf => (1 << (h & 7)) | (1 << ((h >> 3) & 7)),
+        _ if h & 0xfbf0 == 0xf240 && matches!(l, Some(0..=0x7fff)) => {
+            1 << ((l.unwrap_or_default() >> 8) & 15)
+        }
+        _ => 0x1ffff,
+    };
+    operands | 0x1c000
+}
+
+#[test]
+fn sparse_inputs() {
+    assert_eq!(core_mask(0x687b, None), 0x1c088);
+    assert_eq!(core_mask(0x4293, None), 0x1c00c);
+    assert_eq!(core_mask(0xf644, Some(0x621f)), 0x1c004);
+    assert_eq!(core_mask(0xf644, Some(0x821f)), 0x1ffff);
+    assert_eq!(core_mask(0xb510, None), 0x1ffff);
+}
+
 impl Arm<'_> {
     /// Commit the exact SRAM byte range without reading and rewriting adjacent bytes.
     /// Both the AP route and the RAM range come from the trusted catalog.
@@ -68,6 +109,20 @@ impl Arm<'_> {
         j: &crate::cortex_flash::Journal,
         pc: u32,
     ) -> Result<Option<u32>, String> {
+        self.displace_flash_cached(j, pc, &mut FlashStepCache::default())
+    }
+
+    /// As displace_flash, retaining only immutable capabilities between stops.
+    pub fn displace_flash_cached(
+        &mut self,
+        j: &crate::cortex_flash::Journal,
+        pc: u32,
+        cache: &mut FlashStepCache,
+    ) -> Result<Option<u32>, String> {
+        if cache.identity != Some(j.identity) {
+            cache.features.clear();
+            cache.identity = Some(j.identity);
+        }
         use crate::cortex_flash as flash;
         use probex_step::thumb_step::{Core, FlashStep, FlashView, Stop, V8Profile};
         let id = j.identity[0];
@@ -101,7 +156,7 @@ impl Arm<'_> {
             pfr1: None,
         };
         if core.v8_profile() != Some(V8Profile::Baseline) {
-            core.pfr1 = Some(self.word(0xe000_ed44)?);
+            core.pfr1 = Some(cache.read(self, 0xe000_ed44)?);
         }
         let ccr = self.word(0xe000_ed14)?;
         if core.cpuid != j.identity[2]
@@ -110,6 +165,7 @@ impl Arm<'_> {
         {
             return Err("Flash identity changed".into());
         }
+        let live_word = self.word(pc & !3)?;
         let half = |arm: &mut Self, a: u32| -> Result<u16, String> {
             Ok((arm.word(a & !3)? >> ((a & 2) * 8)) as u16)
         };
@@ -124,7 +180,7 @@ impl Arm<'_> {
                 None
             },
             isar3: if matches!(instruction,0xfa00..=0xfbff|0xeac0..=0xeacf|0xf300..=0xf3af) {
-                Some(self.word(0xe000_ed6c)?)
+                Some(cache.read(self, 0xe000_ed6c)?)
             } else {
                 None
             },
@@ -138,7 +194,7 @@ impl Arm<'_> {
             } else {
                 0
             },
-            live: half(self, pc)?,
+            live: (live_word >> ((pc & 2) * 8)) as u16,
             ..Default::default()
         };
         if view.live != 0xbe00 {
@@ -149,7 +205,12 @@ impl Arm<'_> {
                 .get(off + 2..off + 4)
                 .ok_or("Truncated Thumb instruction")?;
             let suffix = u16::from_le_bytes([bytes[0], bytes[1]]);
-            if half(self, pc + 2)? != suffix {
+            if (if pc & 2 == 0 {
+                (live_word >> 16) as u16
+            } else {
+                half(self, pc + 2)?
+            }) != suffix
+            {
                 return Err("Thumb suffix changed".into());
             }
             Some(suffix)
@@ -185,7 +246,16 @@ impl Arm<'_> {
         let stack = floating
             || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0xf800..=0xf9ff|0xe800..=0xebff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff);
         let limits = stack && matches!(profile, Some(V8Profile::Mainline | V8Profile::V81));
-        let mut reads: Vec<_> = (0..17).map(Reg::Read).collect();
+        // RAM fallback checks the distance from the active stack even for non-stack transfers.
+        let mask = core_mask(instruction, wide)
+            | if !v81 && view.scratch.is_some() {
+                1 << 13
+            } else {
+                0
+            };
+        let indices: Vec<usize> = (0..17).filter(|i| mask & (1 << i) != 0).collect();
+        let n = indices.len();
+        let mut reads: Vec<_> = indices.iter().map(|&i| Reg::Read(i as u8)).collect();
         if data {
             reads.push(Reg::Read(20));
         }
@@ -197,52 +267,64 @@ impl Arm<'_> {
         if captured.len() != reads.len() {
             return Err("Incomplete register capture".into());
         }
-        let regs = captured[..17]
-            .try_into()
-            .map_err(|_| "Incomplete register capture")?;
+        let mut regs = [0; 17];
+        for (&i, &v) in indices.iter().zip(&captured) {
+            regs[i] = v;
+        }
         // The debug bus bypasses CPU permission checks. Require privileged
         // little-endian access and both MPU banks disabled in Secure mode.
         if data
             && view.guards == 0
             && j.identity[4] & 0x8000 == 0
-            && captured[17] & (1 << 24) == 0
+            && captured[n] & (1 << 24) == 0
             && (!view.secure || self.word(0xe002_ed94)? & 1 == 0)
         {
             view.simulate_memory = true;
             view.stack_limit = Some(if limits {
-                captured[18 + ((captured[17] >> 25) & 1) as usize]
+                captured[n + 1 + ((captured[n] >> 25) & 1) as usize]
             } else {
                 0
             });
         }
         if data {
-            view.special = Some(captured[17]);
+            view.special = Some(captured[n]);
         }
         if floating {
             // Debug register reads must not materialize a lazy FP frame.
             let active = if view.secure { 0x0c000000 } else { 0x04000000 };
             if !view.simulate_memory
-                || captured[17] & active != active
-                || self.word(0xe000ed88)? & 0xf00000 != 0xf00000
+                || captured[n] & active != active
+                || match view.cpacr {
+                    Some(v) => v,
+                    None => self.word(0xe000ed88)?,
+                } & 0xf00000
+                    != 0xf00000
                 || self.word(0xe000ef34)? & 1 != 0
             {
                 return Ok(None);
             }
-            let mvfr0 = self.word(0xe000ef40)?;
+            let mvfr0 = cache.read(self, 0xe000ef40)?;
             if mvfr0 & 255 != 0x21 {
                 return Ok(None);
             }
-            if vector {
-                if !matches!(self.word(0xe000ef44)? >> 8 & 15, 1 | 2) {
-                    return Ok(None);
-                }
-                view.vpr = self.regs(&[Reg::Read(0x24)])?.first().copied();
+            if vector && !matches!(cache.read(self, 0xe000ef44)? >> 8 & 15, 1 | 2) {
+                return Ok(None);
             }
-            let fp_ops: Vec<_> = std::iter::once(33).chain(64..96).map(Reg::Read).collect();
+            let fp_ops: Vec<_> = vector
+                .then_some(36)
+                .into_iter()
+                .chain([33])
+                .chain(64..96)
+                .map(Reg::Read)
+                .collect();
             let snapshot = self.regs(&fp_ops)?;
-            if snapshot.len() != 33 {
+            if snapshot.len() != 33 + usize::from(vector) {
                 return Err("Incomplete FP context".into());
             }
+            if vector {
+                view.vpr = Some(snapshot[0]);
+            }
+            let snapshot = &snapshot[usize::from(vector)..];
             view.fp = Some(probex_step::thumb_step::FloatContext {
                 mvfr0,
                 fpscr: snapshot[0],
@@ -272,7 +354,7 @@ impl Arm<'_> {
             }) {
                 return Ok(None);
             }
-            view.scalar = Some([self.word(0xe000_ef44)?, captured[17]]);
+            view.scalar = Some([cache.read(self, 0xe000_ef44)?, captured[n]]);
         }
         let stop = Stop {
             pc,
@@ -429,7 +511,12 @@ impl Arm<'_> {
         let writes: Vec<_> = core_writes.iter().map(|&(i, v)| Reg::Write(i, v)).collect();
         self.regs(&writes)?;
         self.write_word(DFSR, 2)?;
-        if self.regs(&reads[..17])? != plan.after || self.word(DFSR)? & 31 != 0 {
+        if self
+            .regs(&reads[..n])?
+            .into_iter()
+            .ne(indices.iter().map(|&i| plan.after[i]))
+            || self.word(DFSR)? & 31 != 0
+        {
             return Err("Unconfirmed displaced step. Inspect registers before resuming".into());
         }
         Ok(Some(plan.after[15]))
