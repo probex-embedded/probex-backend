@@ -1820,23 +1820,32 @@ impl<'a> Arm<'a> {
         const DCRSR: u32 = DHCSR + 4;
         const DCRDR: u32 = DHCSR + 8;
         if self.dfp_ports.apv2.is_some() {
-            if ops.len() == 17
-                && ops
+            // A native snapshot also covers subsets and the general-register
+            // prefix of an extended context. Never move reads across a write.
+            let mut result = Vec::with_capacity(ops.len());
+            let mut ops = ops;
+            if ops.iter().all(|op| matches!(op, Reg::Read(_))) {
+                let count = ops
                     .iter()
-                    .enumerate()
-                    .all(|(i, op)| matches!(op, Reg::Read(r) if usize::from(*r) == i))
-            {
-                if let Some(stop) = self.apv2_core(Apv2Action::Registers)? {
-                    return Ok(stop
-                        .registers
-                        .ok_or("missing APv2 core registers")?
-                        .to_vec());
+                    .take_while(|op| matches!(op, Reg::Read(0..=16)))
+                    .count();
+                if count > 0 {
+                    if let Some(stop) = self.apv2_core(Apv2Action::Registers)? {
+                        let snapshot = stop.registers.ok_or("missing APv2 core registers")?;
+                        for op in &ops[..count] {
+                            let Reg::Read(r) = *op else { unreachable!() };
+                            result.push(snapshot[usize::from(r)]);
+                        }
+                        ops = &ops[count..];
+                        if ops.is_empty() {
+                            return Ok(result);
+                        }
+                    }
                 }
             }
             if !self.halted()? {
                 return Err("Cortex core must be halted to access its registers".into());
             }
-            let mut result = Vec::with_capacity(ops.len());
             for op in ops {
                 match *op {
                     Reg::Read(register) => {
@@ -1880,18 +1889,33 @@ impl<'a> Arm<'a> {
         Ok(values)
     }
 
+    // Give the wire multiple full frames for contiguous code / SRAM. Preserve
+    // the old bounds for device registers and boards with separate memory APs.
+    fn transfer_limit(&self, address: u32, len: usize) -> Result<usize, String> {
+        let end = u64::from(address) + u64::from(u32::try_from(len).map_err(error)?);
+        if end > 1 << 32 {
+            return Err("Memory address overflow".into());
+        }
+        Ok(if self.memory_ap.is_none() && end <= 0x4000_0000 {
+            64 * 1024
+        } else {
+            4096
+        })
+    }
+
     fn read(&mut self, address: u32, bytes: usize) -> Result<Vec<u8>, String> {
         if let Some(ap) = self.dfp_ports.apv2 {
             let mut data = vec![0; bytes];
             self.core_apv2_transfer(ap, address, &mut data, true)?;
             return Ok(data);
         }
+        let limit = self.transfer_limit(address, bytes)?;
         let mut data = Vec::with_capacity(bytes);
-        for offset in (0..bytes).step_by(4096) {
+        for offset in (0..bytes).step_by(limit) {
             let at = address
                 .checked_add(offset as u32)
                 .ok_or("Memory address overflow")?;
-            let amount = (bytes - offset).min(4096);
+            let amount = (bytes - offset).min(limit);
             data.extend(
                 self.wire
                     .arm_mem_read(
@@ -1915,9 +1939,10 @@ impl<'a> Arm<'a> {
             let mut data = bytes.to_vec();
             return self.core_apv2_transfer(ap, address, &mut data, false);
         }
-        for (index, chunk) in bytes.chunks(4096).enumerate() {
+        let limit = self.transfer_limit(address, bytes.len())?;
+        for (index, chunk) in bytes.chunks(limit).enumerate() {
             let at = address
-                .checked_add((index * 4096) as u32)
+                .checked_add((index * limit) as u32)
                 .ok_or("Memory address overflow")?;
             self.wire
                 .arm_mem_write(self.clock, self.access_port(at), at, chunk)
@@ -3039,17 +3064,32 @@ impl<'a> Arm<'a> {
             return Ok(());
         }
         Range::new(address, bytes.len().try_into().map_err(error)?)?;
-        if address.is_multiple_of(4) && bytes.len().is_multiple_of(4) {
-            if read {
-                bytes.copy_from_slice(&self.read(address, bytes.len())?);
-            } else {
-                self.write(address, bytes)?;
-            }
+        // The legacy MEM-AP alias may be translated by firmware (e.g. RP2350).
+        // Keep SRAM reads on that path, excluding bit-band aliases and MMIO.
+        if read
+            && address >= 0x2000_0000
+            && u64::from(address) + bytes.len() as u64 <= 0x2200_0000
+            && (address & 3 != 0 || !bytes.len().is_multiple_of(4))
+        {
+            let skip = (address & 3) as usize;
+            let data = self.read(address & !3, bytes.len() + skip)?;
+            bytes.copy_from_slice(&data[skip..]);
             return Ok(());
         }
         let mut index = 0;
         while index < bytes.len() {
             let addr = address + index as u32;
+            let aligned = (bytes.len() - index) & !3;
+            if addr.is_multiple_of(4) && aligned != 0 {
+                let block = &mut bytes[index..index + aligned];
+                if read {
+                    block.copy_from_slice(&self.read(addr, aligned)?);
+                } else {
+                    self.write(addr, block)?;
+                }
+                index += aligned;
+                continue;
+            }
             let size = [4, 2, 1]
                 .into_iter()
                 .find(|&size| addr.is_multiple_of(size as u32) && index + size <= bytes.len())
@@ -3460,6 +3500,21 @@ mod tests {
             }
             assert_eq!(wire.calls, ["arm_swd_probe", "release_transport"]);
         }
+    }
+
+    #[test]
+    fn contiguous_memory_reaches_wire_without_4k_drains() {
+        let mut wire = MockCortexWire::default();
+        {
+            let mut arm = Arm::from_session(&mut wire, 20_000_000, ArmLink::Swd, 0, None);
+            let mut block = vec![1; 16384];
+            arm.debug_memory(0x2000_0001, &mut block, true).unwrap();
+            assert_eq!(block, vec![0; 16384]);
+            arm.debug_memory(0x2000_0000, &mut block, false).unwrap();
+            assert!(arm.debug_memory(0xffff_fffc, &mut block, true).is_err());
+            assert_eq!(arm.transfer_limit(0xe000_0000, 8192).unwrap(), 4096);
+        }
+        assert_eq!(wire.calls, ["arm_mem_read", "arm_mem_write"]);
     }
 
     #[test]
