@@ -53,7 +53,7 @@ impl Core {
     pub fn v8_profile(self) -> Option<V8Profile> {
         match self.cpuid & 0xff0f_fff0 {
             0x410c_d200 => Some(V8Profile::Baseline),
-            0x410f_d210 | 0x410f_d310 => Some(V8Profile::Mainline),
+            0x410f_d210 | 0x410f_d310 | 0x630f_1320 => Some(V8Profile::Mainline),
             0x410f_d220 | 0x410f_d230 | 0x630f_d240 | 0x630f_d250 => Some(V8Profile::V81),
             _ => None,
         }
@@ -65,6 +65,8 @@ impl Core {
         match self.cpuid & 0xff0f_fff0 {
             0x410c_c200 | 0x410c_c210 | 0x410c_c600 => Access::Narrow,
             0x410f_c230 | 0x410f_c240 | 0x410f_c270 => Access::Wide,
+            // STAR-MC1 supports banked observation. Keep hardware stepping.
+            0x630f_1320 => Access::Hardware,
             _ if self.v8_profile() == Some(V8Profile::Mainline) => match self.pfr1 {
                 None => Access::ReadPfr1,
                 // MProgMod=2, Security=0. A zero read is not evidence.
@@ -774,6 +776,7 @@ mod tests {
             (0x410fd310, Some(0x200), true),
             (0x410fd220, Some(0x200), false),
             (0x410fd230, Some(0x200), false),
+            (0x630f1320, Some(0x200), false),
             (0x630fd240, Some(0x200), false),
             (0x630fd250, Some(0x200), false),
             (0x410cd210, Some(0x200), false),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-use super::arm::check_arm_basic;
+use super::arm::{check_arm_basic, register_packets, ArmCoreRegBatchResult, ArmCoreRegOp};
 use super::{ArmCoreStatus, Session};
 use crate::errors::{FirmwareStatus, ProberError};
 use crate::protocol::TUNNEL_ARM;
@@ -27,6 +27,17 @@ impl ArmNativeCapabilities {
 
     pub fn supports_apv2_core(&self) -> bool {
         self.actions & (1 << APV2) != 0
+    }
+
+    pub fn supports_apv2_extensions(&self) -> bool {
+        self.supports_apv2_core()
+            && self.actions & (1 << probex_proto::ARM_NATIVE_APV2_EXTENSIONS) != 0
+    }
+
+    pub fn supports_apv2_points(&self, clock: u32) -> bool {
+        self.supports_apv2_extensions()
+            && self.actions & 0x180 == 0x180
+            && fits_wire_budget(clock, (27 + 192 * 4) * 512)
     }
 
     pub fn supports_step_with_registers(&self) -> bool {
@@ -105,6 +116,21 @@ pub struct ArmNativeReceipt {
     /// Inventory encodes the FPB count, FPB revision and DWT count in successive
     /// bytes. Point operations return the effective kind and slot.
     pub detail: u32,
+}
+
+impl ArmNativeReceipt {
+    /// MATCHED is cleared on inspection. A nonzero bitmap alone is not an installed point.
+    pub fn observed_dwt_matches(&self) -> u16 {
+        if matches!(self.action, 7 | 8) {
+            ((self.detail >> 16) & 0x7fff) as u16
+        } else {
+            0
+        }
+    }
+    pub fn point_slot(&self) -> Option<u8> {
+        (matches!(self.action, 7 | 8) && matches!(self.detail & 255, 1..=4))
+            .then_some((self.detail >> 8) as u8)
+    }
 }
 
 #[derive(Default)]
@@ -396,14 +422,100 @@ impl ArmNativeState {
         clock_hz: u32,
         ap: u8,
         op: ArmNativeOp,
+        exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        self.routed_command(clock_hz, ap, None, op, exchange)
+    }
+
+    pub fn apv2_point(
+        &mut self,
+        clock: u32,
+        base: u64,
+        op: ArmNativeOp,
+        exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        if base & 4095 != 0
+            || base >> 52 != 0
+            || !matches!(
+                op,
+                ArmNativeOp::Inventory | ArmNativeOp::Install { .. } | ArmNativeOp::Remove { .. }
+            )
+        {
+            return Err(ProberError::InvalidArgument {
+                reason: "invalid APv2 point request".into(),
+            });
+        }
+        self.routed_command(clock, 0, Some(base), op, exchange)
+    }
+
+    /// None is only returned before any register packet has been sent.
+    pub fn try_apv2_registers(
+        &mut self,
+        clock: u32,
+        base: u64,
+        ops: &[ArmCoreRegOp],
+        max_payload: usize,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<ArmCoreRegBatchResult>, ProberError> {
+        if base & 4095 != 0 || base >> 52 != 0 {
+            return Err(ProberError::InvalidArgument {
+                reason: "invalid APv2 component base".into(),
+            });
+        }
+        // Conservative 16-item limit also works on links without the 32-read feature.
+        let limit = (1..=16usize).rev().find(|&n| {
+            15 + 6 * n <= max_payload
+                && fits_wire_budget(clock, (27 + 4 * (7 + 3 * n as u32)) * 512)
+        });
+        let Some(limit) = limit else { return Ok(None) };
+        if !self
+            .capabilities(&mut exchange)?
+            .is_some_and(|c| c.supports_apv2_extensions())
+        {
+            return Ok(None);
+        }
+        register_packets(clock, 0, Some(base), ops, ops.chunks(limit), exchange).map(Some)
+    }
+
+    fn routed_command(
+        &mut self,
+        clock_hz: u32,
+        ap: u8,
+        base: Option<u64>,
+        op: ArmNativeOp,
         mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
     ) -> Result<ArmNativeReceipt, ProberError> {
+        if let ArmNativeOp::Install {
+            kind,
+            address,
+            size,
+        } = op
+        {
+            if !size.is_power_of_two()
+                || address % u32::from(size) != 0
+                || (kind == ArmPointKind::Execute && size != 2)
+            {
+                return Err(ProberError::InvalidArgument {
+                    reason: "invalid point span or alignment".into(),
+                });
+            }
+        }
         let (action, wait_ms, argument) = op.fields();
         let caps = self
             .capabilities(&mut exchange)?
             .ok_or_else(|| ProberError::InvalidState {
                 reason: "firmware does not support Cortex-M native operations".into(),
             })?;
+        if base.is_some() {
+            let words = if action == 6 { 16 } else { 192 };
+            if !caps.supports_apv2_extensions()
+                || !fits_wire_budget(clock_hz, (27 + 4 * words) * 512)
+            {
+                return Err(ProberError::InvalidState {
+                    reason: "APv2 point operation unavailable on this firmware or clock".into(),
+                });
+            }
+        }
         if caps.actions & (1 << action) == 0 || wait_ms > u16::from(caps.max_wait_ms) {
             return Err(ProberError::InvalidArgument {
                 reason: "unsupported Cortex-M native action or wait window".into(),
@@ -414,7 +526,13 @@ impl ArmNativeState {
         } else {
             0
         };
-        let mut payload = header(action, ap, wait_ms, clock_hz, token, argument);
+        let mut payload = if let Some(base) = base {
+            let mut bytes = header(APV2, action, wait_ms, clock_hz, token, argument);
+            bytes.extend_from_slice(&base.to_le_bytes());
+            bytes
+        } else {
+            header(action, ap, wait_ms, clock_hz, token, argument)
+        };
         if let ArmNativeOp::Install { kind, size, .. } = op {
             payload.extend_from_slice(&[kind as u8, 0]);
             payload.extend_from_slice(&size.to_le_bytes());
@@ -598,6 +716,18 @@ impl Session {
             };
         }
         Ok(stop)
+    }
+
+    pub fn arm_apv2_point(
+        &mut self,
+        clock: u32,
+        base: u64,
+        op: ArmNativeOp,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        self.require_initialized()?;
+        self.arm_native.apv2_point(clock, base, op, |bytes| {
+            Ok(self.transport.exchange(TUNNEL_ARM, bytes)?)
+        })
     }
 
     pub fn arm_apv2_result(
@@ -807,5 +937,118 @@ mod tests {
         assert_eq!(result.stop_id, Some(60));
         assert_eq!(result.pc, Some(0x1000650c));
         assert_eq!(receipt(&response, None, token).unwrap(), result);
+    }
+}
+
+#[cfg(test)]
+mod extensions {
+    use super::*;
+    use crate::{arm_core_reg_name, resolve_arm_core_reg_selector};
+    const BASE: u64 = 0x1234_9876_5000;
+    fn state(actions: u32) -> ArmNativeState {
+        let mut state = ArmNativeState::default();
+        state
+            .capabilities(|p| {
+                assert_eq!(p, [14, 0]);
+                let mut data = vec![14, 0, 1, 8, 16, 20];
+                data.extend(actions.to_le_bytes());
+                Ok(data)
+            })
+            .unwrap();
+        state
+    }
+    #[test]
+    fn selectors_and_extension_gate() {
+        for (name, id) in [("special_s", 34), ("special_ns", 35), ("vpr", 36)] {
+            assert_eq!(resolve_arm_core_reg_selector(name).unwrap(), id);
+            assert_eq!(arm_core_reg_name(id), name);
+        }
+        assert_eq!(resolve_arm_core_reg_selector("Q7.3").unwrap(), 95);
+        for name in ["q0", "q8.0", "q1.4"] {
+            assert!(resolve_arm_core_reg_selector(name).is_err());
+        }
+        for actions in [0xffe, 0x17fe, 0x8000] {
+            let mut s = state(actions);
+            assert!(s
+                .try_apv2_registers(1000000, BASE, &[ArmCoreRegOp::Read(0)], 256, |_| panic!())
+                .unwrap()
+                .is_none());
+            assert!(s
+                .apv2_point(
+                    1000000,
+                    BASE,
+                    ArmNativeOp::Remove { point_id: 5 },
+                    |_| panic!()
+                )
+                .is_err());
+        }
+    }
+    #[test]
+    fn mixed_batches_preserve_errors_and_stop_on_cleanup() {
+        let mut s = state(0x1ffe);
+        let ops = [
+            ArmCoreRegOp::Read(34),
+            ArmCoreRegOp::Write(36, 42),
+            ArmCoreRegOp::Read(3),
+        ];
+        let mut calls = 0;
+        let result = s
+            .try_apv2_registers(1000000, BASE, &ops, 27, |p| {
+                calls += 1;
+                assert_eq!(&p[5..19], &[0, 130, 0, 34, 0, 0, 0, 0, 1, 36, 42, 0, 0, 0]);
+                assert_eq!(&p[19..], &BASE.to_le_bytes());
+                Ok(vec![
+                    9,
+                    FirmwareStatus::IoFault as u8,
+                    2,
+                    FirmwareStatus::Unavailable as u8,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ])
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(result.cleanup_status, Some(FirmwareStatus::IoFault));
+        assert_eq!(result.items[0].status, Some(FirmwareStatus::Unavailable));
+        assert_eq!(result.items[2].status, Some(FirmwareStatus::Cancelled));
+    }
+    #[test]
+    fn point_token_and_match_bitmap() {
+        let mut s = state(0x1ffe);
+        let op = ArmNativeOp::Install {
+            kind: ArmPointKind::Access,
+            address: 0x2000,
+            size: 32,
+        };
+        assert!(s.apv2_point(500000, BASE, op, |_| panic!()).is_err());
+        let r = s
+            .apv2_point(1000000, BASE, op, |p| {
+                assert_eq!(&p[..3], &[14, 11, 7]);
+                assert_eq!(&p[17..25], &BASE.to_le_bytes());
+                assert_eq!(&p[25..], &[4, 0, 32, 0]);
+                let mut r = vec![0; 34];
+                r[0] = 14;
+                r[2] = 7;
+                r[6] = 1;
+                r[32] = 8;
+                Ok(r)
+            })
+            .unwrap();
+        assert_eq!(r.point_slot(), None);
+        assert_eq!(r.observed_dwt_matches(), 8);
+        assert!(matches!(
+            s.apv2_point(1000000, BASE, ArmNativeOp::Remove { point_id: 1 }, |_| Ok(
+                vec![]
+            )),
+            Err(ProberError::ArmNativeUnknown { token: 2, .. })
+        ));
     }
 }

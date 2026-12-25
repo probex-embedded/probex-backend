@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 /// APv2 operation 12 is nested under action 11 and has no capability bit.
 pub const ARM_NATIVE_STEP_REGISTERS: u8 = 10;
 pub const ARM_NATIVE_APV2: u8 = 11;
+/// Extension flag in the native action mask, independent of JTAG WAIT recovery.
+pub const ARM_NATIVE_APV2_EXTENSIONS: u8 = 12;
 
 /// Firmware primitives available on a transport before a target is attached.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +64,8 @@ pub enum NativeDebugOperation {
     StepWithRegisters,
     /// Full-address APv2 core control, register capture and receipt lookup.
     Apv2Core,
+    Apv2RegisterBatch,
+    Apv2HardwarePoints,
 }
 
 impl NativeDebugOperation {
@@ -89,6 +93,12 @@ impl NativeDebugOperation {
         }
         if mask & (1 << ARM_NATIVE_APV2) != 0 {
             operations.push(Self::Apv2Core);
+            if mask & (1 << ARM_NATIVE_APV2_EXTENSIONS) != 0 {
+                operations.push(Self::Apv2RegisterBatch);
+                if mask & 0x1c0 == 0x1c0 {
+                    operations.push(Self::Apv2HardwarePoints);
+                }
+            }
         }
         operations
     }
@@ -155,6 +165,8 @@ impl NativeDebugOperation {
                 | Self::WaitStopSnapshot
                 | Self::StepWithRegisters
                 | Self::Apv2Core
+                | Self::Apv2RegisterBatch
+                | Self::Apv2HardwarePoints
         )
     }
 }

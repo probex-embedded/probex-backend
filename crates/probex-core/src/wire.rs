@@ -47,6 +47,24 @@ pub trait CortexWire {
     ) -> Result<Option<Apv2Stop>, ProberError> {
         Ok(None)
     }
+    fn arm_apv2_point(
+        &mut self,
+        _clock: u32,
+        _base: u64,
+        _op: ArmNativeOp,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        Err(ProberError::NotImplemented {
+            operation: "arm_apv2_point".into(),
+        })
+    }
+    fn arm_apv2_registers_batch(
+        &mut self,
+        _clock: u32,
+        _base: u64,
+        _ops: &[ArmCoreRegOp],
+    ) -> Result<Option<ArmCoreRegBatchResult>, ProberError> {
+        Ok(None)
+    }
     fn arm_step_registers(
         &mut self,
         _clock: u32,
@@ -160,6 +178,22 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
         action: Apv2Action,
     ) -> Result<Option<Apv2Stop>, ProberError> {
         (**self).arm_apv2_core(clock, base, action)
+    }
+    fn arm_apv2_point(
+        &mut self,
+        clock: u32,
+        base: u64,
+        op: ArmNativeOp,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        (**self).arm_apv2_point(clock, base, op)
+    }
+    fn arm_apv2_registers_batch(
+        &mut self,
+        clock: u32,
+        base: u64,
+        ops: &[ArmCoreRegOp],
+    ) -> Result<Option<ArmCoreRegBatchResult>, ProberError> {
+        (**self).arm_apv2_registers_batch(clock, base, ops)
     }
     fn arm_step_registers(
         &mut self,
@@ -338,6 +372,22 @@ impl CortexWire for Session {
         action: Apv2Action,
     ) -> Result<Option<Apv2Stop>, ProberError> {
         self.try_apv2_core(clock, base, action)
+    }
+    fn arm_apv2_point(
+        &mut self,
+        clock: u32,
+        base: u64,
+        op: ArmNativeOp,
+    ) -> Result<ArmNativeReceipt, ProberError> {
+        Session::arm_apv2_point(self, clock, base, op)
+    }
+    fn arm_apv2_registers_batch(
+        &mut self,
+        clock: u32,
+        base: u64,
+        ops: &[ArmCoreRegOp],
+    ) -> Result<Option<ArmCoreRegBatchResult>, ProberError> {
+        Session::arm_apv2_registers_batch(self, clock, base, ops)
     }
     fn arm_step_registers(
         &mut self,
