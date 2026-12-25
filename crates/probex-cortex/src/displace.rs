@@ -158,12 +158,22 @@ impl Arm<'_> {
         };
         // Capture CONTROL and both possible stack limits in the same batch
         // as the integer registers. Ordinary ALU operations need neither.
-        let floating = matches!(instruction, 0xec00..=0xeeff|0xfe00..=0xfeff)
-            && wide.is_some_and(|l| {
-                l & 0xe00 == 0xa00 || v81 && instruction & 0xff20 == 0xed00 && l & 0xf00 == 0x900
-            })
-            && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
-                || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));
+        let vector = v81 && probex_step::thumb_step::needs_vector_context(instruction, wide);
+        let loop_end = v81
+            && matches!(instruction, 0xf00f | 0xf02f)
+            && wide.is_some_and(|l| l & 0xf001 == 0xc001);
+        if vector || loop_end {
+            view.cpacr = Some(self.word(0xe000ed88)?);
+        }
+        let floating = vector
+            || loop_end && view.cpacr.is_some_and(|x| x & 0xf00000 != 0)
+            || matches!(instruction, 0xec00..=0xeeff|0xfe00..=0xfeff)
+                && wide.is_some_and(|l| {
+                    l & 0xe00 == 0xa00
+                        || v81 && instruction & 0xff20 == 0xed00 && l & 0xf00 == 0x900
+                })
+                && (matches!(profile, Some(V8Profile::Mainline | V8Profile::V81))
+                    || matches!(core.cpuid & 0xff0ffff0, 0x410fc240 | 0x410fc270));
         let data = v81
             || floating
             || matches!(instruction,0x4400..=0x46ff|0xf000..=0xf6ff|0x4800..=0x9fff|0xb000..=0xb0ff|0xb400..=0xb5ff|0xbc00..=0xbdff|0xc000..=0xcfff|0xe800..=0xebff|0xf800..=0xf9ff);
@@ -216,6 +226,12 @@ impl Arm<'_> {
             let mvfr0 = self.word(0xe000ef40)?;
             if mvfr0 & 255 != 0x21 {
                 return Ok(None);
+            }
+            if vector {
+                if !matches!(self.word(0xe000ef44)? >> 8 & 15, 1 | 2) {
+                    return Ok(None);
+                }
+                view.vpr = self.regs(&[Reg::Read(0x24)])?.first().copied();
             }
             let fp_ops: Vec<_> = std::iter::once(33).chain(64..96).map(Reg::Read).collect();
             let snapshot = self.regs(&fp_ops)?;
@@ -367,7 +383,7 @@ impl Arm<'_> {
         let fp_count = plan
             .writes
             .iter()
-            .take_while(|(i, _)| matches!(i, 33 | 64..=95))
+            .take_while(|(i, _)| matches!(i, 33 | 36 | 64..=95))
             .count();
         let (fp, core_writes) = plan.writes.split_at(fp_count);
         if !fp.is_empty() {

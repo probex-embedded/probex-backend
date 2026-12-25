@@ -16,6 +16,8 @@ mod multiply;
 mod scalar;
 mod softfp;
 mod transfers;
+mod vector;
+pub use vector::candidate as needs_vector_context;
 
 const N: u32 = 1 << 31;
 const Z: u32 = 1 << 30;
@@ -143,6 +145,10 @@ pub struct FlashView {
     pub auth: Option<u32>,
     /// Vector feature and execution control snapshot for v8.1-M.
     pub scalar: Option<[u32; 2]>,
+    /// Active-bank coprocessor access control, for loop state checks.
+    pub cpacr: Option<u32>,
+    /// Vector predicate register read from an active MVE context.
+    pub vpr: Option<u32>,
     /// Packed CONTROL, FAULTMASK, BASEPRI and PRIMASK.
     pub special: Option<u32>,
     /// Provided only with CP10/11 enabled and lazy preservation inactive.
@@ -605,6 +611,11 @@ impl Stop {
         let [base, size] = view.code;
         let code = base..base.checked_add(size)?;
         let h = u32::from(self.instruction);
+        if self.core.v8_profile() == Some(V8Profile::V81)
+            && vector::candidate(self.instruction, self.wide)
+        {
+            return self.vector(view, next);
+        }
         if matches!(h,0xec00..=0xeeff|0xfe00..=0xfeff) && access == Access::Wide {
             return self.floating(view, next);
         }
@@ -1477,6 +1488,151 @@ mod tests {
     }
 
     #[test]
+    fn v81_clear_and_counted_loops() {
+        let (mut s, mut v) = flash_case(0xe89f);
+        s.core.pfr1 = Some(0x230);
+        v.auth = Some(0xff);
+        v.special = Some(0);
+        v.scalar = Some([0x200, 0]);
+        v.cpacr = Some(0);
+        s.regs[2] = 3;
+        s.regs[14] = 123;
+        s.regs[16] = 0xf90f0000;
+        for cpu in [0x630fd240, 0x410fd220, 0x410fd230] {
+            s.core.cpuid = cpu;
+            s.instruction = 0xe89f;
+            s.wide = Some(0xc004);
+            let r = registers(&s, &v);
+            assert_eq!((r[2], r[14], r[16]), (0, 0, 0x01000000));
+            s.wide = Some(0x2001);
+            assert!(s.plan_flash(&v).is_none());
+            s.instruction = 0xf042;
+            s.wide = Some(0xe001);
+            assert_eq!(registers(&s, &v)[14], 3);
+            s.instruction = 0xf043;
+            s.wide = Some(0xc805);
+            assert_eq!(registers(&s, &v)[14..16], [123, s.pc + 14]);
+            s.instruction = 0xf00f;
+            s.wide = Some(0xc803);
+            assert_eq!(registers(&s, &v)[14..16], [122, s.pc - 2]);
+            s.regs[14] = 1;
+            assert_eq!(registers(&s, &v)[14..16], [1, s.pc + 4]);
+            s.regs[14] = 123;
+            assert!(s
+                .plan_flash(&FlashView {
+                    cpacr: None,
+                    ..v.clone()
+                })
+                .is_none());
+            for h in [0xf0e1, 0xf0fe] {
+                s.instruction = h;
+                s.wide = Some(0xe001);
+                assert_eq!(registers(&s, &v)[14..16], [123, s.pc + 4]);
+            }
+        }
+    }
+    #[test]
+    fn v81_mve_checks_context_and_memory_bounds() {
+        let (mut s, mut v) = fp_case(0xef04, 0x2846);
+        s.core = Core {
+            cpuid: 0x410fd230,
+            pfr1: Some(0x230),
+        };
+        v.auth = Some(0xff);
+        v.scalar = Some([0x200, 0xc000000]);
+        v.vpr = Some(0);
+        v.cpacr = Some(0xf00000);
+        let fp = v.fp.as_mut().unwrap();
+        fp.fpscr = 0x40000;
+        fp.singles[8..12].fill(0xff80027f);
+        fp.singles[12..16].fill(0x01010101);
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.reg_writes[0], (68, 0x00810380));
+        assert_eq!(step.reg_writes[4], (15, s.pc + 4));
+        for bad in [
+            FlashView {
+                vpr: None,
+                ..v.clone()
+            },
+            FlashView {
+                vpr: Some(1 << 16),
+                ..v.clone()
+            },
+            FlashView {
+                cpacr: Some(0),
+                ..v.clone()
+            },
+            FlashView {
+                scalar: Some([0, 0xc000000]),
+                ..v.clone()
+            },
+        ] {
+            assert!(s.plan_flash(&bad).is_none());
+        }
+        s.wide = Some(0x2056);
+        assert_eq!(
+            fp_plan(&s, &v).reg_writes[..2],
+            [(33, 0x08040000), (68, 0x0081037f)]
+        );
+        s.instruction = 0xed91;
+        s.wide = Some(0x3f04);
+        assert!(matches!(
+            s.plan_flash(&v),
+            Some(FlashStep::Read {
+                read: 0x20000210,
+                count: 4
+            })
+        ));
+        v.words = Some((0x20000210, vec![1, 2, 3, 4]));
+        assert_eq!(fp_plan(&s, &v).reg_writes[3], (71, 4));
+        s.instruction = 0xed81;
+        assert_eq!(fp_plan(&s, &v).mem_writes[3].address, 0x2000021c);
+        s.regs[1] = 0x20001fe4;
+        assert!(s.plan_flash(&v).is_none());
+        s.regs[1] = 0x20000200;
+        v.fp.as_mut().unwrap().fpscr = 0;
+        assert!(s.plan_flash(&v).is_none());
+    }
+    #[test]
+    fn v81_predicate_progression_and_inactive_bytes() {
+        let (mut s, mut v) = fp_case(0xfe71, 0x8f4d);
+        v.auth = Some(0xff);
+        v.scalar = Some([0x200, 0xc000000]);
+        v.cpacr = Some(0xf00000);
+        v.fp.as_mut().unwrap().fpscr = 0x40000;
+        v.fp.as_mut().unwrap().singles[4..8].fill(0xaaaa_aaaa);
+        v.fp.as_mut().unwrap().singles[8..16].fill(0x01010101);
+        for cpuid in [0x630fd240, 0x410fd220, 0x410fd230] {
+            s.core = Core {
+                cpuid,
+                pfr1: Some(0x230),
+            };
+            s.instruction = 0xfe71;
+            s.wide = Some(0x8f4d);
+            v.vpr = Some(0x55aa);
+            assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 0xcc55aa));
+            v.vpr = Some(0xcc55aa);
+            s.instruction = 0xef04;
+            s.wide = Some(0x2846);
+            let step = fp_plan(&s, &v);
+            assert_eq!(step.reg_writes[0], (36, 0x88aa55));
+            assert_eq!(step.reg_writes[1], (68, 0x02aa02aa));
+            v.vpr = Some(0x88aa55);
+            assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 0xaa55));
+            s.instruction = 0xed91;
+            s.wide = Some(0x3f04);
+            assert!(s.plan_flash(&v).is_none());
+            v.vpr = Some(0);
+            s.instruction = 0xfe45;
+            s.wide = Some(0x0f06);
+            assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 0x88ffff));
+            s.instruction = 0xf022;
+            s.regs[2] = 3;
+            s.wide = Some(0xe801);
+            assert_eq!(fp_plan(&s, &v).reg_writes[0], (36, 0xfff));
+        }
+    }
+    #[test]
     fn branch_future_only_advances_pc_with_disabled_loop_cache() {
         let (mut s, mut v) = flash_case(0xf080);
         v.secure = false;
@@ -1509,7 +1665,7 @@ mod tests {
                 (0xf000, 0xc001),
                 (0xf0b8, 0xe001),
                 (0xf0bc, 0xe001),
-                (0xf0e0, 0xe001),
+                (0xf0ed, 0xe001),
                 (0xf080, 0xc000),
             ] {
                 s.instruction = h;

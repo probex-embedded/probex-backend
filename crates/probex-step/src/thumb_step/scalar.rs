@@ -2,16 +2,24 @@
 //! Register-only Flash plans. Keep optional encodings out of the generic decoder.
 use super::{integer::general, shift, taken, Access, FlashView, Step, Stop, V8Profile};
 
-// Armv8-M ARM B3.29. Only immediate Branch Future hints with a
-// nonzero branch-point offset. Exclude register forms and reserved cond.
-fn immediate_branch_future(h: u32, l: u32) -> bool {
+// Armv8-M ARM B3.29. Branch Future hints with a
+// nonzero branch-point offset. Exclude reserved conditions and registers.
+fn branch_future(h: u32, l: u32) -> bool {
     h & 0xf800 == 0xf000
         && h & 0x780 != 0
         && match l & 0xf001 {
             0xc001 => true, // BFL
-            0xe001 => h & 0x60 == 0x40 || h & 0x40 == 0 && (h >> 2) & 15 < 14,
+            0xe001 => match h & 0x60 {
+                0x40 => true,                                      // BF
+                0x60 => l == 0xe001 && general((h & 15) as usize), // BFX/BFLX
+                _ => (h >> 2) & 15 < 14,                           // BFCSEL
+            },
             _ => false,
         }
+}
+
+fn loop_distance(l: u32) -> u32 {
+    ((l & 0x7fe) | ((l >> 11) & 1)) << 1
 }
 
 impl Stop {
@@ -29,7 +37,44 @@ impl Stop {
         let x = r[n];
         let y = r[m];
         let op = h & 0xfff0;
-        if v81 && immediate_branch_future(h, l) {
+        let mut next = self.pc.checked_add(4)?;
+        if v81 && h == 0xe89f {
+            // CLRM requires the Security extension. Bit 15 denotes APSR.
+            if self.core.pfr1 != Some(0x230) || l == 0 || l & 0x2000 != 0 {
+                return None;
+            }
+            for (i, reg) in r[..15].iter_mut().enumerate() {
+                if l & (1 << i) != 0 {
+                    *reg = 0;
+                }
+            }
+            if l & 0x8000 != 0 {
+                r[16] &= !0xf80f0000;
+            }
+        } else if v81 && h & 0xfff0 == 0xf040 && general(n) && (l == 0xe001 || l & 0xf001 == 0xc001)
+        {
+            // WLS skips the loop without changing LR for a zero trip count.
+            if l != 0xe001 && x == 0 {
+                next = next.checked_add(loop_distance(l))?;
+            } else {
+                r[14] = x;
+            }
+        } else if v81 && matches!(h, 0xf00f | 0xf02f) && l & 0xf001 == 0xc001 {
+            // LE may fault with an active tail predicate. Require explicit
+            // evidence of disabled coprocessors or inactive tail predication.
+            if v.scalar?[0] & 0xf00 != 0
+                && v.cpacr? & 0xf00000 != 0
+                && v.fp.as_ref()?.fpscr & 0x70000 != 0x40000
+            {
+                return None;
+            }
+            if h == 0xf02f || r[14] > 1 {
+                if h == 0xf00f {
+                    r[14] -= 1;
+                }
+                next = next.checked_sub(loop_distance(l))?;
+            }
+        } else if v81 && branch_future(h, l) {
             // With CCR.LOB clear the branch cache is disabled. Execute
             // the ordinary fallback sequence at the branch point, including
             // its own link write. This hint changes only the sequential PC.
@@ -153,7 +198,10 @@ impl Stop {
         } else {
             return None;
         }
-        r[15] += 4;
+        if next < v.code[0] || next >= v.code[0].checked_add(v.code[1])? || next == self.pc {
+            return None;
+        }
+        r[15] = next;
         let writes = (0..15)
             .chain([16, 15])
             .filter(|&i| r[i] != self.regs[i])
