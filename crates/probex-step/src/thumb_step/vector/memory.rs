@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! Full-beat MVE SRAM transfers, including gather/scatter and indexed writeback.
-use super::super::integer::general;
 use super::{quad, FlashStep, FlashView, MemStep, MemWrite, Stop};
 
 struct Transfer {
@@ -63,7 +62,7 @@ impl Stop {
             let scaled = l & 1 != 0;
             if !add
                 || l & 0x1020 != 0
-                || !general(n)
+                || n == 15
                 || load && q == dest
                 || !load && unsigned
                 || width > lane

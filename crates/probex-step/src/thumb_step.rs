@@ -1591,6 +1591,19 @@ mod tests {
     }
 
     #[test]
+    fn mve_offset_vector_can_use_sp_without_writeback() {
+        let (mut s, mut v) = mve_case(0xec8d, 0x2fd6);
+        v.fp.as_mut().unwrap().singles[12..16].copy_from_slice(&[0, 1, 32, 2]);
+        let step = fp_plan(&s, &v);
+        assert_eq!(step.after[13], s.regs[13]);
+        assert_eq!(step.mem_writes[2].address, s.regs[13] + 32);
+        s.instruction = 0xfc9d;
+        assert!(matches!(s.plan_flash(&v), Some(FlashStep::Gather { .. })));
+        s.instruction = 0xfc9f;
+        assert!(s.plan_flash(&v).is_none());
+    }
+
+    #[test]
     fn mve_vector_base_updates_even_words_only() {
         let (s, mut v) = mve_case(0xfdb4, 0x3f01);
         let a = s.regs[1];
