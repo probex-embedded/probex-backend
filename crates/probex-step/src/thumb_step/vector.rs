@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! MVE integer operations with full beats and no active tail loop.
+//! MVE integer operations with complete execution beats.
+mod wide;
 use super::{FlashStep, FlashView, MemStep, MemWrite, Stop};
 
 /// Encodings requiring a validated MVE context before planning.
@@ -7,7 +8,13 @@ pub fn candidate(h: u16, l: Option<u16>) -> bool {
     matches!(h >> 8, 0xef | 0xff)
         || l.is_some_and(|l| {
             h & 0xff60 == 0xed00 && l & 0x1e00 == 0x1e00
-                || h & 0xffc0 == 0xf000 && l == 0xe801
+                || h & 0xffc0 == 0xf000
+                    && (matches!(l, 0xe801 | 0xe001)
+                        || l & 0xf001 == 0xc001 && !matches!(h, 0xf00f | 0xf02f))
+                || h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00
+                || h & 0xfe71 == 0xfc30 && l & 0x1ff1 == 0x840
+                || h & 0xffb1 == 0xeea0 && matches!(l & 0xfff, 0xb10 | 0xb30)
+                || h & 0xef00 == 0xee00 && l & 0xe00 == 0xe00
                 || h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00
         })
 }
@@ -191,7 +198,7 @@ impl Stop {
             || v.vpr? >> 24 != 0
             || (v.vpr? >> 16 & 15) != v.vpr? >> 20
             || v.cpacr? & 0xf00000 != 0xf00000
-            || fp.fpscr & 0x70000 != 0x40000
+            || fp.fpscr & 0x70000 > 0x40000
             || fp.mvfr0 & 255 != 0x21
         {
             return None;
@@ -209,6 +216,55 @@ impl Stop {
         let q = |r: u16| quad(&fp.singles, usize::from(r >> 1 & 7));
         if mask != 0 && !matches!(h >> 8, 0xef | 0xff) {
             return None;
+        }
+        let tail = (fp.fpscr >> 16) & 7;
+        if h & 0xffc0 == 0xf000 && l != 0xe801 {
+            let n = usize::from(h & 15);
+            let mut target = next;
+            let distance = super::scalar::loop_distance(l.into());
+            let mut size = 4;
+            let mut lr = None;
+            if h == 0xf01f && l != 0xe001 {
+                if tail >= 4 {
+                    return None;
+                }
+                let stride = 16 >> tail;
+                if self.regs[14] > stride {
+                    lr = Some(self.regs[14] - stride);
+                    target = next.checked_sub(distance)?;
+                    size = tail;
+                }
+            } else if h != 0xf00f || l != 0xe001 {
+                if !super::integer::general(n) || tail != 4 {
+                    return None;
+                }
+                if l != 0xe001 && self.regs[n] == 0 {
+                    target = next.checked_add(distance)?
+                } else {
+                    lr = Some(self.regs[n]);
+                    size = u32::from(h >> 4 & 3);
+                }
+            }
+            if !(v.code[0]..v.code[0].checked_add(v.code[1])?).contains(&target) {
+                return None;
+            }
+            step.reg_writes
+                .push((33, (fp.fpscr & !0x70000) | (size << 16)));
+            if let Some(value) = lr {
+                step.core_write(14, value);
+            }
+            return Some(step.finish(target));
+        }
+        if tail != 4 && (!matches!(h >> 8, 0xef | 0xff) || mask != 0) {
+            return None;
+        }
+        if h & 0xffc0 == 0xfc80 && l & 0x1e1e == 0x1e00 {
+            return self.interleave(v, step, next);
+        }
+        if h & 0xfe71 == 0xfc30
+            || h & 0xef00 == 0xee00 && !(h & 0xff81 == 0xfe01 && l & 0xf00 == 0xf00)
+        {
+            return wide::plan(self, v, step, next);
         }
         let data = if h & 0xffc0 == 0xf000 {
             let n = usize::from(h & 15);
@@ -270,7 +326,15 @@ impl Stop {
             }
         } else {
             let mut qc = false;
-            let mut result = integer(h, l, q(h), q(l), &mut qc)?;
+            let mut result = integer(h, l, q(h), q(l), &mut qc)
+                .or_else(|| wide::shift_mul(h, l, q(h), q(l), quad(&fp.singles, dest), &mut qc))?;
+            if tail != 4 {
+                if qc {
+                    return None;
+                }
+                let bytes = (self.regs[14].min(16) << tail).min(16);
+                result = select((1 << bytes) - 1, result, quad(&fp.singles, dest));
+            }
             if mask != 0 {
                 // Do not set QC on account of an inactive lane.
                 if qc {
@@ -294,5 +358,91 @@ impl Stop {
         step.after[15] = next;
         step.reg_writes.push((15, next));
         Some(FlashStep::Memory(step))
+    }
+}
+
+impl MemStep {
+    fn core_write(&mut self, id: usize, value: u32) {
+        self.after[id] = value;
+        self.reg_writes.push((id as u8, value));
+    }
+    fn finish(mut self, next: u32) -> FlashStep {
+        self.core_write(15, next);
+        FlashStep::Memory(self)
+    }
+}
+impl Stop {
+    fn interleave(&self, v: &FlashView, mut step: MemStep, next: u32) -> Option<FlashStep> {
+        let h = self.instruction;
+        let l = self.wide?;
+        let n = usize::from(h & 15);
+        let dest = usize::from(l >> 13);
+        let size = (l >> 7) & 3;
+        let part = usize::from(l >> 5 & 3);
+        let groups = if l & 1 == 0 { 2 } else { 4 };
+        let addr = self.regs[n];
+        let end = addr.checked_add(16 * groups as u32)?;
+        if !super::integer::general(n)
+            || size == 3
+            || part >= groups
+            || dest + groups > 8
+            || self.ccr & (1 << 18) != 0
+            || addr & 3 != 0
+            || !v.sram(addr, end)
+        {
+            return None;
+        }
+        let load = h & 16 != 0;
+        let mut s = v.fp.as_ref()?.singles;
+        let words = if load {
+            let Some((at, w)) = &v.words else {
+                return Some(FlashStep::Read {
+                    read: addr,
+                    count: groups as u32 * 4,
+                });
+            };
+            if *at != addr || w.len() != groups * 4 {
+                return None;
+            }
+            Some(w)
+        } else {
+            None
+        };
+        // Each instruction transfers two pairs of words, distributed across Q registers.
+        let second = if groups == 2 {
+            [6, 4][part]
+        } else {
+            [10, 12, 14, 8][part]
+        };
+        for index in [2 * part, 2 * part + 1, second, second + 1] {
+            let mut value = 0;
+            for j in 0..4 {
+                let offset = 4 * index + j;
+                let element = offset >> size;
+                let byte = ((element / groups) << size) + (offset % (1 << size));
+                let slot = &mut s[4 * (dest + element % groups) + byte / 4];
+                let shift = 8 * (byte % 4);
+                if let Some(w) = words {
+                    *slot = (*slot & !(255 << shift)) | (((w[index] >> (8 * j)) & 255) << shift);
+                } else {
+                    value |= ((*slot >> shift) & 255) << (8 * j);
+                }
+            }
+            if !load {
+                step.mem_writes.push(MemWrite {
+                    address: addr + index as u32 * 4,
+                    value,
+                });
+            }
+        }
+        for (i, (&old, new)) in v.fp.as_ref()?.singles.iter().zip(s).enumerate() {
+            if old != new {
+                step.reg_writes.push((64 + i as u8, new));
+            }
+        }
+        if h & 32 != 0 {
+            step.core_write(n, end)
+        }
+        Some(step.finish(next))
     }
 }

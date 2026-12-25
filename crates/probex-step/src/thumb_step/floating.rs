@@ -143,6 +143,22 @@ impl Stop {
                     put(i + 1, after[n]);
                 }
             }
+            _ if h & 0xffbf == 0xfeb0
+                && l & 0xf50 == 0xa40
+                && self.core.v8_profile() == Some(super::V8Profile::V81)
+                && v.scalar?[0] >> 8 & 15 == 2 =>
+            {
+                let i = vm()?;
+                let j = vd()?;
+                put(
+                    j,
+                    if l & 128 == 0 {
+                        s[i] >> 16
+                    } else {
+                        (s[j] & 65535) | (s[i] << 16)
+                    },
+                );
+            }
             _ if h & 0xffbf == 0xeeb0 && l & 0xed0 == 0xa40 => {
                 if double && fp.mvfr0 >> 8 & 15 != 2 {
                     return None;

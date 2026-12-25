@@ -317,12 +317,14 @@ impl Arm<'_> {
             }
             FlashStep::Read { .. } => return Err("Incomplete Thumb read plan".into()),
             FlashStep::Memory(step) => {
-                if let Some(first) = step.mem_writes.first() {
+                // Interleaving stores leave gaps owned by other beats.
+                for run in step
+                    .mem_writes
+                    .chunk_by(|a, b| a.address.checked_add(4) == Some(b.address))
+                {
+                    let first = &run[0];
                     let mut data = Vec::new();
-                    for w in &step.mem_writes {
-                        if w.address != first.address + data.len() as u32 {
-                            return Err("Noncontiguous Thumb store".into());
-                        }
+                    for w in run {
                         data.extend_from_slice(&w.value.to_le_bytes());
                     }
                     self.debug_memory(first.address, &mut data, false)?;
