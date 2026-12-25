@@ -817,7 +817,21 @@ impl<'a> Arm<'a> {
             globals,
             report,
         } = hooks;
-        self.apply_security_view(settings.security_state, &settings.core)?;
+        let mut port = self.ap_port();
+        if loader.name == "RP2350 Pico 2 Boot ROM" {
+            // Firmware maps legacy AP0 memory transactions to core 0, but
+            // raw CSW and IDR accesses need the ADIv6 MEM-AP address.
+            if dpidr != 0x4c01_3477
+                || self.ap != 0
+                || !matches!(self.link, ArmLink::Swd)
+                || self.word(0x4000_0000)? & 0x0fff_ffff != 0x4927
+                || self.word(0xd000_0000)? != 0
+            {
+                return Err("Pico 2 requires RP2350 Arm core 0 over SWD".into());
+            }
+            port = ApPort::V2(0x4000);
+        }
+        self.apply_security_view_on(port, settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
         self.check_core(flm_core(loader, &settings.core))?;
         self.check_device_id(plan)?;
@@ -2184,10 +2198,18 @@ impl<'a> Arm<'a> {
         state: Option<CortexSecurityState>,
         core: &str,
     ) -> Result<(), String> {
+        self.apply_security_view_on(self.ap_port(), state, core)
+    }
+
+    fn apply_security_view_on(
+        &mut self,
+        port: ApPort,
+        state: Option<CortexSecurityState>,
+        core: &str,
+    ) -> Result<(), String> {
         let Some(view) = state.and_then(|state| state.security_view_for_core(core)) else {
             return Ok(());
         };
-        let port = self.ap_port();
         if self.ap_view_applied == Some((port, view)) && self.ap_view_saved.is_some() {
             return Ok(());
         }

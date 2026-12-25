@@ -1598,6 +1598,15 @@ impl Catalog {
                 devices.push(descriptor);
             }
         }
+        // The 4 MiB geometry is specific to Pico 2, not arbitrary RP2350 boards.
+        let mut pico = parse_xml(include_bytes!(
+            "../../../tools/rp2350-rom/ProbeX.Pico2.pdsc"
+        ))
+        .and_then(|xml| parse_pdsc(&xml, true, true))
+        .expect("Pico 2 descriptor");
+        pico[0].banks[0].origin = Origin::Asset(bundled_assets::ASSET_PICO2);
+        pico[0].banks[0].ownership = FlashOwnership::Secure;
+        devices.extend(pico);
         let mut catalog = Self::with_bundled_devices(devices);
         super::development_boards::apply_pyocd_aliases(&mut catalog);
         for device in catalog.devices.iter_mut().filter(|device| {
@@ -3918,4 +3927,25 @@ mod tests {
             );
         }
     }
+}
+
+#[cfg(all(test, feature = "bundled-catalog"))]
+#[test]
+fn pico2_uses_bundled_rom_on_core_zero() {
+    let catalog = Catalog::bundled_shared();
+    let device = catalog
+        .devices
+        .iter()
+        .find(|d| d.name == "Pico2-RP2350")
+        .unwrap();
+    assert_eq!(device.ap, 0);
+    assert_eq!(device.banks.len(), 1);
+    let bank = &device.banks[0];
+    assert_eq!(bank.ownership, FlashOwnership::Secure);
+    assert_eq!(bank.ram, Some(Range::new(0x20070000, 8192).unwrap()));
+    let loader = catalog.loader(bank).unwrap();
+    assert_eq!(loader.flash, Range::new(0x10000000, 0x400000).unwrap());
+    assert_eq!(loader.name, "RP2350 Pico 2 Boot ROM");
+    assert_eq!(loader.page, 4096);
+    assert_eq!(loader.regions, [(0, 4096)]);
 }

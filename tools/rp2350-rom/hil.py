@@ -53,9 +53,10 @@ def main():
         require(read(0x40008000, 4)[0] & 3 == 3, "Halt both cores first")
 
     def flash(cli, block, path, address=BASE, dry=False):
-        cmd = command(cli) + ["--device", "Pico2-RP2350", "--dfp",
-                              root / str(block) / "ProbeX.Pico2.pdsc",
-                              "flash", path, "--base", hex(address)]
+        cmd = command(cli) + ["--device", "Pico2-RP2350"]
+        if block is not None:
+            cmd += ["--dfp", root / str(block) / "ProbeX.Pico2.pdsc"]
+        cmd += ["flash", path, "--base", hex(address)]
         if dry:
             subprocess.run(cmd + ["--dry-run"], check=True)
             return
@@ -99,7 +100,7 @@ def main():
         require(ram == read(0x20070000, 8192), "Scratch RAM changed")
         require(regs == [registers(i) for i in range(2)], "Core registers changed")
 
-    variants = [("page", before, 256), ("sector", before, 4096), ("stream", after, 4096)]
+    variants = [("page", before, 256), ("sector", before, 4096), ("stream", after, None)]
     for _, cli, block in variants:
         flash(cli, block, restore, dry=True)
     with (root / "times.csv").open("w", newline="") as f:
@@ -116,9 +117,9 @@ def main():
                 f.flush()
     patch = root / "patch.bin"
     patch.write_bytes(b"partial page")
-    flash(after, 4096, patch, BASE + 511)
+    flash(after, None, patch, BASE + 511)
     verify(image[:511] + patch.read_bytes() + image[511 + patch.stat().st_size:])
-    flash(after, 4096, restore)
+    flash(after, None, restore)
     verify(restore.read_bytes())
     print("Verified and restored. Both cores remain halted.")
 
