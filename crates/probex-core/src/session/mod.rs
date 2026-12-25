@@ -138,7 +138,9 @@ pub use arm::{
     ArmSwdProbeResult, ArmSwjPinCapabilities,
 };
 pub use arm::{ArmDapBatchExecution, ArmDapBatchExecutionFailure};
-pub use arm_native::{ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmPointKind};
+pub use arm_native::{
+    ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind,
+};
 mod breakpoints;
 mod primitives;
 pub use primitives::{PrimitiveBatch, PrimitiveRead, PrimitiveValue};

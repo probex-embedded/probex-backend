@@ -108,7 +108,7 @@ pub struct ArmNativeReceipt {
 }
 
 #[derive(Default)]
-pub(super) struct ArmNativeState {
+pub struct ArmNativeState {
     pub(super) link: Option<probex_proto::NativeDebugTransport>,
     discovered: bool,
     caps: Option<ArmNativeCapabilities>,
@@ -248,13 +248,15 @@ fn step_registers(response: &[u8], token: u32) -> Result<(ArmCoreStatus, [u32; 1
     ))
 }
 
-impl Session {
+/// Protocol state for one already negotiated connection. Keep this across
+/// exchanges to avoid reusing mutation tokens. Reset it on reconnect.
+impl ArmNativeState {
     fn next_native_token(&mut self) -> Result<u32, ProberError> {
-        self.arm_native.token =
-            self.arm_native.token.checked_add(1).ok_or_else(|| {
-                ProberError::Protocol("Cortex-M native token space exhausted".into())
-            })?;
-        Ok(self.arm_native.token)
+        self.token = self
+            .token
+            .checked_add(1)
+            .ok_or_else(|| ProberError::Protocol("Cortex-M native token space exhausted".into()))?;
+        Ok(self.token)
     }
 
     /// None is exclusively a preflight outcome. Never replay a failed mutation.
@@ -263,6 +265,8 @@ impl Session {
         clock: u32,
         base: u64,
         action: Apv2Action,
+        max_payload: usize,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
     ) -> Result<Option<Apv2Stop>, ProberError> {
         use Apv2Action::*;
         if base & 4095 != 0 || base >> 52 != 0 {
@@ -279,10 +283,10 @@ impl Session {
         };
         // One MEM-AP setup followed by TAR, DRW, RDBUFF and CTRL/STAT per word.
         let clocks = (27 + words * 4) * 512;
-        if !fits_wire_budget(clock, clocks) || self.transport.max_payload() < required {
+        if !fits_wire_budget(clock, clocks) || max_payload < required {
             return Ok(None);
         }
-        let Some(caps) = self.arm_native_capabilities()? else {
+        let Some(caps) = self.capabilities(&mut exchange)? else {
             return Ok(None);
         };
         if !caps.supports_apv2_core() {
@@ -301,20 +305,10 @@ impl Session {
             0
         };
         let payload = apv2_request(base, clock, action, token);
-        let result = self
-            .transport
-            .exchange(TUNNEL_ARM, &payload)
-            .map_err(ProberError::from)
-            .and_then(|response| parse_stop(&response, payload[2], token));
+        let result =
+            exchange(&payload).and_then(|response| parse_stop(&response, payload[2], token));
         match result {
-            Ok(stop) => {
-                self.state = if stop.core.halted {
-                    probex_proto::TargetState::Halted
-                } else {
-                    probex_proto::TargetState::Running
-                };
-                Ok(Some(stop))
-            }
+            Ok(stop) => Ok(Some(stop)),
             Err(e)
                 if token != 0
                     && !matches!(
@@ -329,6 +323,71 @@ impl Session {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Discover the native command without accessing the target.
+    fn capabilities(
+        &mut self,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<ArmNativeCapabilities>, ProberError> {
+        if !self.discovered {
+            let response = exchange(&[NATIVE, 0])?;
+            if response.as_slice() != [NATIVE, FirmwareStatus::UnsupportedOpcode as u8] {
+                check_arm_basic(
+                    NATIVE,
+                    &response,
+                    10,
+                    "Cortex-M native capability query failed",
+                )?;
+                if response[0] != NATIVE
+                    || response.len() != 10
+                    || response[2] != 1
+                    || response[3..6].contains(&0)
+                {
+                    return Err(ProberError::Protocol(
+                        "unknown Cortex-M native capability layout".into(),
+                    ));
+                }
+                self.caps = Some(ArmNativeCapabilities {
+                    tracked_cores: response[3],
+                    tracked_points: response[4],
+                    max_wait_ms: response[5],
+                    actions: u32::from_le_bytes(response[6..10].try_into().unwrap()),
+                });
+            }
+            self.discovered = true;
+        }
+        Ok(self.caps)
+    }
+}
+
+impl Session {
+    fn next_native_token(&mut self) -> Result<u32, ProberError> {
+        self.arm_native.next_native_token()
+    }
+
+    pub fn try_apv2_core(
+        &mut self,
+        clock: u32,
+        base: u64,
+        action: Apv2Action,
+    ) -> Result<Option<Apv2Stop>, ProberError> {
+        self.require_initialized()?;
+        let stop = self.arm_native.try_apv2_core(
+            clock,
+            base,
+            action,
+            self.transport.max_payload(),
+            |bytes| Ok(self.transport.exchange(TUNNEL_ARM, bytes)?),
+        )?;
+        if let Some(ref snapshot) = stop {
+            self.state = if snapshot.core.halted {
+                probex_proto::TargetState::Halted
+            } else {
+                probex_proto::TargetState::Running
+            };
+        }
+        Ok(stop)
     }
 
     pub fn arm_apv2_result(
@@ -391,39 +450,12 @@ impl Session {
         }
     }
 
-    /// Discover the native command without accessing the target.
     pub fn arm_native_capabilities(
         &mut self,
     ) -> Result<Option<ArmNativeCapabilities>, ProberError> {
         self.require_initialized()?;
-        if !self.arm_native.discovered {
-            let response = self.transport.exchange(TUNNEL_ARM, &[NATIVE, 0])?;
-            if response.as_slice() != [NATIVE, FirmwareStatus::UnsupportedOpcode as u8] {
-                check_arm_basic(
-                    NATIVE,
-                    &response,
-                    10,
-                    "Cortex-M native capability query failed",
-                )?;
-                if response[0] != NATIVE
-                    || response.len() != 10
-                    || response[2] != 1
-                    || response[3..6].contains(&0)
-                {
-                    return Err(ProberError::Protocol(
-                        "unknown Cortex-M native capability layout".into(),
-                    ));
-                }
-                self.arm_native.caps = Some(ArmNativeCapabilities {
-                    tracked_cores: response[3],
-                    tracked_points: response[4],
-                    max_wait_ms: response[5],
-                    actions: u32::from_le_bytes(response[6..10].try_into().unwrap()),
-                });
-            }
-            self.arm_native.discovered = true;
-        }
-        Ok(self.arm_native.caps)
+        self.arm_native
+            .capabilities(|bytes| Ok(self.transport.exchange(TUNNEL_ARM, bytes)?))
     }
 
     /// Run one native operation against the AP selected by the target description.
