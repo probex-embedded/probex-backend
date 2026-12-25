@@ -31,17 +31,21 @@ impl Extended {
     fn read(arm: &mut Arm<'_>, core: Core) -> Result<Option<Self>, String> {
         if !matches!(
             core,
-            Core::M4 | Core::M7 | Core::M33 | Core::M55 | Core::M85
+            Core::M4 | Core::M7 | Core::M33 | Core::M35P | Core::M52 | Core::M55 | Core::M85
         ) {
             return Ok(None);
         }
-        let limits = if matches!(core, Core::M33 | Core::M55 | Core::M85) {
-            if core == Core::M33 && !arm.patch_domain()? {
+        let limits = if matches!(
+            core,
+            Core::M33 | Core::M35P | Core::M52 | Core::M55 | Core::M85
+        ) {
+            if matches!(core, Core::M33 | Core::M35P) && !arm.patch_domain()? {
                 return Err("Cannot prove a single-domain Armv8-M target".into());
             }
             // Armv8.1-M selectors are banked by execution security state.
             let secure = arm.secure_patch
-                || matches!(core, Core::M55 | Core::M85) && arm.word(0xe000ee08)? & (1 << 16) != 0;
+                || matches!(core, Core::M52 | Core::M55 | Core::M85)
+                    && arm.word(0xe000ee08)? & (1 << 16) != 0;
             let (msp_limit, psp_limit) = if secure { (28, 29) } else { (30, 31) };
             let limits: [u32; 2] = arm
                 .regs(&[Reg::Read(msp_limit), Reg::Read(psp_limit)])?
@@ -273,7 +277,7 @@ impl Arm<'_> {
         if fp >> 28 != 0
             && !(matches!(
                 core,
-                Core::M23 | Core::M7 | Core::M33 | Core::M55 | Core::M85
+                Core::M23 | Core::M7 | Core::M33 | Core::M35P | Core::M52 | Core::M55 | Core::M85
             ) && fp >> 28 == 1)
         {
             return Err("Unknown FPB revision may interfere with debug FLM".into());
@@ -332,7 +336,7 @@ impl Arm<'_> {
             core,
             Core::M0Plus
                 | Core::M23
-                | Core::M33
+                | Core::M33 | Core::M35P | Core::M52
                 | Core::M4
                 | Core::M7
                 | Core::M55
@@ -424,7 +428,7 @@ impl Arm<'_> {
             }
         }
         if !self.patch_halt(reset)?
-            || (core == Core::M33 && !self.patch_domain()?)
+            || (matches!(core, Core::M33 | Core::M35P) && !self.patch_domain()?)
             || !core.matches(self.word(0xe000ed00)?)
         {
             return Err("Lost halt or reset during debug FLM".into());

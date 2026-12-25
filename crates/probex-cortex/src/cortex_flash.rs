@@ -346,7 +346,7 @@ pub fn require_m4(cpuid: u32) -> Result<(), String> {
 }
 fn generic_core(p: &Generic, cpuid: u32) -> bool {
     use mcu::Core::*;
-    [M0, M0Plus, M3, M4, M7, M23, M33]
+    [M0, M0Plus, M3, M4, M7, M23, M33, M35P, M52, M55, M85]
         .iter()
         .any(|c| c.name() == p.core && c.matches(cpuid))
 }

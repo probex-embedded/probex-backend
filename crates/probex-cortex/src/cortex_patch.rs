@@ -89,6 +89,8 @@ fn fallback(catalog: &Catalog, d: &Device, b: &Bank) -> Result<DebugTarget, Stri
             | "Cortex-M7"
             | "Cortex-M23"
             | "Cortex-M33"
+            | "Cortex-M35P"
+            | "Cortex-M52"
             | "Cortex-M55"
             | "Cortex-M85"
     ) {
@@ -118,6 +120,14 @@ pub fn download_binding(catalog: &Catalog, d: &Device, b: &Bank) -> Result<flash
         return Err("No complete code sectors for Flashloader breakpoints".into());
     }
     Ok(p)
+}
+pub(crate) fn physical_port(id: u32) -> Option<u64> {
+    let (i, j) = location(id)?;
+    Some(
+        Catalog::bundled_shared().devices[i].banks[j]
+            .bus_session()?
+            .security_port,
+    )
 }
 pub fn generic(id: u32) -> Option<flash::Generic> {
     use std::{
