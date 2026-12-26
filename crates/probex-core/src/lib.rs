@@ -15,6 +15,7 @@ pub use probex_flash_meta::flash_map;
 mod periodic_region;
 mod protocol;
 mod session;
+pub use session::{SwoCommand, SwoReply};
 #[path = "usb.rs"]
 pub mod transport_wire;
 use transport_wire as usb;

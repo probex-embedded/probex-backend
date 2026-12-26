@@ -1599,6 +1599,20 @@ mod tests {
                     r.extend_from_slice(&24_000_000u32.to_le_bytes());
                     Ok(r)
                 }
+                (TUNNEL_ARM, 0x11) => {
+                    assert_eq!(payload.len(), 6);
+                    let reply = self.stream_frames.remove(0);
+                    if reply.len() > 2 {
+                        assert_eq!(payload[1], reply[3]);
+                        let expected: u32 = match payload[1] {
+                            0 => 0,
+                            1 => 2_000_000,
+                            _ => 42,
+                        };
+                        assert_eq!(payload[2..], expected.to_le_bytes());
+                    }
+                    Ok(reply)
+                }
                 (TUNNEL_ARM, 0x0a) => {
                     // Only SWD advertises 32 reads in this fixture.
                     Ok(vec![0x0a, 0, 1, 16, 0, 0, 0, 0x40, 0, 0, 1, 0, 0, 0])
@@ -1681,6 +1695,39 @@ mod tests {
         }
         fn set_max_payload(&mut self, _: usize) {}
         fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    #[test]
+    fn swo_keeps_capture_id_error_flags_and_raw_bytes_until_release() {
+        use crate::SwoCommand::*;
+        let mut frames = vec![vec![0x11, 1], vec![0x11, FirmwareStatus::Busy as u8]];
+        for (op, state) in [(0, 0), (1, 1), (3, 1), (4, 2), (2, 2), (5, 0), (2, 2)] {
+            let mut frame = vec![0x11, 0, 1, op, 7, state];
+            for word in [42u32, 2_000_000, 123, 0, 8192] {
+                frame.extend(word.to_le_bytes());
+            }
+            if op == 2 {
+                frame.extend([0, 0xff, 0x80]);
+            }
+            frames.push(frame);
+        }
+        frames.last_mut().unwrap()[6] = 43; // stale reply from another capture
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: frames,
+        }));
+        s.init().unwrap();
+        assert!(s.arm_swo_capabilities().unwrap().is_none());
+        assert!(s.arm_swo_capabilities().is_err());
+        assert_eq!(s.arm_swo_capabilities().unwrap().unwrap().capacity, 8192);
+        assert!(s.arm_swo(Start { baud: 0 }).is_err());
+        let id = s.arm_swo(Start { baud: 2_000_000 }).unwrap().id;
+        assert_eq!(s.arm_swo(Status { id }).unwrap().flags, 7);
+        assert_eq!(s.arm_swo(Stop { id }).unwrap().state, 2);
+        let reply = s.arm_swo(Read { id }).unwrap();
+        assert_eq!((reply.offset, reply.data), (123, vec![0, 0xff, 0x80]));
+        assert_eq!(s.arm_swo(Release { id }).unwrap().state, 0);
+        assert!(s.arm_swo(Read { id }).is_err());
     }
 
     #[test]
