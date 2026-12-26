@@ -32,13 +32,24 @@ pub struct CaptureReport {
 
 impl CaptureReport {
     // USB has already verified the tunnel, opcode, tag, length and error flags.
+    #[cfg(test)]
     fn accept(&mut self, packet: &[u8], total: u32) -> Result<(), ProberError> {
+        self.accept_regions(packet, total, 1, 4)
+    }
+
+    fn accept_regions(
+        &mut self,
+        packet: &[u8],
+        total: u32,
+        regions: u16,
+        width: u32,
+    ) -> Result<(), ProberError> {
         if packet.len() < 8 {
             return Err(ProberError::Protocol(
                 "missing periodic dump packet header".into(),
             ));
         }
-        self.validate(packet, total)
+        self.validate(packet, total, regions, width)
             .map_err(ProberError::Protocol)?;
         if packet[7] != 0 {
             let status =
@@ -58,7 +69,13 @@ impl CaptureReport {
         Ok(())
     }
 
-    fn validate(&mut self, packet: &[u8], total: u32) -> Result<(), String> {
+    fn validate(
+        &mut self,
+        packet: &[u8],
+        total: u32,
+        regions: u16,
+        width: u32,
+    ) -> Result<(), String> {
         let body = &packet[8..];
         if packet[6] == CANCEL_MEMORY_STREAM {
             let offset = u64::from_le_bytes(
@@ -89,9 +106,9 @@ impl CaptureReport {
             || u32_at(2) != self.samples
             || hz == 0
             || (self.frames != 0 && hz != self.probe_cpu_hz)
-            || u16_at(10) != 1
+            || u16_at(10) != regions
             || u16_at(14) > 1
-            || u32_at(16) != 4
+            || u32_at(16) != width
         {
             return Err(format!(
                 "unexpected periodic dump header at sample {}",
@@ -104,7 +121,7 @@ impl CaptureReport {
             }
             return Ok(());
         }
-        if n == 0 || body.len() != 20 + 12 * usize::from(n) {
+        if n == 0 || body.len() != 20 + (8 + width as usize) * usize::from(n) {
             return Err("invalid periodic dump record count".into());
         }
         let next = self
@@ -142,28 +159,68 @@ impl Session {
                 "expected a single aligned word and a valid sampling period".into(),
             ));
         }
+        self.capture_region_packets(req, |packet, report| {
+            output.packets.try_send(packet).map_err(|e| {
+                ProberError::Protocol(format!(
+                    "capture writer unavailable at sample {} ({e})",
+                    report.samples
+                ))
+            })?;
+            Ok(!output.interrupt.load(Ordering::Relaxed)
+                && !output.cancel_after.is_some_and(|n| report.samples >= n))
+        })
+    }
+
+    /// Validate multi-range packets and reconcile the exact stop offset.
+    /// Returning false initiates cancellation. Keep delivering in-flight
+    /// packets until the probe acknowledges the final sample count.
+    pub fn capture_region_packets(
+        &mut self,
+        req: &RegionDumpRequest,
+        mut deliver: impl FnMut(Vec<u8>, &CaptureReport) -> Result<bool, ProberError>,
+    ) -> Result<CaptureReport, ProberError> {
         let payload = req.encode_for(true)?;
+        let mut width = 0;
+        for region in &req.regions {
+            if region.access_size != 4
+                || region.length == 0
+                || region.length > 8192
+                || region.length % 4 != 0
+                || region.address % 4 != 0
+                || region
+                    .address
+                    .checked_add(u64::from(region.length) - 1)
+                    .is_none()
+            {
+                return Err(ProberError::Protocol("Invalid word capture region".into()));
+            }
+            width += region.length;
+        }
+        if width > 8192 || req.period_us > MAX_PERIOD_US {
+            return Err(ProberError::Protocol(
+                "Invalid capture width or period".into(),
+            ));
+        }
         self.dm_info()?;
         let start = Instant::now();
         let mut report = CaptureReport::default();
         let mut failure = None;
         self.transport.capture_regions(&payload, &mut |packet| {
-            let more = packet[1] & 8 != 0;
+            let more = packet.get(1).is_some_and(|f| f & 8 != 0);
+            let mut keep = false;
             if failure.is_none() {
-                failure = report.accept(&packet, req.sample_count).err();
-                if let Err(e) = output.packets.try_send(packet) {
-                    failure = Some(ProberError::Protocol(format!(
-                        "capture writer unavailable at sample {} ({e})",
-                        report.samples
-                    )));
+                failure = report
+                    .accept_regions(&packet, req.sample_count, req.regions.len() as u16, width)
+                    .err();
+                // Preserve terminal firmware diagnostics for packet file writers.
+                if failure.is_none() || matches!(failure, Some(ProberError::FirmwareError { .. })) {
+                    match deliver(packet, &report) {
+                        Ok(value) => keep = value,
+                        Err(e) => failure = Some(e),
+                    }
                 }
             }
-            if more
-                && report.cancel_requested_at.is_none()
-                && (failure.is_some()
-                    || output.interrupt.load(Ordering::Relaxed)
-                    || output.cancel_after.is_some_and(|n| report.samples >= n))
-            {
+            if more && report.cancel_requested_at.is_none() && (!keep || failure.is_some()) {
                 report.cancel_requested_at = Some(report.samples);
             }
             report.cancel_requested_at.is_none()
@@ -192,6 +249,28 @@ mod tests {
         f.extend([1, 0, 1, 0, 0, 0, 4, 0, 0, 0]);
         f.extend([0; 12]);
         f
+    }
+
+    #[test]
+    fn continuous_multi_region_validates_layout_and_stop_after_inflight_data() {
+        let packet = |seq| {
+            let mut f = frame(seq, seq.into());
+            f[4] = 44;
+            f[18] = 2;
+            f[24] = 16;
+            f.extend([0; 12]);
+            f
+        };
+        let mut r = CaptureReport::default();
+        assert!(r.accept_regions(&packet(0), 0, 1, 16).is_err());
+        assert!(r.accept_regions(&packet(0), 0, 2, 4).is_err());
+        r.accept_regions(&packet(0), 0, 2, 16).unwrap();
+        r.cancel_requested_at = Some(1);
+        r.accept_regions(&packet(1), 0, 2, 16).unwrap();
+        let mut receipt = vec![1, 1, 4, 0, 8, 0, CANCEL_MEMORY_STREAM, 0];
+        receipt.extend(2u64.to_le_bytes());
+        r.accept_regions(&receipt, 0, 2, 16).unwrap();
+        assert_eq!(r.cancel_offset, Some(2));
     }
 
     #[test]
