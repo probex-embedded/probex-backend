@@ -129,7 +129,10 @@ pub use hpm_rtt::{RttChannel, RttControlBlock};
 // a child of this module, so it can reach the session's private fields.
 mod arm;
 mod arm_native;
+mod arm_stream;
 mod arm_swo;
+pub use arm_stream::{ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport};
+mod crc;
 pub use arm::{
     arm_core_reg_name, resolve_arm_core_reg_selector, ArmCaptureEvent, ArmCaptureRtt,
     ArmCaptureWithRtt, ArmCoreRegBatchResult, ArmCoreRegItemResult, ArmCoreRegOp, ArmCoreStatus,
@@ -144,6 +147,7 @@ pub use arm_native::{
     ArmRunResult,
 };
 pub use arm_swo::{SwoCommand, SwoReply};
+use crc::crc32;
 mod breakpoints;
 mod primitives;
 pub use primitives::{PrimitiveBatch, PrimitiveRead, PrimitiveValue};

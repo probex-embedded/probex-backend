@@ -1657,7 +1657,7 @@ mod tests {
             request: &[u8],
         ) -> Result<Vec<Vec<u8>>, TransportError> {
             assert_eq!(tunnel, TUNNEL_ARM);
-            assert_eq!(request[0], ARM_OP_STRICT_DUMP);
+            assert!(matches!(request[0], ARM_OP_STRICT_DUMP | 0x10));
             Ok(std::mem::take(&mut self.stream_frames))
         }
         fn exchange_stream_interleaved(
@@ -1695,6 +1695,62 @@ mod tests {
         }
         fn set_max_payload(&mut self, _: usize) {}
         fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    #[test]
+    fn worker_capture_requires_a_receipt_and_exposes_legacy_refusal() {
+        use crate::{ArmStreamPlan, ArmStreamRate, FirmwareBuildInfo};
+        let fw = FirmwareBuildInfo {
+            format: 1,
+            profile_id: 8,
+            profile_name: "pico1",
+            version: "0.5.6".into(),
+            git_sha: String::new(),
+            build_utc: String::new(),
+            hardware_version: None,
+        };
+        let plan = ArmStreamPlan::new(
+            &fw,
+            25_000_000,
+            0,
+            &[ArmPeriodicRegion {
+                address: 8,
+                bytes: 4,
+            }],
+            256,
+            ArmStreamRate::GridKhz(300),
+        )
+        .unwrap()
+        .unwrap();
+        let capture = |stream_frames| {
+            let mut s = Session::new(Box::new(ArmMockTransport {
+                queued_calls: 0,
+                stream_frames,
+            }));
+            s.init().unwrap();
+            let mut delivered = 0;
+            let result = s.arm_sample_stream(&plan, |block| delivered += block.cycles.len());
+            (delivered, result)
+        };
+        let frame = vec![
+            0x10, 0, 0, 0, 0, 0, 0xfe, 0xff, 0xff, 0, 0xa1, 1, 1, 40, 0x47, 0x41, 0, 4, 0, 0x98,
+            0xba, 0xdc, 0xfe, 0x68, 0x14, 0xb2, 0x71,
+        ];
+        let mut receipt = vec![0x10, 0];
+        for word in [256u32, 0, 0, 0, 0, 0, 417] {
+            receipt.extend(word.to_le_bytes());
+        }
+        let (delivered, result) = capture(vec![frame.clone(), receipt]);
+        assert_eq!(result.unwrap().count, 256);
+        assert_eq!(delivered, 256);
+        assert!(capture(vec![frame]).1.is_err());
+        assert!(matches!(
+            capture(vec![vec![0x10, 1]]).1,
+            Err(ProberError::FirmwareError {
+                status: FirmwareStatus::UnsupportedOpcode,
+                ..
+            })
+        ));
     }
 
     #[test]
