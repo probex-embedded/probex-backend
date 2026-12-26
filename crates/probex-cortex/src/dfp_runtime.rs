@@ -12,6 +12,15 @@ use probex_script::lang::{Host, HostArgument};
 use super::*;
 use crate::dfp_buffers::Buffers;
 
+// Keep draining after the diagnostic prefix fills. A full OS pipe would
+// otherwise block the child, including when it exits successfully.
+fn drain_stderr(mut pipe: impl Read) -> Vec<u8> {
+    let mut prefix = Vec::new();
+    let _ = pipe.by_ref().take(2048).read_to_end(&mut prefix);
+    let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+    prefix
+}
+
 pub(super) fn run<'wire, 'host>(
     arm: &'host mut Arm<'wire>,
     script: &Script,
@@ -212,17 +221,48 @@ impl ScriptHost<'_, '_> {
             .current_dir(folder)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(error)?;
+        let pipe = child.stderr.take().expect("piped stderr");
+        let (send, stderr) = mpsc::channel();
+        if let Err(e) = std::thread::Builder::new().spawn(move || {
+            let _ = send.send(drain_stderr(pipe));
+        }) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error(e));
+        }
         let started = Instant::now();
         let result = loop {
+            if let Err(cancel_err) = self.arm.check_cancel() {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(cancel_err);
+            }
             match child.try_wait() {
                 Ok(Some(status)) => {
-                    break status
+                    let code = status
                         .code()
                         .map(i64::from)
-                        .ok_or_else(|| "DFP external tool terminated without an exit code".into())
+                        .ok_or_else(|| "DFP external tool terminated without an exit code".into());
+                    break match code {
+                        Ok(c) if c != 0 => {
+                            // A grandchild can keep stderr open after the tool exits.
+                            let err_buf = stderr
+                                .recv_timeout(Duration::from_millis(100))
+                                .unwrap_or_default();
+                            let detail = String::from_utf8_lossy(&err_buf);
+                            let detail = detail.trim();
+                            if !detail.is_empty() {
+                                (self.report)(Progress::Message(format!(
+                                    "DFP tool stderr: {detail}"
+                                )));
+                            }
+                            Ok(c)
+                        }
+                        other => other,
+                    };
                 }
                 Ok(None) if started.elapsed() < timeout => thread::sleep(Duration::from_millis(10)),
                 outcome => {
@@ -261,18 +301,30 @@ impl ScriptHost<'_, '_> {
         // The browser host suspends the reporting call until the user answers.
         // std's blocking channel waits are unavailable on wasm32-unknown-unknown.
         #[cfg(target_arch = "wasm32")]
-        let result = response.try_recv();
+        let value = response
+            .try_recv()
+            .map_err(|_| "DFP query ended without a response".to_owned())?;
         #[cfg(not(target_arch = "wasm32"))]
-        // The browser host suspends the reporting call until the user answers.
-        // std's blocking channel waits are unavailable on wasm32-unknown-unknown.
-        #[cfg(target_arch = "wasm32")]
-        let result = response.try_recv();
-        #[cfg(not(target_arch = "wasm32"))]
-        let result = response.recv_timeout(wait);
+        let value = {
+            let deadline = started + wait;
+            loop {
+                self.arm.check_cancel()?;
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err("DFP query ended without a response".into());
+                }
+                match response.recv_timeout(remaining.min(Duration::from_millis(50))) {
+                    Ok(v) => break v,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return Err("DFP query ended without a response".into());
+                    }
+                }
+            }
+        };
         let elapsed = started.elapsed();
         self.interaction_time += elapsed;
         self.started += elapsed;
-        let value = result.map_err(|_| "DFP query ended without a response")?;
         if let QueryKind::Choices(choices) = kind {
             if !choices.contains(&value) {
                 return Err("DFP query returned an invalid choice".into());
@@ -495,6 +547,7 @@ impl Host for ScriptHost<'_, '_> {
                 let deadline = (Instant::now() + Duration::from_micros(timeout.min(15_000_000)))
                     .min(self.started + self.inputs.time_limit);
                 loop {
+                    self.arm.check_cancel()?;
                     if self
                         .arm
                         .dfp_files
@@ -576,7 +629,18 @@ impl Host for ScriptHost<'_, '_> {
     }
 
     fn call(&mut self, name: &str, args: &[i64]) -> Result<i64, String> {
-        self.operations += 1;
+        let local_read = matches!(
+            name,
+            "PROBEX_DFP_TimeUs"
+                | "PROBEX_DFP_Connection"
+                | "PROBEX_DFP_HookValue"
+                | "PROBEX_DFP_Protocol"
+                | "PROBEX_DFP_BatchValue"
+                | "PROBEX_GetTime"
+        );
+        if !local_read {
+            self.operations += 1;
+        }
         if self.operations > 10_000 || self.started.elapsed() > self.inputs.time_limit {
             return Err("Hardware operation/time budget exhausted".into());
         }
@@ -812,7 +876,15 @@ impl Host for ScriptHost<'_, '_> {
                     .ok_or("Invalid DFP hook parameter".into());
             }
             ("PROBEX_DFP_DelayUs", [us]) if (0..=3_000_000).contains(us) => {
-                thread::sleep(Duration::from_micros(*us as u64));
+                let target = Instant::now() + Duration::from_micros(*us as u64);
+                loop {
+                    let rem = target.saturating_duration_since(Instant::now());
+                    if rem.is_zero() {
+                        break;
+                    }
+                    arm.check_cancel()?;
+                    thread::sleep(rem.min(Duration::from_millis(25)));
+                }
                 0
             }
             ("PROBEX_DFP_Pins", [output, mask, delay]) => {
@@ -888,4 +960,11 @@ impl Host for ScriptHost<'_, '_> {
         }));
         Ok(())
     }
+}
+
+#[test]
+fn diagnostics_are_bounded_but_drain_the_full_pipe() {
+    let mut source = std::io::repeat(0x41).take(1024 * 1024);
+    assert_eq!(drain_stderr(&mut source), vec![0x41; 2048]);
+    assert_eq!(source.limit(), 0);
 }

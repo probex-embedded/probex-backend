@@ -183,6 +183,8 @@ pub(super) fn execute(
     let script = settings.script.as_ref();
     let first = u64::from(sectors[0].region.start);
     let end = sectors.last().unwrap().region.end();
+    // Some DFPs require DebugCodeMemRemap before the first preservation read.
+    let mut prepare_read = script.is_some_and(|s| s.has("DfpFlashVerify"));
     let mut payload = Vec::with_capacity(sectors.len());
     for (index, sector) in sectors.iter().enumerate() {
         arm.check_cancel()?;
@@ -197,6 +199,16 @@ pub(super) fn execute(
         } else if pieces.len() == 1 && pieces[0].region.contains(range) {
             vec![0; range.size as usize]
         } else {
+            if prepare_read {
+                arm.hook_with_args(
+                    script,
+                    "DfpFlashVerify",
+                    globals,
+                    report,
+                    [3, first, end - first, 0],
+                )?;
+                prepare_read = false;
+            }
             let mut data = vec![0; range.size as usize];
             arm.debug_memory(range.start, &mut data, true)
                 .map_err(|e| {
@@ -233,6 +245,9 @@ pub(super) fn execute(
             "Program",
         ),
     ] {
+        if mode == 2 && image.is_empty() {
+            continue;
+        }
         let values = [mode, first, end - first, 0];
         arm.hook_with_args(script, setup, globals, report, values)?;
         if let Some((loader, ram)) = arm.dfp_algorithm.take() {

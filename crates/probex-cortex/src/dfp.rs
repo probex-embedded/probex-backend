@@ -334,9 +334,8 @@ impl Sequences<'_, '_> {
                     }
                     if let Some(repeat) = &repeat {
                         if let Some(timeout) = node.attribute("timeout") {
-                            let timeout = timeout
-                                .parse::<u64>()
-                                .map_err(|_| "Invalid DFP loop timeout")?;
+                            let timeout =
+                                parse_u64(timeout).map_err(|_| "Invalid DFP loop timeout")?;
                             writeln!(out, "{{ U64 dfp_start = PROBEX_DFP_TimeUs();\nwhile (({repeat}) && (PROBEX_DFP_TimeUs() - dfp_start < {timeout}ULL)) {{").unwrap();
                         } else {
                             writeln!(out, "while ({repeat}) {{").unwrap();
@@ -788,7 +787,7 @@ mod tests {
                 <sequence name="WriteValue"><block>WriteAP(0, 99);</block></sequence>
                 <sequence name="DebugDeviceUnlock">
                     <block>__var i = 0; __ap = 2; __errorcontrol = 1;</block>
-                    <control while="i &lt; 2" timeout="5">
+                    <control while="i &lt; 2" timeout="0x05">
                         <block>i += 1; sequence("WriteValue");</block>
                     </control>
                     <control if="i == 2 &amp;&amp; threshold / 2 == (1 &lt;&lt; 62)">

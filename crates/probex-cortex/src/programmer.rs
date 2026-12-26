@@ -3896,6 +3896,7 @@ mod tests {
         let dfp = roxmltree::Document::parse(
             r#"
             <family><sequences>
+              <sequence name="DebugCodeMemRemap"><block>Message(0, "remap");</block></sequence>
               <sequence name="FlashEraseSector">
                 <control if="__FlashOp != 1 || __FlashAddr != 0x1000 || __FlashArg != 7">
                   <block>Message(2, "Wrong erase arguments");</block>
@@ -3956,6 +3957,37 @@ mod tests {
         }];
         dfp_flash::execute_for_test(&mut arm, &flash, &input, &settings, &mut |_| {}).unwrap();
         assert_eq!(*commands.lock().unwrap(), [4, 3]);
+
+        commands.lock().unwrap().clear();
+        let partial = [Segment {
+            region: Range::new(0x1001, 2).unwrap(),
+            bytes: vec![2, 3],
+        }];
+        let mut remaps = Vec::new();
+        dfp_flash::execute_for_test(&mut arm, &flash, &partial, &settings, &mut |progress| {
+            if matches!(progress, Progress::Message(ref s) if s == "DfpFlashVerify") {
+                remaps.push(commands.lock().unwrap().len());
+            }
+        })
+        .unwrap();
+        assert_eq!(remaps, [0, 2]);
+        assert_eq!(*commands.lock().unwrap(), [3, 4, 3]);
+
+        commands.lock().unwrap().clear();
+        let mut erased = flash;
+        erased.blank_value = 0x04030201;
+        let sectors = dfp_flash::plan(&erased, &[], &[region], &settings).unwrap();
+        dfp_flash::execute(
+            &mut arm,
+            &erased,
+            &[],
+            &sectors,
+            &settings,
+            &mut None,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(*commands.lock().unwrap(), [3]);
     }
 
     #[cfg(feature = "catalog")]
