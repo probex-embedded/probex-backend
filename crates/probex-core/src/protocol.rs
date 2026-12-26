@@ -343,7 +343,58 @@ pub struct FirmwareBuildInfo {
     pub hardware_version: Option<String>,
 }
 
+/// Legacy probes that share firmware profile 7. The wire ID must remain intact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedProfile {
+    Ethernet,
+    Pico2,
+    AkaLinkPro,
+}
+
+impl SharedProfile {
+    pub fn from_usb(serial: Option<&str>, product: Option<&str>) -> Option<Self> {
+        match serial
+            .and_then(|s| s.split_once('-'))
+            .map(|(prefix, _)| prefix)
+        {
+            Some("PXETH") => Some(Self::Ethernet),
+            Some("PXP2") => Some(Self::Pico2),
+            Some("PXPRO") => Some(Self::AkaLinkPro),
+            _ => match product {
+                Some("ProbeX Ethernet") => Some(Self::Ethernet),
+                Some("ProbeX Pico 2") => Some(Self::Pico2),
+                Some("ProbeX Pro") => Some(Self::AkaLinkPro),
+                _ => None,
+            },
+        }
+    }
+
+    /// Proxy connections may omit USB descriptors. Only use the known SWD + RVSWD pairs.
+    pub fn from_clocks(swd: &[u32], rvswd: &[u32]) -> Option<Self> {
+        match (swd.iter().max().copied(), rvswd.iter().max().copied()) {
+            (Some(30_000_000), Some(30_000_000)) => Some(Self::Pico2),
+            (Some(30_000_000), Some(20_000_000)) => Some(Self::AkaLinkPro),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ethernet => "hpm5e00evk",
+            Self::Pico2 => "pico2",
+            Self::AkaLinkPro => "akalink_pro",
+        }
+    }
+}
+
 impl FirmwareBuildInfo {
+    pub fn resolve_profile(profile_id: u8, identity: Option<SharedProfile>) -> &'static str {
+        if let (7, Some(board)) = (profile_id, identity) {
+            return board.name();
+        }
+        Self::profile_name_for(profile_id)
+    }
+
     /// Stable board key shared by USB and daemon discovery. Product names can cover several boards.
     pub const fn profile_name_for(profile_id: u8) -> &'static str {
         match profile_id {
@@ -354,7 +405,9 @@ impl FirmwareBuildInfo {
             5 => "probex_plus",
             6 => "akalink_lite",
             7 => "hpm5e00evk",
+            8 => "pico1",
             16 => "esp32c6-wifi",
+            17 => "ag32_fpga",
             _ => "unknown",
         }
     }

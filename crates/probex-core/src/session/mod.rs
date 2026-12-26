@@ -231,6 +231,7 @@ pub struct Session {
     hello_version: Option<(u8, u8)>,
     hello_options: u8,
     timebase_hz: u32,
+    clock_profile: Option<crate::SharedProfile>,
     interface_info: Option<InterfaceInfo>,
     /// The hart the firmware currently has selected, once this session has
     /// established that.
@@ -359,6 +360,7 @@ impl Session {
             hello_version: None,
             hello_options: 0,
             timebase_hz: 0,
+            clock_profile: None,
             interface_info: None,
             selected_hart: 0,
             selection_known: true,
@@ -441,6 +443,7 @@ impl Session {
             .get(11..15)
             .map_or(0, |bytes| u32::from_le_bytes(bytes.try_into().unwrap()));
         self.arm_dfp_caps = None;
+        self.clock_profile = None;
 
         // The handshake does not configure a debug transport. Use a capability
         // mask of zero *until `configure_transport` replaces it*. `is_some()` is
@@ -636,6 +639,12 @@ impl Session {
                 _ => available_transports.push(kind),
             }
         }
+        self.clock_profile = arm_swd
+            .as_ref()
+            .zip(wch_rvswd.as_ref())
+            .and_then(|(swd, rv)| {
+                crate::SharedProfile::from_clocks(&swd.frequencies_hz, &rv.clocks_hz)
+            });
         Ok(JtagFrequencySupport {
             maximum_hz,
             frequency_bitmap,

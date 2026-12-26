@@ -109,7 +109,7 @@ pub enum TransportError {
     Open(String),
     #[error("cannot claim vendor interface 0: {0}")]
     Claim(String),
-    #[error("USB transfer failed: {0}")]
+    #[error("probe transfer failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("USB session was lost: {0}; reconnect the probe")]
     SessionLost(String),
@@ -180,6 +180,11 @@ pub enum SbaDmaData<'a> {
 }
 
 pub trait TunnelTransport: Send {
+    /// Optional descriptor evidence for probes with a shared profile number.
+    fn shared_profile(&self) -> Option<crate::SharedProfile> {
+        None
+    }
+
     /// Whether closing this session should explicitly return USB ownership to TCP.
     fn release_usb_on_close(&self) -> bool {
         false

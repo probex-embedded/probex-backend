@@ -468,7 +468,10 @@ impl Session {
         let v_end = 7 + version_len;
         let s_end = v_end + sha_len;
         let u_end = s_end + utc_len;
-        let profile_name = FirmwareBuildInfo::profile_name_for(profile_id);
+        let profile_name = FirmwareBuildInfo::resolve_profile(
+            profile_id,
+            self.transport.shared_profile().or(self.clock_profile),
+        );
         Ok(FirmwareBuildInfo {
             format,
             profile_id,
@@ -1216,12 +1219,46 @@ mod tests {
     }
 
     #[test]
+    fn legacy_profiles_use_usb_then_capabilities_without_rewriting_the_wire_id() {
+        use crate::SharedProfile as P;
+        for (serial, product, expected) in [
+            (Some("PXP2-ABCD"), Some("ProbeX Ethernet"), "pico2"),
+            (Some("PXPRO-ABCD"), None, "akalink_pro"),
+            (Some("PXETH-ABCD"), None, "hpm5e00evk"),
+            (None, Some("ProbeX Pico 2"), "pico2"),
+            (None, Some("ProbeX Pro"), "akalink_pro"),
+        ] {
+            let hint = P::from_usb(serial, product);
+            assert_eq!(FirmwareBuildInfo::resolve_profile(7, hint), expected);
+            assert_eq!(FirmwareBuildInfo::resolve_profile(8, hint), "pico1");
+            assert_eq!(
+                FirmwareBuildInfo::resolve_profile(3, hint),
+                "hslink_pro_v121"
+            );
+        }
+        assert_eq!(P::from_clocks(&[], &[30_000_000]), None);
+        assert_eq!(
+            P::from_clocks(&[30_000_000], &[20_000_000]),
+            Some(P::AkaLinkPro)
+        );
+        let mut session = control_reply_session(
+            OP_GET_FIRMWARE_INFO,
+            vec![OP_GET_FIRMWARE_INFO, 0, 1, 7, 0, 0, 0],
+        );
+        session.clock_profile = P::from_clocks(&[30_000_000], &[30_000_000]);
+        let info = session.firmware_info().unwrap();
+        assert_eq!((info.profile_id, info.profile_name), (7, "pico2"));
+    }
+
+    #[test]
     fn firmware_info_distinguishes_profiles_with_identical_build_strings() {
         for (id, name) in [
             (3, "hslink_pro_v121"),
             (6, "akalink_lite"),
             (7, "hpm5e00evk"),
+            (8, "pico1"),
             (16, "esp32c6-wifi"),
+            (17, "ag32_fpga"),
             (255, "unknown"),
         ] {
             let reply = vec![OP_GET_FIRMWARE_INFO, 0, 1, id, 0, 0, 0];

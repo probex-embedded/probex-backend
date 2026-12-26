@@ -123,7 +123,7 @@ impl Write for TransportWriter {
 }
 
 pub struct UsbTransport {
-    ethernet_usb: bool,
+    usb_profile: Option<probex_core::SharedProfile>,
     reader: TransportReader,
     writer: TransportWriter,
     read_timeout: Duration,
@@ -263,9 +263,13 @@ impl UsbTransport {
         };
 
         Ok(Self {
-            ethernet_usb: matches!(probe.target(), ResolvedTarget::Usb(info)
-                if info.serial_number().is_some_and(|s| s.starts_with("PXETH-"))
-                    || info.product_string() == Some("ProbeX Ethernet")),
+            usb_profile: match probe.target() {
+                ResolvedTarget::Usb(info) => probex_core::SharedProfile::from_usb(
+                    info.serial_number(),
+                    info.product_string(),
+                ),
+                ResolvedTarget::Proxy(_) => None,
+            },
             reader,
             writer,
             read_timeout: timeout,
@@ -672,8 +676,14 @@ impl UsbTransport {
 }
 
 impl TunnelTransport for UsbTransport {
+    fn shared_profile(&self) -> Option<probex_core::SharedProfile> {
+        self.usb_profile
+    }
+
     fn release_usb_on_close(&self) -> bool {
-        self.ethernet_usb && self.is_usable() && self.pending_tags.is_empty()
+        self.usb_profile == Some(probex_core::SharedProfile::Ethernet)
+            && self.is_usable()
+            && self.pending_tags.is_empty()
     }
 
     fn hello_options(&self) -> u8 {

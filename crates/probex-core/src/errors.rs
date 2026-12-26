@@ -68,7 +68,7 @@ pub enum ProberError {
     #[error("cannot claim vendor interface: {0}")]
     Claim(String),
 
-    #[error("USB transfer failed: {0}")]
+    #[error("probe transfer failed: {0}")]
     UsbIo(String),
 
     #[error("USB session was lost: {0}")]
