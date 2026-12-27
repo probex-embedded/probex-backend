@@ -299,7 +299,11 @@ impl Session {
     pub fn reset_session(&mut self) -> Result<(), ProberError> {
         // Releasing the debug transport is unsafe while recovery is pending.
         self.check_flash_execution()?;
-        self.require_initialized()?;
+        // After a lost reset ACK, SWO still blocks HELLO. Permit an explicit
+        // reset retry, but never restore the old target in that case.
+        if self.swo_capture_id.is_none() && !self.swo_start_uncertain {
+            self.require_initialized()?;
+        }
         let previous = self.configured_transport;
         let expected = self.wch_expected;
         self.send_session_reset()?;
@@ -321,11 +325,7 @@ impl Session {
 impl Session {
     // The ACK completes the USB handoff. A new HELLO would reclaim the probe.
     fn send_session_reset(&mut self) -> Result<(), ProberError> {
-        self.control_exchange(
-            &[OP_RESET_SESSION],
-            2,
-            "the probe would not reset its session",
-        )?;
+        self.teardown_ack(OP_RESET_SESSION, "the probe would not reset its session")?;
         self.end_session();
         Ok(())
     }
@@ -333,6 +333,10 @@ impl Session {
     fn end_session(&mut self) {
         self.swo_capture_id = None;
         self.swo_start_uncertain = false;
+        self.invalidate_session();
+    }
+
+    fn invalidate_session(&mut self) {
         self.invalidate_link();
         self.hello_complete = false;
         self.hello_version = None;
@@ -427,16 +431,52 @@ impl Session {
         Ok(response)
     }
 
+    // A missing ACK can mean that the probe already released the target.
+    // Keep SWO guards until a confirmed reset, and suppress Drop's USB reset.
+    fn teardown_ack(&mut self, opcode: u8, context: &str) -> Result<(), ProberError> {
+        let result = self
+            .transport
+            .exchange_instance_with_status(TUNNEL_CONTROL, 0, &[opcode])
+            .map_err(ProberError::from)
+            .and_then(|(reply, flags)| {
+                if flags & 8 != 0 || reply.len() != 2 || reply[0] != opcode {
+                    return Err(ProberError::Protocol(
+                        "Invalid control acknowledgement".into(),
+                    ));
+                }
+                match FirmwareStatus::from_u8(reply[1]) {
+                    Some(FirmwareStatus::Ok) => Ok(()),
+                    Some(status) => Err(ProberError::FirmwareError {
+                        status,
+                        tunnel: TUNNEL_CONTROL,
+                        opcode,
+                        message: context.into(),
+                    }),
+                    None => Err(ProberError::Protocol("Unknown control status".into())),
+                }
+            });
+        if let Err(error) = &result {
+            let refused = matches!(error, ProberError::FirmwareError {
+                tunnel: TUNNEL_CONTROL, opcode: op,
+                status: FirmwareStatus::UnsupportedOpcode | FirmwareStatus::InvalidArgument
+                    | FirmwareStatus::Busy | FirmwareStatus::ResourceConflict
+                    | FirmwareStatus::LengthMismatch | FirmwareStatus::SafetyInterlock
+                    | FirmwareStatus::Unavailable, ..
+            } if *op == opcode);
+            if !refused {
+                self.invalidate_session();
+            }
+        }
+        result
+    }
+
     /// Release the active debug transport pins and reset transport ownership cleanly.
     pub fn release_transport(&mut self) -> Result<(), ProberError> {
         self.check_flash_execution()?;
         self.require_swo_released()?;
+        self.require_initialized()?;
         let restored = self.restore_sdi_on_release();
-        self.control_exchange(
-            &[OP_RELEASE_DEBUG_TRANSPORT],
-            2,
-            "release debug transport failed",
-        )?;
+        self.teardown_ack(OP_RELEASE_DEBUG_TRANSPORT, "release debug transport failed")?;
         self.invalidate_link();
         restored
     }

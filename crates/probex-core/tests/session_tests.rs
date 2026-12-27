@@ -2904,3 +2904,104 @@ fn recovery_commands_are_explicit_gated_and_invalidate_discovery() {
     assert!(s.try_legacy_hart_reset(0, true).unwrap().unwrap().halted);
     assert_eq!(frames_on(&frames)[4], [11, 1]);
 }
+
+#[test]
+fn ambiguous_teardown_blocks_old_writes_until_fresh_discovery() {
+    for (op, teardown) in [
+        (9, Session::reset_session as fn(&mut Session) -> _),
+        (0x23, Session::release_transport),
+    ] {
+        for response in [
+            Err(TransportError::Protocol("lost ACK".into())),
+            Ok(vec![op]),
+            Ok(vec![op ^ 1, 0]),
+            Ok(vec![op, 5]),
+            Ok(vec![op, 0xff]),
+        ] {
+            let mut m = MockTransport::new();
+            queue_streaming_memory_init(&mut m, probex_core::CAP_MEMORY_BATCH);
+            m.add_response(response);
+            queue_streaming_memory_init(&mut m, probex_core::CAP_MEMORY_BATCH);
+            m.add_response(Ok(vec![0x25, 0, 1, 0]));
+            let frames = m.frames();
+            let mut s = Session::new(Box::new(m));
+            s.init().unwrap();
+            s.configure_transport(1, 10_000_000).unwrap();
+            assert!(teardown(&mut s).is_err());
+            assert!(s.interface_info().is_none());
+            assert!(matches!(
+                s.try_write_memory_batch(&[(0, &[1])], true),
+                Err(ProberError::NotInitialized)
+            ));
+            assert!(s.configure_transport_pins(1, 10_000_000).is_err());
+            assert_eq!(frames_on(&frames).len(), 5);
+            s.init().unwrap();
+            s.configure_transport(1, 10_000_000).unwrap();
+            assert_eq!(
+                s.try_write_memory_batch(&[(0, &[1])], true).unwrap(),
+                Some(1)
+            );
+            assert_eq!(frames_on(&frames).len(), 10);
+        }
+    }
+}
+
+#[test]
+fn explicit_teardown_refusal_preserves_the_link() {
+    for (op, teardown) in [
+        (9, Session::reset_session as fn(&mut Session) -> _),
+        (0x23, Session::release_transport),
+    ] {
+        let mut m = MockTransport::new();
+        queue_streaming_memory_init(&mut m, probex_core::CAP_MEMORY_BATCH);
+        m.add_response(Ok(vec![op, 4]));
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        s.configure_transport(1, 10_000_000).unwrap();
+        assert!(matches!(
+            teardown(&mut s),
+            Err(ProberError::FirmwareError {
+                status: probex_core::FirmwareStatus::Busy,
+                ..
+            })
+        ));
+        assert!(s.interface_info().is_some());
+    }
+}
+
+#[test]
+fn lost_reset_preserves_swo_guard_until_confirmed_reset() {
+    for active in [false, true] {
+        let mut m = MockTransport::new();
+        m.add_response(Ok(hello_response_bytes()));
+        let mut start = vec![0x11, 0, 1, 1, 0, 1, 42];
+        start.resize(26, 0);
+        start[22] = 64;
+        m.add_response(if active {
+            Ok(start)
+        } else {
+            Err(TransportError::Protocol("lost START".into()))
+        });
+        m.add_response(Err(TransportError::Protocol("lost reset".into())));
+        m.add_response(Ok(vec![9, 0]));
+        m.add_response(Ok(hello_response_bytes()));
+        let frames = m.frames();
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        assert_eq!(
+            s.arm_swo(probex_core::SwoCommand::Start { baud: 2_000_000 })
+                .is_ok(),
+            active
+        );
+        assert!(s.reset_session().is_err());
+        assert_eq!(s.swo_capture_id(), active.then_some(42));
+        assert_eq!(s.swo_start_uncertain(), !active);
+        assert!(s.init().is_err());
+        assert!(s.configure_transport_pins(1, 10_000_000).is_err());
+        assert_eq!(frames_on(&frames).len(), 3);
+        s.reset_session().unwrap();
+        assert!(!s.swo_start_uncertain());
+        assert_eq!(s.swo_capture_id(), None);
+        assert_eq!(frames_on(&frames).len(), 5);
+    }
+}
