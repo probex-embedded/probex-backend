@@ -463,8 +463,9 @@ impl Journal {
                 continue;
             }
             let mut ops = vec![(CONFIG, 2), (0x4001e508, base), (CONFIG, 0), (CONFIG, 1)];
-            for (i, word) in image.chunks_exact(4).enumerate() {
-                let value = u32::from_le_bytes(word.try_into().unwrap());
+            for (i, word) in image.chunks(4).enumerate() {
+                let value =
+                    u32::from_le_bytes(word.try_into().map_err(|_| "Incomplete Flash word")?);
                 if value != u32::MAX {
                     ops.push((base + 4 * i as u32, value))
                 }
