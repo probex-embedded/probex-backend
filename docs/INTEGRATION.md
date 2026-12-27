@@ -157,3 +157,16 @@ let profile = store.profile("PartName", None, None, None)?;
    checks).
 6. Keep `probex-host-tools` and `probex-insight` pinned to the same `probex-backend` commit unless
    a staged migration explicitly requires otherwise.
+
+## Optional SWO receiver
+
+Call `Session::arm_swo_capabilities()` on demand. Unsupported or unavailable
+firmware returns `Ok(None)`. Other errors, including a busy CDC port, are
+reported to the caller. Never infer support from a firmware version or model.
+
+`Session::capture_swo(baud, duration_ms)` receives unformatted UART/NRZ from
+an already configured target. Keep the SWD link and session exclusive until
+the call returns. The receiver checks the actual baud (2% tolerance), frame
+offsets, flags and frozen tail length, and requests release even on read
+errors. Limits are 10,000–8,000,000 baud, 1–3000 ms and 1,000,000 bytes.
+Use `SwoCapture::data` for raw capture and `itm_port(0)` for a stimulus preview.

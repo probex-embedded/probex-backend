@@ -1809,6 +1809,79 @@ mod tests {
         ));
     }
 
+    fn swo_frame(op: u8, state: u8, offset: u32, left: u32, bytes: &[u8]) -> Vec<u8> {
+        let mut v = vec![0x11, 0, 1, op, 0, state];
+        for word in [42, 2_000_000, offset, left, 8192] {
+            v.extend(word.to_le_bytes());
+        }
+        v.extend(bytes);
+        v
+    }
+
+    fn swo_session(frames: Vec<Vec<u8>>) -> Session {
+        let mut session = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: frames,
+        }));
+        session.init().unwrap();
+        session
+    }
+
+    #[test]
+    fn swo_legacy_or_busy_never_starts() {
+        for status in [
+            FirmwareStatus::UnsupportedOpcode,
+            FirmwareStatus::Unavailable,
+            FirmwareStatus::Busy,
+        ] {
+            let mut session = swo_session(vec![vec![0x11, status as u8]]);
+            let result = session.capture_swo(2_000_000, 1);
+            if status == FirmwareStatus::Busy {
+                assert!(result.is_err());
+            } else {
+                assert_eq!(result.unwrap(), None);
+            }
+        }
+    }
+
+    #[test]
+    fn swo_drains_exact_tail_then_releases_even_on_failure() {
+        for fault in 0..8 {
+            let mut read = swo_frame(2, 1, 0, 0, &[1, 65]);
+            let mut tail = swo_frame(2, 2, 2, 1, &[1]);
+            let mut frames = vec![swo_frame(0, 0, 0, 0, &[]), swo_frame(1, 1, 0, 0, &[])];
+            match fault {
+                1..=3 => read[4] = 1 << (fault - 1),
+                4 => read[14] = 1,
+                5 => tail = swo_frame(2, 2, 2, 2, &[]),
+                6 => tail = swo_frame(2, 2, 2, 0, &[1]),
+                7 => frames[1][10..14].copy_from_slice(&1_500_000u32.to_le_bytes()),
+                _ => {}
+            }
+            if fault != 7 {
+                frames.push(read);
+            }
+            if matches!(fault, 0 | 5 | 6) {
+                frames.extend([swo_frame(4, 2, 2, 2, &[]), tail]);
+                if fault == 0 {
+                    frames.push(swo_frame(2, 2, 3, 0, &[66]));
+                }
+            }
+            frames.extend([swo_frame(5, 0, 4, 0, &[]), swo_frame(0, 0, 0, 0, &[])]);
+            let mut session = swo_session(frames);
+            session.arm_swo_capabilities().unwrap();
+            let start = session
+                .arm_swo(crate::SwoCommand::Start { baud: 2_000_000 })
+                .unwrap();
+            let result = session.finish_swo(start, 2_000_000, |_| false);
+            if fault == 0 {
+                assert_eq!(result.unwrap().data, [1, 65, 1, 66]);
+            } else {
+                assert!(result.is_err());
+            }
+            assert!(session.arm_swo_capabilities().unwrap().is_some());
+        }
+    }
     #[test]
     fn swo_keeps_capture_id_error_flags_and_raw_bytes_until_release() {
         use crate::SwoCommand::*;
