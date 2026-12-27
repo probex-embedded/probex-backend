@@ -343,4 +343,29 @@ mod tests {
         ));
         assert_eq!(r.samples, 0);
     }
+
+    #[test]
+    fn delayed_stop_after_three_frame_wraps_requires_final_offset() {
+        let mut report = CaptureReport::default();
+        let mut packet = frame(0, 0);
+        packet.resize(28 + 60 * 12, 0);
+        packet[4..6].copy_from_slice(&740u16.to_le_bytes());
+        packet[14..18].copy_from_slice(&360_000_000u32.to_le_bytes());
+        packet[20] = 60;
+        for seq in 0..240_131u32 {
+            packet[8..10].copy_from_slice(&(seq as u16).to_le_bytes());
+            packet[10..14].copy_from_slice(&(seq * 60).to_le_bytes());
+            report.accept(&packet, 0).unwrap();
+            if report.samples == 399_780 {
+                report.cancel_requested_at = Some(report.samples);
+            }
+        }
+        assert_eq!(report.samples, 14_407_860);
+        let mut receipt = vec![1, 1, 4, 0, 8, 0, CANCEL_MEMORY_STREAM, 0];
+        receipt.extend(399_780u64.to_le_bytes());
+        assert!(report.accept(&receipt, 0).is_err());
+        receipt[8..].copy_from_slice(&14_407_860u64.to_le_bytes());
+        report.accept(&receipt, 0).unwrap();
+        assert_eq!(report.cancel_offset, Some(14_407_860));
+    }
 }
