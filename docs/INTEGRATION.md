@@ -227,6 +227,27 @@ clock uses divisor 15 (ACPR 14). A 100 MHz clock has no suitable divisor.
 An individual START still owns the receiver if later planning fails. Release
 it using the same session.
 
+### Managed STM32F103ZE capture
+
+Use a dedicated, idle control lease for `Session::preview_swo_target` and
+`Session::stream_swo_target`. The latter revalidates the approved preview,
+checks the actual baud and manages SWD AP0 configuration, capture and cleanup.
+The caller must confirm the package, trace clock and PB3 for each attempt.
+Discard approval on cancellation or failure. The streaming sink must accept
+tail chunks after a stop request, just like `stream_swo`.
+
+Clock drift stops capture but permits rollback on the same intact target.
+Reset, uncertain reset status, changed identity or lost ownership block stale
+writes. Disable TER before waiting for ITM BUSY. Recheck the full word before
+writing and verify owned fields afterward. Independent field failures preserve
+the gate and are reported along with capture and release failures. A successful
+report with `trace_retained` means another consumer still needs TRCENA.
+
+The daemon's `AttachControl` IPC request obtains a control tunnel without
+selecting JTAG or attaching SWD. The proxy negotiates HELLO once. The client
+owns pin cleanup, including the decision to avoid release after an uncertain
+START. Older daemons require direct mode or an update.
+
 ### STM32F103ZE target planning
 
 `probex_core::swo_target` computes register changes only. The caller must

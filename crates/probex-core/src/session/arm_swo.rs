@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Passive NRZ reception over the ARM tunnel. The receiver can be UART or PLB.
+//! NRZ reception over the ARM tunnel. The receiver can be UART or PLB.
 //! STOP freezes the buffer. RELEASE returns the receiver and shared pins.
 use super::{arm::check_arm_basic, FirmwareStatus, ProberError, Session};
 use crate::{protocol::TUNNEL_ARM, swo_baud};
+
+mod target;
+use target::Target;
+pub use target::{SwoPreview, SwoTargetReport};
 
 const SWO: u8 = 0x11;
 const CAPS_HAS_RATES: u8 = 0x80;
@@ -117,10 +121,7 @@ impl Session {
         self.exchange_swo(command)
     }
 
-    fn check_swo_start(&mut self, baud: u32) -> Result<SwoReply, ProberError> {
-        if baud < swo_baud::MIN_BAUD {
-            return Err(ProberError::Protocol("Invalid SWO baud".into()));
-        }
+    fn require_swo_link(&self) -> Result<(), ProberError> {
         self.require_swo_released()?;
         if self.arm_native.link == Some(probex_proto::NativeDebugTransport::ArmJtag)
             || matches!(self.configured_transport, Some((1 | 2 | 4, _)))
@@ -129,6 +130,14 @@ impl Session {
                 "Release JTAG before starting SWO".into(),
             ));
         }
+        Ok(())
+    }
+
+    fn check_swo_start(&mut self, baud: u32) -> Result<SwoReply, ProberError> {
+        if baud < swo_baud::MIN_BAUD {
+            return Err(ProberError::Protocol("Invalid SWO baud".into()));
+        }
+        self.require_swo_link()?;
         let caps = self.exchange_swo(SwoCommand::Capabilities)?;
         if caps.state != 0 {
             return Err(ProberError::Protocol("SWO receiver busy".into()));
@@ -278,8 +287,24 @@ impl Session {
         baud: u32,
         receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
     ) -> Result<SwoReport, ProberError> {
+        self.run_swo(start, baud, None, receive)
+    }
+
+    fn run_swo(
+        &mut self,
+        start: SwoReply,
+        baud: u32,
+        mut target: Option<&mut Target<'_>>,
+        receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
+    ) -> Result<SwoReport, ProberError> {
         let id = start.id;
-        let result = record(start, baud, |cmd| self.arm_swo(cmd), receive);
+        let result = record(self, start, baud, &mut target, receive);
+        // On errors before STOP the journal still belongs to this session.
+        let result = if let Some(t) = target {
+            with_cleanup(result, t.rollback(self))
+        } else {
+            result
+        };
         // Release is legal even if a fault prevented STOP or draining.
         match (result, self.arm_swo(SwoCommand::Release { id })) {
             (result, Ok(_)) => result,
@@ -291,10 +316,22 @@ impl Session {
     }
 }
 
+fn with_cleanup<T>(
+    result: Result<T, ProberError>,
+    cleanup: Result<(), ProberError>,
+) -> Result<T, ProberError> {
+    match (result, cleanup) {
+        (r, Ok(())) => r,
+        (Ok(_), Err(e)) => Err(e),
+        (Err(e), Err(other)) => Err(ProberError::Protocol(format!("{e}; cleanup: {other}"))),
+    }
+}
+
 fn record(
+    session: &mut Session,
     start: SwoReply,
     requested: u32,
-    mut send: impl FnMut(SwoCommand) -> Result<SwoReply, ProberError>,
+    target: &mut Option<&mut Target<'_>>,
     mut receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
 ) -> Result<SwoReport, ProberError> {
     use SwoCommand::*;
@@ -318,35 +355,52 @@ fn record(
     };
     check(&start, 0, 1)?;
     swo_baud::check_actual(requested, start.baud).map_err(ProberError::Protocol)?;
-    let mut tail = None;
-    loop {
-        let reply = send(Read { id })?;
-        check(&reply, bytes, if tail.is_some() { 2 } else { 1 })?;
-        let n = reply.data.len();
-        if (n == 0 && (reply.remaining != 0 || tail.is_some()))
-            || tail.is_some_and(|left| left != n + reply.remaining as usize)
-        {
-            return Err(ProberError::Protocol("Invalid SWO drain count".into()));
-        }
-        bytes += n as u64;
-        let running = receive(&reply.data)
-            .map_err(|e| ProberError::Protocol(format!("SWO output failed: {e}")))?;
-        if tail.is_some() {
-            tail = Some(reply.remaining as usize);
-        } else if !running {
-            let stop = send(Stop { id })?;
-            check(&stop, bytes, 2)?;
-            tail = Some(stop.remaining as usize);
-        } else if n == 0 {
-            probex_clock::sleep(std::time::Duration::from_millis(1));
-        }
-        if tail == Some(0) {
-            return Ok(SwoReport {
-                baud: start.baud,
-                bytes,
-            });
-        }
+    if let Some(t) = target.as_deref_mut() {
+        t.configure(session, start.baud)?;
     }
+    let mut restore = Ok(());
+    let mut tail = None;
+    let result = (|| {
+        loop {
+            let reply = session.arm_swo(Read { id })?;
+            check(&reply, bytes, if tail.is_some() { 2 } else { 1 })?;
+            let n = reply.data.len();
+            if (n == 0 && (reply.remaining != 0 || tail.is_some()))
+                || tail.is_some_and(|left| left != n + reply.remaining as usize)
+            {
+                return Err(ProberError::Protocol("Invalid SWO drain count".into()));
+            }
+            bytes += n as u64;
+            let running = receive(&reply.data)
+                .map_err(|e| ProberError::Protocol(format!("SWO output failed: {e}")))?;
+            if tail.is_some() {
+                tail = Some(reply.remaining as usize);
+            } else if !running || target.as_deref().is_some_and(Target::cancelled) {
+                if let Some(t) = target.take() {
+                    // Quiesce the producer before freezing the receiver. Always
+                    // drain a valid tail even if a restoration field conflicted.
+                    restore = with_cleanup(t.verify(session, true), t.rollback(session));
+                }
+                let stop = session.arm_swo(Stop { id })?;
+                check(&stop, bytes, 2)?;
+                tail = Some(stop.remaining as usize);
+            } else {
+                if let Some(t) = target.as_deref_mut() {
+                    t.verify(session, false)?;
+                }
+                if n == 0 {
+                    probex_clock::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+            if tail == Some(0) {
+                return Ok(SwoReport {
+                    baud: start.baud,
+                    bytes,
+                });
+            }
+        }
+    })();
+    with_cleanup(result, restore)
 }
 
 /// Incremental decoder for one software stimulus port in unformatted ITM.

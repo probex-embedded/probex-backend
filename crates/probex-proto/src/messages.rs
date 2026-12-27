@@ -121,6 +121,11 @@ pub enum IpcRequest {
         target: u32,
         config: crate::SessionConfig,
     },
+    /// Exclusive control tunnel without selecting a wire or probing a target.
+    AttachControl {
+        probe_selector: String,
+        kind: LeaseKind,
+    },
     AttachRaw {
         probe_selector: String,
         transport: crate::TransportType,
@@ -855,6 +860,7 @@ impl IpcRequest {
         match self {
             IpcRequest::ObserveSession { .. } => "observe_session",
             IpcRequest::Attach { .. } => "attach",
+            IpcRequest::AttachControl { .. } => "attach_control",
             IpcRequest::AttachRaw { .. } => "attach_raw",
             IpcRequest::AttachArmSwd { .. } => "attach_arm_swd",
             IpcRequest::AttachArmJtag { .. } => "attach_arm_jtag",
@@ -1170,6 +1176,7 @@ impl IpcRequest {
             | IpcRequest::EnsureRttRing { session, .. } => Some(*session),
             IpcRequest::ObserveSession { .. }
             | IpcRequest::Attach { .. }
+            | IpcRequest::AttachControl { .. }
             | IpcRequest::AttachRaw { .. }
             | IpcRequest::AttachArmSwd { .. }
             | IpcRequest::AttachArmJtag { .. }
