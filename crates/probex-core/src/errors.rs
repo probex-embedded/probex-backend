@@ -16,6 +16,14 @@ pub use probex_proto::FirmwareStatus;
 /// Typed error system for probex-core
 #[derive(Debug, Error, serde::Serialize, serde::Deserialize)]
 pub enum ProberError {
+    /// Confirmed prefix only. The failing transfer may have changed additional RAM.
+    #[error("RAM write {opcode:#x} failed ({status:?}), confirmed {completed}/{requested} items. Do not replay")]
+    MemoryWriteFailed {
+        opcode: u8,
+        status: FirmwareStatus,
+        completed: u32,
+        requested: u32,
+    },
     #[error("Cortex-M native operation failed: {receipt:?}")]
     ArmNativeFailed { receipt: crate::ArmNativeReceipt },
 

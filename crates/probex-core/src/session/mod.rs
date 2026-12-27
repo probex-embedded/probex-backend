@@ -154,6 +154,8 @@ pub use primitives::{PrimitiveBatch, PrimitiveRead, PrimitiveValue};
 mod capture;
 pub use capture::{CaptureOutput, CaptureReport};
 mod control;
+mod diagnostics;
+pub use diagnostics::{ProbeFault, ProbeLimits};
 mod description;
 mod dmi;
 mod flash;
@@ -172,6 +174,7 @@ pub use flash::hil_crc32;
 pub use flash::FlashPolicy;
 mod memory;
 mod memory_access;
+mod memory_batch;
 mod memory_exact;
 mod memory_stream;
 mod raw_jtag;
@@ -312,6 +315,9 @@ pub struct Session {
     /// probe that looks dead. The caller who configured it is long gone by then,
     /// so the session keeps it.
     configured_transport: Option<(u8, u32)>,
+    // STOP freezes the receiver. Only RELEASE or a session reset frees TDO.
+    swo_capture_id: Option<u32>,
+    swo_start_uncertain: bool,
     // Chip ID and the successful SDI reference used before switching to RVSWD.
     restore_wch_sdi: Option<(u32, u32)>,
     wch_chip_id: Option<u32>,
@@ -392,6 +398,8 @@ impl Session {
             flash_runtime: Default::default(),
             flash_store: None,
             configured_transport: None,
+            swo_capture_id: None,
+            swo_start_uncertain: false,
             restore_wch_sdi: None,
             wch_chip_id: None,
             wch_expected: None,
@@ -418,6 +426,19 @@ impl Session {
     /// and it was never populated, which shows up as features quietly refusing
     /// rather than as anything failing.
     pub fn init(&mut self) -> Result<InterfaceInfo, ProberError> {
+        self.require_swo_released()?;
+        if self.hello_complete || self.configured_transport.is_some() {
+            self.check_flash_execution()?;
+            self.invalidate_link();
+        }
+        // HELLO can release the old link even if its reply never arrives.
+        self.hello_complete = false;
+        self.hello_version = None;
+        self.hello_options = 0;
+        self.interface_info = None;
+        self.timebase_hz = 0;
+        self.arm_dfp_caps = None;
+        self.clock_profile = None;
         // V2 HELLO requests framing version 2 and advertises the host wire body limit.
         let options = self.transport.hello_options();
         let mut request = vec![0x01, 0x02, 0x02, options];
@@ -433,6 +454,11 @@ impl Session {
             });
         }
 
+        if response[0] != request[0] || response[1] != 0 || response[2] != 2 {
+            return Err(ProberError::Protocol(
+                "Invalid HELLO reply or incompatible protocol major".into(),
+            ));
+        }
         let device_max = u16::from_le_bytes([response[5], response[6]]) as usize;
         let session_nonce =
             u32::from_le_bytes([response[7], response[8], response[9], response[10]]);
@@ -448,13 +474,9 @@ impl Session {
         self.timebase_hz = response
             .get(11..15)
             .map_or(0, |bytes| u32::from_le_bytes(bytes.try_into().unwrap()));
-        self.arm_dfp_caps = None;
-        self.clock_profile = None;
 
-        // The handshake does not configure a debug transport. Use a capability
-        // mask of zero *until `configure_transport` replaces it*. `is_some()` is
-        // the "initialised" gate for every other operation, so this has to be
-        // set here.
+        // Preserve the HELLO return value for callers, but only target
+        // discovery can publish a usable RISC-V interface.
         let info = InterfaceInfo {
             major: response[2],
             minor: response[3],
@@ -473,7 +495,6 @@ impl Session {
         self.hello_complete = true;
         self.hello_version = Some((info.major, info.minor));
         self.hello_options = response[4] & options;
-        self.interface_info = Some(info.clone());
         Ok(info)
     }
 
@@ -533,6 +554,11 @@ impl Session {
             });
         }
 
+        if response[0..2] != [1, 0] {
+            return Err(ProberError::Protocol(
+                "Invalid RISC-V interface reply".into(),
+            ));
+        }
         let word = |offset: usize| -> u32 {
             u32::from_le_bytes([
                 response[offset],
@@ -739,11 +765,9 @@ impl Session {
         transport_type: u8,
         clock_hz: u32,
     ) -> Result<u32, ProberError> {
-        // A WCH handoff reconfigures the pins before target discovery.
-        if self.interface_info.is_none()
-            && !(matches!(transport_type, 5 | 6) && self.hello_complete)
-        {
-            return Err(ProberError::NotInitialized);
+        self.require_initialized()?;
+        if matches!(transport_type, 1 | 2 | 4) {
+            self.require_swo_released()?;
         }
         if transport_type == 6 && clock_hz > RVSWD_MAX_HZ {
             return Err(ProberError::InvalidArgument {
@@ -847,6 +871,7 @@ impl Session {
     /// Shift at most 64 raw JTAG cycles. The firmware invalidates its DTM
     /// cache after this operation; the next high-level access rediscovers it.
     pub fn jtag_transfer(&mut self, tms: u64, tdi: u64, bits: u8) -> Result<Vec<u8>, ProberError> {
+        self.require_swo_released()?;
         if self.configured_transport.is_none() || !(1..=64).contains(&bits) {
             return Err(ProberError::Protocol(
                 "JTAG transfer requires configured transport and 1..64 cycles".into(),
@@ -1507,7 +1532,11 @@ mod discovery_tests {
                     self.synced = true;
                     Ok(vec![2, 0, 24, 0, 0, 0, 0])
                 }
-                (TUNNEL_RISCV, [1]) => Ok(vec![0; 27]),
+                (TUNNEL_RISCV, [1]) => {
+                    let mut reply = vec![0; 27];
+                    reply[0] = 1;
+                    Ok(reply)
+                }
                 (TUNNEL_RISCV, [5]) => Ok(vec![]),
                 _ => panic!("unexpected discovery command {tunnel} {payload:?}"),
             }

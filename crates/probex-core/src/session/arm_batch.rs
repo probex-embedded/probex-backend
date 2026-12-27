@@ -526,6 +526,9 @@ impl Session {
         wait_us: u32,
     ) -> Result<u8, ProberError> {
         self.require_initialized()?;
+        if transport == ArmDapBatchTransport::Jtag {
+            self.require_swo_released()?;
+        }
         let mut payload = vec![0x0d, transport as u8, output, select, 0];
         payload.extend_from_slice(&wait_us.to_le_bytes());
         let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
@@ -574,6 +577,9 @@ impl Session {
         ops: &[ArmDapBatchOp],
         max_packets: Option<usize>,
     ) -> Result<Option<ArmDapBatchExecution>, ProberError> {
+        if transport == ArmDapBatchTransport::Jtag {
+            self.require_swo_released()?;
+        }
         if ops.is_empty() || max_packets == Some(0) {
             return Err(ProberError::InvalidArgument {
                 reason: "DAP batch requires operations and a positive packet limit".into(),
@@ -678,6 +684,9 @@ impl Session {
         ops: &[ArmDapBatchOp],
     ) -> Result<ArmDapBatchResult, ProberError> {
         self.require_initialized()?;
+        if transport == ArmDapBatchTransport::Jtag {
+            self.require_swo_released()?;
+        }
         let payload = self.dap_batch_payload(capabilities, transport, clock_hz, ops)?;
         self.exchange_dap_batch(&payload, ops)
     }

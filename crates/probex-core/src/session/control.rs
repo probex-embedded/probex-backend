@@ -299,13 +299,19 @@ impl Session {
     pub fn reset_session(&mut self) -> Result<(), ProberError> {
         // Releasing the debug transport is unsafe while recovery is pending.
         self.check_flash_execution()?;
-        if self.interface_info.is_none() {
-            return Err(ProberError::NotInitialized);
-        }
+        self.require_initialized()?;
+        let previous = self.configured_transport;
+        let expected = self.wch_expected;
         self.send_session_reset()?;
-        self.forget_hart_selection();
+        // Ethernet USB firmware (16cc332) flushes pending RX after sending
+        // the reset ACK to hand ownership back to TCP. An immediate HELLO
+        // can land in that flush. Leave the handoff time to complete.
+        if self.transport.release_usb_on_close() {
+            probex_clock::sleep(std::time::Duration::from_millis(10));
+        }
         self.init()?;
-        if let Some((transport_type, clock_hz)) = self.configured_transport {
+        if let Some((transport_type, clock_hz)) = previous {
+            self.wch_expected = expected;
             self.configure_transport(transport_type, clock_hz)?;
         }
         Ok(())
@@ -320,9 +326,20 @@ impl Session {
             2,
             "the probe would not reset its session",
         )?;
-        self.hello_complete = false;
-        self.interface_info = None;
+        self.end_session();
         Ok(())
+    }
+
+    fn end_session(&mut self) {
+        self.swo_capture_id = None;
+        self.swo_start_uncertain = false;
+        self.invalidate_link();
+        self.hello_complete = false;
+        self.hello_version = None;
+        self.hello_options = 0;
+        self.timebase_hz = 0;
+        self.clock_profile = None;
+        self.arm_dfp_caps = None;
     }
 
     /// Hand the probe back to its Boot ROM so it can be programmed.
@@ -338,9 +355,7 @@ impl Session {
     pub fn reset_probe_to_isp(&mut self) -> Result<(), ProberError> {
         // ISP handoff disconnects the probe and abandons the live session.
         self.check_flash_execution()?;
-        if self.interface_info.is_none() {
-            return Err(ProberError::NotInitialized);
-        }
+        self.require_initialized()?;
         let response = self
             .transport
             .exchange(TUNNEL_CONTROL, &[OP_RESET_PROBE_TO_ISP])?;
@@ -361,8 +376,7 @@ impl Session {
                 message: "the probe would not hand itself back to its Boot ROM".to_string(),
             });
         }
-        self.hello_complete = false;
-        self.interface_info = None;
+        self.end_session();
         Ok(())
     }
 
@@ -392,6 +406,9 @@ impl Session {
                 actual: response.len(),
             });
         }
+        if response[0] != opcode {
+            return Err(ProberError::Protocol("Wrong control reply opcode".into()));
+        }
         if response[1] != 0 {
             return Err(ProberError::FirmwareError {
                 status: FirmwareStatus::from_u8(response[1])
@@ -413,22 +430,34 @@ impl Session {
     /// Release the active debug transport pins and reset transport ownership cleanly.
     pub fn release_transport(&mut self) -> Result<(), ProberError> {
         self.check_flash_execution()?;
+        self.require_swo_released()?;
         let restored = self.restore_sdi_on_release();
         self.control_exchange(
             &[OP_RELEASE_DEBUG_TRANSPORT],
             2,
             "release debug transport failed",
         )?;
+        self.invalidate_link();
+        restored
+    }
+
+    pub(super) fn invalidate_link(&mut self) {
         self.arm_native.link = None;
         self.configured_transport = None;
+        self.invalidate_target();
+        self.restore_wch_sdi = None;
+        self.wch_expected = None;
+        self.wch_recovery_hz = None;
+    }
+
+    pub(super) fn invalidate_target(&mut self) {
+        self.interface_info = None;
+        self.triggers = None;
+        self.watchpoint_capabilities.clear();
         self.dm = None;
         self.rtt_routes = [None, None];
         self.forget_hart_selection();
-        self.restore_wch_sdi = None;
-        self.wch_expected = None;
         self.wch_chip_id = None;
-        self.wch_recovery_hz = None;
-        restored
     }
 
     /// Query the firmware's currently active debug transport, clock, and generation.
@@ -747,6 +776,8 @@ impl Session {
         &mut self,
         preset: VoltagePreset,
     ) -> Result<ElectricalPresetSetResult, ProberError> {
+        self.require_swo_released()?;
+        self.check_flash_execution()?;
         let response = self.control_exchange(
             &[OP_ELECTRICAL, ELECTRICAL_SUB_SET_PRESET, preset as u8],
             4,
@@ -756,9 +787,6 @@ impl Session {
         let flags = response[3];
         let reconnect_required = flags & 0x01 != 0;
         if reconnect_required {
-            self.hello_complete = false;
-            self.interface_info = None;
-            self.configured_transport = None;
             let _ = self.init()?;
         }
         Ok(ElectricalPresetSetResult {
@@ -779,8 +807,7 @@ impl Session {
             2,
             "enter bootloader failed",
         )?;
-        self.hello_complete = false;
-        self.interface_info = None;
+        self.end_session();
         Ok(())
     }
 }
@@ -873,6 +900,7 @@ mod tests {
             response,
             releases: None,
         }));
+        session.hello_complete = true;
         session.interface_info = Some(crate::protocol::InterfaceInfo {
             major: 1,
             minor: 25,

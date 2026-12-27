@@ -22,7 +22,7 @@ use crate::protocol::TUNNEL_RISCV;
 impl Session {
     // Use the same effective flash threshold as breakpoint classification.
     // Check the complete range before issuing any reads, including split reads.
-    fn check_flash_read(&self, address: u64, length: usize) -> Result<(), ProberError> {
+    pub(super) fn check_flash_read(&self, address: u64, length: usize) -> Result<(), ProberError> {
         if length == 0 {
             return Ok(());
         }
@@ -606,7 +606,7 @@ impl Session {
         const OPCODE: u8 = 0x26;
         const HEADER: usize = 4;
         const ITEM: usize = 9;
-        const CAP_MEMORY_BATCH: u32 = 1 << 29;
+        use crate::CAP_MEMORY_BATCH;
 
         let info = self
             .interface_info

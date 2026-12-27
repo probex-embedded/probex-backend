@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! ARM SWO over the probe's UART RX DMA. Stop freezes the buffer, release
-//! returns the UART to CDC. Neither operation substitutes for the other.
+//! Passive NRZ reception over the ARM tunnel. The receiver can be UART or PLB.
+//! STOP freezes the buffer. RELEASE returns the receiver and shared pins.
 use super::{arm::check_arm_basic, FirmwareStatus, ProberError, Session};
 use crate::protocol::TUNNEL_ARM;
 
@@ -33,6 +33,31 @@ pub struct SwoReply {
 }
 
 impl Session {
+    /// Capture owned by this session, including a frozen tail or failed RELEASE.
+    /// This is local state, not a query of another client's receiver.
+    pub fn swo_capture_id(&self) -> Option<u32> {
+        self.swo_capture_id
+    }
+
+    /// An unconfirmed START may own TDO even without a trusted capture ID.
+    pub fn swo_start_uncertain(&self) -> bool {
+        self.swo_start_uncertain
+    }
+
+    pub(super) fn require_swo_released(&self) -> Result<(), ProberError> {
+        if self.swo_start_uncertain {
+            return Err(ProberError::Protocol(
+                "SWO START outcome unknown; reset the session before switching pins".into(),
+            ));
+        }
+        if self.swo_capture_id.is_some() {
+            return Err(ProberError::Protocol(
+                "Release SWO before switching or releasing debug pins".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Old firmware can reject the optional query. Do not hide busy or I/O errors.
     pub fn arm_swo_capabilities(&mut self) -> Result<Option<SwoReply>, ProberError> {
         match self.arm_swo(SwoCommand::Capabilities) {
@@ -44,6 +69,9 @@ impl Session {
         }
     }
 
+    /// After HELLO, issue one receiver command without attaching to a target.
+    /// An existing SWD owner can interleave reads with SWD operations. Keep
+    /// the same session through STOP, tail drain and RELEASE.
     pub fn arm_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
         self.require_initialized()?;
         let (op, arg) = match command {
@@ -59,16 +87,66 @@ impl Session {
                 "Invalid SWO baud or capture ID".into(),
             ));
         }
+        if self.swo_start_uncertain && op != 0 {
+            return Err(ProberError::Protocol(
+                "Reset session after unconfirmed SWO START".into(),
+            ));
+        }
+        if op >= 2 && self.swo_capture_id.is_some_and(|active| active != arg) {
+            return Err(ProberError::Protocol("SWO capture ID mismatch".into()));
+        }
+        if let SwoCommand::Start { .. } = command {
+            if self.swo_capture_id.is_some() {
+                return Err(ProberError::Protocol("SWO capture already active".into()));
+            }
+            if self.arm_native.link == Some(probex_proto::NativeDebugTransport::ArmJtag)
+                || matches!(self.configured_transport, Some((1 | 2 | 4, _)))
+            {
+                return Err(ProberError::Protocol(
+                    "Release JTAG before starting SWO".into(),
+                ));
+            }
+        }
         let mut request = [SWO, op, 0, 0, 0, 0];
         request[2..].copy_from_slice(&arg.to_le_bytes());
-        let response = self.transport.exchange(TUNNEL_ARM, &request)?;
+        let response = if op == 1 {
+            // An interrupted START may have enabled the receiver. Only an explicit
+            // refusal or a fully validated success resolves ownership.
+            self.swo_start_uncertain = true;
+            let (reply, flags) = self
+                .transport
+                .exchange_instance_with_status(TUNNEL_ARM, 0, &request)?;
+            if flags & 8 != 0 {
+                return Err(ProberError::Protocol("Unexpected SWO continuation".into()));
+            }
+            if let [SWO, status] = reply.as_slice() {
+                if matches!(
+                    FirmwareStatus::from_u8(*status),
+                    Some(
+                        FirmwareStatus::UnsupportedOpcode
+                            | FirmwareStatus::Unavailable
+                            | FirmwareStatus::InvalidArgument
+                            | FirmwareStatus::NotConfigured
+                    )
+                ) {
+                    self.swo_start_uncertain = false;
+                }
+            }
+            reply
+        } else {
+            self.transport.exchange(TUNNEL_ARM, &request)?
+        };
+        if response.first().is_some_and(|&opcode| opcode != SWO) {
+            return Err(ProberError::Protocol(
+                "Unexpected SWO response opcode".into(),
+            ));
+        }
         check_arm_basic(SWO, &response, 2 + HEADER, "SWO command failed")?;
         let body = &response[2..];
         let word = |i| u32::from_le_bytes(body[i..i + 4].try_into().unwrap());
         let (id, remaining, capacity) = (word(4), word(16), word(20));
         let data = &body[HEADER..];
-        if response[0] != SWO
-            || body[..2] != [1, op]
+        if body[..2] != [1, op]
             || body[3] > 2
             || (op == 1 && (id == 0 || body[3] != 1))
             || (op >= 2 && id != arg)
@@ -80,6 +158,16 @@ impl Session {
             || u64::from(remaining) + data.len() as u64 > u64::from(capacity)
         {
             return Err(ProberError::Protocol("Invalid SWO reply".into()));
+        }
+        match command {
+            SwoCommand::Start { .. } => {
+                self.swo_capture_id = Some(id);
+                self.swo_start_uncertain = false;
+            }
+            SwoCommand::Release { .. } if self.swo_capture_id == Some(id) => {
+                self.swo_capture_id = None;
+            }
+            _ => {}
         }
         Ok(SwoReply {
             id,
@@ -102,7 +190,9 @@ pub struct SwoReport {
 }
 
 impl Session {
-    /// Receive passive NRZ until the callback returns false. Empty chunks
+    /// Receive passive NRZ after HELLO, with or without an existing SWD link.
+    /// The target must already be emitting SWO. No transport is selected and
+    /// no target register is touched. Return false to stop. Empty chunks
     /// allow cancellation on a quiet pin. Continue accepting tail chunks
     /// after requesting stop. A sink error releases the lease immediately.
     pub fn stream_swo(

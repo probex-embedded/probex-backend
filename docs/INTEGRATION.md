@@ -171,3 +171,36 @@ Keep the session exclusive. Stream chunks directly to storage and use one
 The callback still receives the frozen tail after stop. Only a successful
 report confirms continuity and release. The receiver checks actual baud
 (2% tolerance), flags, wrapping 32-bit wire offsets and tail length.
+
+### Selecting a link in Host Tools and Insight
+
+Check the **selected mode** as well as the probe's advertised capabilities.
+A six-interface probe can advertise both Arm SWD and JTAG at all times.
+An SWO capability reply alone never authorizes reconfiguring a target.
+
+| Mode | Target-side trace configuration | Probe-side SWO reception |
+| --- | --- | --- |
+| Idle, dedicated passive capture | None | After HELLO, query SWO directly. No SWD probe, JTAG selection or target discovery. |
+| Connected Arm SWD | Only for a supported target, using its trace clock and selected NRZ rate | Use the same session. Start reception before enabling output or resuming the target. |
+| Arm JTAG, RISC-V JTAG or cJTAG | Disable SWD-only and SWO configuration actions | Disable capture, including scripts and automatic restart. Keep existing recordings readable. |
+| Switching, disconnected or unknown ownership | Block target writes | Do not start a new capture. |
+
+For interactive SWD use the individual `Session::arm_swo` commands. Serialize
+them with SWD transactions through one owner. A second HELLO can release the
+existing debug transport. The SWO bit rate follows the target trace clock and
+prescaler, independently of SWCLK. USB/TCP arrival times do not establish
+cycle-accurate correlation with SWD samples.
+
+When switching to JTAG, block new work first. If the tool enabled target
+trace, quiesce it while SWD is still attached. Stop the receiver, drain all
+frozen bytes and wait for RELEASE before releasing SWD and attaching JTAG.
+For `stream_swo`, request cancellation and await the result. For manual capture,
+`Session::swo_capture_id()` stays set through STOP and failed RELEASE. Abort the
+switch on cleanup failure. An explicit session reset can recover ownership
+but cannot validate an incomplete trace. Never reset automatically to force
+a switch. Recheck mode and probe identity after each asynchronous transition.
+Do not silently restart a previous recording on reconnect.
+
+Apply the same checks to UI controls, command handlers and raw frame paths.
+The typed session checks local ownership only. Raw tunnel clients and other
+processes still require firmware-side pin arbitration.

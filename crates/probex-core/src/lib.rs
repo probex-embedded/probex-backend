@@ -40,8 +40,9 @@ pub use protocol::{
     ElectricalPresetSetResult, ElectricalStatus, FirmwareBuildInfo, HartState, InterfaceInfo,
     JtagFrequencySupport, ResetMethod, RiscvJtagDtm, SharedProfile, StatusLedState,
     TransportStatus, VoltagePreset, CAP_ADVANCED_TRIGGER, CAP_BOUNDED_HART_RESET,
-    CAP_BOUNDED_RESET, CAP_CSR_BATCH, CAP_DM_READV, CAP_DM_STOP, CAP_DM_WAIT, CAP_DM_WALK,
-    CAP_GD32VF103_CHAIN, CAP_GUARDED_FENCE_I, CAP_HART_RESET, CAP_MEMORY_ABSTRACT_ONLY,
+    CAP_BOUNDED_RESET, CAP_CSR_BATCH, CAP_DMI_RESET, CAP_DM_INFO, CAP_DM_READV, CAP_DM_STOP,
+    CAP_DM_WAIT, CAP_DM_WALK, CAP_DTM_HARD_RECOVERY, CAP_GD32VF103_CHAIN, CAP_GUARDED_FENCE_I,
+    CAP_HART_RESET, CAP_HART_RUN_CONTROL, CAP_MEMORY_ABSTRACT_ONLY, CAP_MEMORY_BATCH,
     CAP_MEMORY_EXACT, CAP_MEMORY_READ_STREAM, CAP_MEMORY_RING_SBA, CAP_MEMORY_WRITE_STREAM,
     CAP_NAPOT_TRIGGER, CAP_PERIODIC_MEMORY_BLOCK_DUMP, CAP_PERIODIC_MEMORY_DUMP,
     CAP_PERIODIC_REGION_DUMP, CAP_PROGBUF_MEMORY, CAP_PROGBUF_WORD_ACCESS, CAP_REGISTER_BATCH,
@@ -91,6 +92,7 @@ pub use session::{
     ArmRunResult,
 };
 pub use session::{CaptureOutput, CaptureReport, PrimitiveBatch, PrimitiveRead, PrimitiveValue};
+pub use session::{ProbeFault, ProbeLimits};
 pub use usb::{
     ProbeInfo, SbaDmaData, TransportError, TransportMetrics, TunnelTransport, CAPTURE_IN_TRANSFERS,
     PID, VID,

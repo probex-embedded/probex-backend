@@ -33,7 +33,13 @@ pub const CAP_DM_STOP: u128 = 1 << 61;
 /// RV32 halted GPR snapshot and disjoint ProgBuf reads.
 pub const CAP_DM_READV: u128 = 1 << 60;
 pub const CAP_WAIT_HART_STOP: u32 = 1 << 18;
-pub const CAP_HART_RESET: u32 = 1 << 5;
+pub const CAP_DMI_RESET: u32 = 1 << 3;
+pub const CAP_DTM_HARD_RECOVERY: u32 = 1 << 4;
+pub const CAP_HART_RUN_CONTROL: u32 = 1 << 6;
+pub const CAP_DM_INFO: u32 = 1 << 5;
+pub const CAP_MEMORY_BATCH: u32 = 1 << 29;
+/// Hart reset is in the second capability word. Use the full mask.
+pub const CAP_HART_RESET: u64 = CAP_BOUNDED_HART_RESET as u64;
 pub const CAP_SBA_MEMORY: u32 = 1 << 8;
 pub const CAP_PROGBUF_MEMORY: u32 = 1 << 11;
 pub const CAP_MEMORY_METHOD: u32 = 1 << 19;
@@ -48,12 +54,7 @@ pub const CAP_MEMORY_RING_SBA: u32 = 1 << 31;
 //
 // These live above bit 32, so they arrive in the tunnel-1.25 extension words
 // rather than in the legacy `u32` field - which is why they are `u128` here and
-// why `InterfaceInfo::capability_mask` exists. `CAP_HART_RESET` above is a
-// **different bit about a different thing**: bit 5 is the firmware's older
-// hart-reset support flag, and bit 34 is the bounded transaction's own
-// hart-reset-and-fallback mechanism. Bit 35 is not used by reset; it is left
-// unnamed rather than given a meaning nobody can check - except bit 35, which
-// the firmware does use: word 1's bit 3 is `TUNNEL_RISCV_CAP1_PERIODIC_REGION_DUMP`.
+// why InterfaceInfo::capability_mask exists. Bit 5 describes DM info.
 pub const CAP_BOUNDED_RESET: u128 = 1u128 << 33;
 pub const CAP_BOUNDED_HART_RESET: u128 = 1u128 << 34;
 

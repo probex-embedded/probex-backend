@@ -87,6 +87,7 @@ impl Session {
     }
 
     fn require_jtag_configured(&self) -> Result<(), ProberError> {
+        self.require_swo_released()?;
         if !self.hello_complete && self.interface_info.is_none() {
             return Err(ProberError::NotInitialized);
         }

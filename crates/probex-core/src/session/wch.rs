@@ -633,7 +633,11 @@ mod tests {
                     }
                     Ok(reply)
                 }
-                (TUNNEL_RISCV, [1]) => Ok(vec![0; 27]),
+                (TUNNEL_RISCV, [1]) => {
+                    let mut reply = vec![0; 27];
+                    reply[0] = 1;
+                    Ok(reply)
+                }
                 (TUNNEL_RISCV, [5]) => Ok(vec![]),
                 (TUNNEL_RISCV, [3, 0x7f, 0, 0, 0]) => {
                     let id = if matches!(self.fault, Fault::ShadowEcho) {

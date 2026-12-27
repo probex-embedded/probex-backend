@@ -701,6 +701,7 @@ impl Session {
                 "invalid ARM JTAG chain geometry".into(),
             ));
         }
+        self.require_swo_released()?;
         self.arm_native.link = None;
         let mut payload = vec![0x0c];
         payload.extend_from_slice(&clock_hz.to_le_bytes());
@@ -719,6 +720,7 @@ impl Session {
         flags: u8,
     ) -> Result<u32, ProberError> {
         self.require_initialized()?;
+        self.require_swo_released()?;
         self.arm_native.link = None;
         let mut payload = vec![ARM_OP_JTAG];
         payload.extend_from_slice(&clock_hz.to_le_bytes());

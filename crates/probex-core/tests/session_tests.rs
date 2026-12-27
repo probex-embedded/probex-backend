@@ -312,7 +312,7 @@ fn malformed_region_frame_drains_the_capture_before_the_next_request() {
 /// tunnel, and `init` asking for them separately is the fix this shape records.
 fn hello_response_bytes() -> Vec<u8> {
     let mut response = vec![0x01, 0x00];
-    response.push(1); // major
+    response.push(2); // HELLO protocol major
     response.push(25); // minor
     response.push(0); // transport
     response.extend_from_slice(&8192u16.to_le_bytes()); // max payload
@@ -452,7 +452,7 @@ fn session_init_negotiates_payload_and_binds_nonce() {
 
     let info = session.init().unwrap();
     session.configure_transport(1, 10_000_000).unwrap();
-    assert_eq!(info.major, 1);
+    assert_eq!(info.major, 2);
     assert_eq!(info.minor, 25);
 }
 
@@ -2551,4 +2551,356 @@ fn lost_fence_completion_never_restores_possibly_busy_scratch() {
         dm.registers[0x20], 0x0000100f,
         "do not overwrite active program buffer"
     );
+}
+
+#[test]
+fn hello_requires_matching_opcode_status_and_major_but_accepts_old_minor() {
+    for (index, byte) in [(0, 2), (1, 1), (2, 1), (2, 3)] {
+        let mut m = MockTransport::new();
+        let mut reply = hello_response_bytes();
+        reply[index] = byte;
+        m.add_response(Ok(reply));
+        let mut s = Session::new(Box::new(m));
+        assert!(s.init().is_err());
+        assert!(s.interface_info().is_none());
+        assert!(s.configure_transport_pins(1, 1_000_000).is_err());
+    }
+    let mut m = MockTransport::new();
+    let mut reply = hello_response_bytes();
+    reply[3] = 0;
+    m.add_response(Ok(reply));
+    assert_eq!(Session::new(Box::new(m)).init().unwrap().minor, 0);
+}
+
+#[test]
+fn rehello_drops_jtag_but_explicit_reset_restores_it() {
+    let mut m = MockTransport::new();
+    queue_init(&mut m, [0; 3]);
+    m.add_response(Ok(vec![9, 0]));
+    queue_init(&mut m, [0; 3]);
+    let mut hello = hello_response_bytes();
+    hello[7] ^= 1;
+    m.add_response(Ok(hello));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    s.configure_transport(1, 10_000_000).unwrap();
+    s.reset_session().unwrap();
+    assert_eq!(frames_on(&frames)[6][..2], [0x21, 1]);
+    s.init().unwrap();
+    assert!(s.interface_info().is_none());
+    assert!(s.jtag_transfer(0, 0, 6).is_err());
+    assert_eq!(frames_on(&frames).len(), 10);
+}
+
+#[test]
+fn release_invalidates_csr_capabilities_and_allows_new_link() {
+    let mut m = MockTransport::new();
+    queue_init(&mut m, [1 << 22, 0, 0]);
+    m.add_response(Ok(vec![0x23, 0]));
+    m.add_response(Ok(configure_response_bytes()));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    s.configure_transport(1, 10_000_000).unwrap();
+    s.release_transport().unwrap();
+    assert!(s.interface_info().is_none());
+    assert!(s
+        .csr_batch(&[probex_core::CsrOperation::Read(0x300)])
+        .is_err());
+    assert_eq!(frames_on(&frames).len(), 5);
+    s.configure_transport_pins(1, 10_000_000).unwrap();
+}
+
+#[test]
+fn uncertain_start_blocks_jtag_and_rehello_until_reset() {
+    use probex_core::SwoCommand;
+    let mut bad = vec![0x11, 0, 1, 1, 0, 1, 42];
+    bad.resize(26, 0);
+    bad[10..14].copy_from_slice(&2_000_000u32.to_le_bytes());
+    for response in [
+        Ok(bad),
+        Ok(vec![0x11, 0]),
+        Ok(vec![0x11, 5]),
+        Err(TransportError::Protocol("lost reply".into())),
+    ] {
+        let mut m = MockTransport::new();
+        m.add_response(Ok(hello_response_bytes()));
+        m.add_response(response);
+        m.add_response(Ok(vec![9, 0]));
+        m.add_response(Ok(hello_response_bytes()));
+        m.add_response(Ok(vec![6, 0, 1, 0, 0, 0]));
+        let frames = m.frames();
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        assert!(s.arm_swo(SwoCommand::Start { baud: 2_000_000 }).is_err());
+        assert!(s.swo_start_uncertain());
+        assert!(s.arm_swo(SwoCommand::Release { id: 42 }).is_err());
+        assert!(s.init().is_err());
+        assert!(s.arm_jtag_attach(1_000_000, 0).is_err());
+        assert!(s.configure_transport_pins(2, 1_000_000).is_err());
+        assert_eq!(frames_on(&frames).len(), 2);
+        s.reset_session().unwrap();
+        assert!(!s.swo_start_uncertain());
+        s.arm_jtag_attach(1_000_000, 0).unwrap();
+    }
+}
+
+#[test]
+fn old_swo_refusal_does_not_lock_pins() {
+    for status in [1, 13] {
+        let mut m = MockTransport::new();
+        m.add_response(Ok(hello_response_bytes()));
+        m.add_response(Ok(vec![0x11, status]));
+        m.add_response(Ok(vec![6, 0, 1, 0, 0, 0]));
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        assert!(s
+            .arm_swo(probex_core::SwoCommand::Start { baud: 2_000_000 })
+            .is_err());
+        s.arm_jtag_attach(1_000_000, 0).unwrap();
+    }
+}
+
+#[test]
+fn ram_commands_encode_width_address_and_count_and_retain_failed_prefix() {
+    use probex_core::{CAP_DM_INFO, CAP_HART_RESET, CAP_MEMORY_BATCH};
+    assert_eq!(CAP_DM_INFO, 32);
+    assert_eq!(CAP_HART_RESET, 1 << 34);
+    let mut m = MockTransport::new();
+    queue_streaming_memory_init(&mut m, CAP_MEMORY_BATCH);
+    m.add_response(Ok(vec![0x24, 0, 0, 0, 1, 0]));
+    m.add_response(Ok(vec![0x25, 0, 2, 0]));
+    m.add_response(Ok(vec![0x24, 5, 1, 0, 0, 0]));
+    m.add_response(Ok(vec![0x25, 8, 1, 0]));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    s.configure_transport(1, 10_000_000).unwrap();
+    let items: &[(u64, &[u8])] = &[(1, &[5]), (4, &[6, 7])];
+    assert_eq!(
+        s.try_fill_memory(1 << 32, &[1, 2], 65536, true).unwrap(),
+        Some(65536)
+    );
+    assert_eq!(s.try_write_memory_batch(items, false).unwrap(), Some(2));
+    assert_eq!(
+        frames_on(&frames)[4],
+        [0x24, 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2]
+    );
+    assert_eq!(
+        frames_on(&frames)[5],
+        [0x25, 0, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 5, 2, 4, 0, 0, 0, 0, 0, 0, 0, 6, 7]
+    );
+    for result in [
+        s.try_fill_memory(0, &[0], 2, false),
+        s.try_write_memory_batch(items, true),
+    ] {
+        assert!(matches!(
+            result,
+            Err(ProberError::MemoryWriteFailed {
+                completed: 1,
+                requested: 2,
+                ..
+            })
+        ));
+    }
+    assert_eq!(frames_on(&frames).len(), 8);
+}
+
+#[test]
+fn ram_commands_preflight_and_never_retry_unknown_outcomes() {
+    for caps in [0, probex_core::CAP_MEMORY_BATCH] {
+        let mut m = MockTransport::new();
+        queue_streaming_memory_init(&mut m, caps);
+        m.add_response(Ok(vec![0x24, 0, 0, 0, 0, 0]));
+        m.add_response(Ok(vec![0x25, 0, 2, 0]));
+        m.add_response(Err(TransportError::Protocol("lost ACK".into())));
+        let frames = m.frames();
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        s.configure_transport(1, 10_000_000).unwrap();
+        assert!(s.try_fill_memory(u64::MAX, &[1], 2, false).is_err());
+        assert!(s.try_fill_memory(0, &[0], 65537, false).is_err());
+        assert!(s
+            .try_write_memory_batch(&[(0, &[0]), (3, &[0, 0])], true)
+            .is_err());
+        assert!(s.try_write_memory_batch(&[], false).is_err());
+        let items: &[(u64, &[u8])] = &[(0, &[1])];
+        assert_eq!(
+            s.try_write_memory_batch(&items.repeat(1000), true).unwrap(),
+            None
+        );
+        assert_eq!(frames_on(&frames).len(), 4);
+        let fill = s.try_fill_memory(0, &[1], 1, false);
+        let write = s.try_write_memory_batch(items, true);
+        if caps == 0 {
+            assert_eq!(fill.unwrap(), None);
+            assert_eq!(write.unwrap(), None);
+            assert_eq!(frames_on(&frames).len(), 4);
+        } else {
+            assert!(fill.is_err() && write.is_err());
+            assert!(s.try_write_memory_batch(items, true).is_err());
+            assert_eq!(frames_on(&frames).len(), 7);
+        }
+    }
+}
+
+#[test]
+fn gpio_absent_tunnel_and_lease_lifecycle() {
+    use probex_core::{GpioLineConfig, GpioRun, GpioStep};
+    let mut m = MockTransport::new();
+    m.add_response(Ok(hello_response_bytes()));
+    m.add_response(Ok(vec![2, 0, 0]));
+    let mut lease = vec![3, 0, 7, 0, 0, 0, 1];
+    lease.resize(26, 0);
+    m.add_response(Ok(lease));
+    m.add_response(Ok(vec![4, 3]));
+    let mut sample = vec![6];
+    sample.resize(26, 0);
+    m.add_response(Ok(sample));
+    m.add_response(Ok(vec![0x10, 0, 9, 0, 0, 0]));
+    for cursor in [1, 2, 4] {
+        let mut page = vec![0x11, 0, 9];
+        page.resize(58 + 16, 0);
+        page[52] = 2;
+        page[54] = cursor;
+        page[56] = 1;
+        m.add_response(Ok(page));
+    }
+    m.add_response(Ok(vec![0x12, 0]));
+    m.add_response(Ok(vec![5, 0, 0, 0, 0, 0, 1, 0, 0, 0]));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    assert!(s.gpio_capabilities().unwrap().is_empty());
+    assert_eq!(frames_on(&frames).len(), 2);
+    let pin = GpioLineConfig {
+        mode: 1,
+        bias: 0,
+        initial: false,
+    };
+    assert_eq!(s.gpio_acquire(0, 7, 100, pin).unwrap().granted_mask, 1);
+    assert!(matches!(
+        s.gpio_renew(0, 7, 123),
+        Err(ProberError::FirmwareError {
+            status: probex_core::FirmwareStatus::InvalidState,
+            ..
+        })
+    ));
+    assert_eq!(s.gpio_read(0, 7, 1).unwrap().tick, 0);
+    let step = GpioStep {
+        kind: 1,
+        mask: 1,
+        value: 0,
+        arg: 0,
+        timeout_us: 0,
+    };
+    s.gpio_run(&GpioRun {
+        instance: 0,
+        lease_id: 7,
+        op_id: 9,
+        timeout_us: 1000,
+        rising_mask: 1,
+        falling_mask: 0,
+        debounce_us: 0,
+        steps: &[step],
+        io: false,
+        require_hw: false,
+        spi_instance: 0,
+        tx_data: &[],
+    })
+    .unwrap();
+    for cursor in 0..2 {
+        let page = s.gpio_result(0, 9, 1, cursor, 1).unwrap();
+        assert_eq!(page.records.len(), 1);
+        assert_eq!(page.next_cursor, cursor + 1);
+    }
+    assert!(s.gpio_result(0, 9, 1, 2, 1).is_err());
+    s.gpio_cancel(0, 9).unwrap();
+    assert_eq!(s.gpio_release(0, 7).unwrap(), (0, 1));
+    assert_eq!(frames_on(&frames)[9], [0x12, 9, 0, 0, 0]);
+}
+
+#[test]
+fn optional_diagnostics_and_mixed_width_reads() {
+    let mut m = MockTransport::new();
+    queue_streaming_memory_init(&mut m, probex_core::CAP_MEMORY_BATCH);
+    m.add_response(Ok(vec![5, 0, 244, 31, 244, 31, 1, 2]));
+    m.add_response(Ok(vec![7, 0, 1, 2, 3, 4]));
+    m.add_response(Ok(vec![13, 0, 1, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]));
+    m.add_response(Ok(vec![13, 0, 0]));
+    m.add_response(Ok(vec![13, 1]));
+    m.add_response(Ok(vec![0x26, 0, 2, 0, 1, 2, 3]));
+    m.add_response(Ok(vec![0x26, 0, 1, 0, 1]));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    s.configure_transport(1, 10_000_000).unwrap();
+    assert_eq!(s.probe_limits().unwrap().request_bytes, 8180);
+    assert_eq!(s.probe_session_nonce().unwrap(), 0x04030201);
+    assert_eq!(
+        s.probe_fault_record(false).unwrap(),
+        Some(probex_core::ProbeFault {
+            cause: 1,
+            pc: 2,
+            value: 3
+        })
+    );
+    assert_eq!(s.probe_fault_record(true).unwrap(), None);
+    assert!(matches!(
+        s.probe_fault_record(false),
+        Err(ProberError::FirmwareError {
+            status: probex_core::FirmwareStatus::UnsupportedOpcode,
+            ..
+        })
+    ));
+    assert_eq!(frames_on(&frames)[7], [13, 1]);
+    let items = [(1, 1), (1u64 << 32, 2)];
+    assert_eq!(
+        s.try_read_memory_batch(&items, true).unwrap().unwrap(),
+        [1, 2, 3]
+    );
+    assert!(s.try_read_memory_batch(&items, false).is_err());
+    assert_eq!(
+        frames_on(&frames)[9],
+        [0x26, 1, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0]
+    );
+}
+
+#[test]
+fn recovery_commands_are_explicit_gated_and_invalidate_discovery() {
+    for (cap, op) in [
+        (probex_core::CAP_DMI_RESET, 2),
+        (probex_core::CAP_DTM_HARD_RECOVERY, 0x21),
+    ] {
+        let mut m = MockTransport::new();
+        queue_streaming_memory_init(&mut m, cap);
+        m.add_response(Ok(vec![op, 0, 4, 3, 2, 1]));
+        let frames = m.frames();
+        let mut s = Session::new(Box::new(m));
+        s.init().unwrap();
+        s.configure_transport(1, 10_000_000).unwrap();
+        assert!(s.try_legacy_hart_reset(0, true).unwrap().is_none());
+        if op == 2 {
+            assert_eq!(s.try_dtm_hard_reset().unwrap(), None);
+            assert_eq!(s.try_dmi_reset().unwrap(), Some(0x01020304));
+        } else {
+            assert_eq!(s.try_dmi_reset().unwrap(), None);
+            assert_eq!(s.try_dtm_hard_reset().unwrap(), Some(0x01020304));
+        }
+        assert!(s.interface_info().is_none());
+        assert_eq!(frames_on(&frames).len(), 5);
+        assert_eq!(frames_on(&frames)[4], [op]);
+    }
+    let mut m = MockTransport::new();
+    queue_streaming_memory_init(&mut m, probex_core::CAP_HART_RUN_CONTROL);
+    let mut reply = halt_response_bytes(0, true);
+    reply[0] = 11;
+    m.add_response(Ok(reply));
+    let frames = m.frames();
+    let mut s = Session::new(Box::new(m));
+    s.init().unwrap();
+    s.configure_transport(1, 10_000_000).unwrap();
+    assert!(s.try_legacy_hart_reset(0, true).unwrap().unwrap().halted);
+    assert_eq!(frames_on(&frames)[4], [11, 1]);
 }

@@ -41,7 +41,7 @@ fi
 echo "==> Validate unified device catalog"
 cargo run -p probex-cortex --features bundled-catalog --bin probex-catalog -- validate --strict
 
-echo "==> Run unit tests"
-cargo test --workspace --lib --all-features --no-fail-fast
+echo "==> Run workspace tests including integration tests"
+cargo test --workspace --all-features --no-fail-fast
 
 echo "verify: ok"
