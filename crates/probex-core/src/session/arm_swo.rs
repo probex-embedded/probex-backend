@@ -20,7 +20,7 @@ pub enum SwoCommand {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SwoReply {
     pub id: u32,
-    /// Maximum on a capability query, actual baud on capture.
+    /// Upper bound on CAPS (intermediate rates may be unsupported), actual baud on capture.
     pub baud: u32,
     pub offset: u32,
     pub remaining: u32,
@@ -60,7 +60,11 @@ impl Session {
 
     /// Old firmware can reject the optional query. Do not hide busy or I/O errors.
     pub fn arm_swo_capabilities(&mut self) -> Result<Option<SwoReply>, ProberError> {
-        match self.arm_swo(SwoCommand::Capabilities) {
+        Self::optional_caps(self.arm_swo(SwoCommand::Capabilities))
+    }
+
+    fn optional_caps<T>(result: Result<T, ProberError>) -> Result<Option<T>, ProberError> {
+        match result {
             Err(ProberError::FirmwareError {
                 status: FirmwareStatus::UnsupportedOpcode | FirmwareStatus::Unavailable,
                 ..
@@ -69,11 +73,45 @@ impl Session {
         }
     }
 
-    /// After HELLO, issue one receiver command without attaching to a target.
-    /// An existing SWD owner can interleave reads with SWD operations. Keep
-    /// the same session through STOP, tail drain and RELEASE.
+    /// After HELLO, issue a receiver command without attaching to a target.
+    /// START first queries live CAPS. Keep the same session through STOP,
+    /// tail drain and RELEASE. SWD reads can be interleaved with capture.
     pub fn arm_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
         self.require_initialized()?;
+        if let SwoCommand::Start { baud } = command {
+            self.check_swo_start(baud)?;
+        }
+        self.exchange_swo(command)
+    }
+
+    fn check_swo_start(&mut self, baud: u32) -> Result<(), ProberError> {
+        if baud < 10_000 {
+            return Err(ProberError::Protocol("Invalid SWO baud".into()));
+        }
+        self.require_swo_released()?;
+        if self.arm_native.link == Some(probex_proto::NativeDebugTransport::ArmJtag)
+            || matches!(self.configured_transport, Some((1 | 2 | 4, _)))
+        {
+            return Err(ProberError::Protocol(
+                "Release JTAG before starting SWO".into(),
+            ));
+        }
+        // v1 reports a ceiling, not a rate table. Only a single START at the
+        // requested rate can confirm a discrete mode. Never probe alternatives.
+        let caps = self.exchange_swo(SwoCommand::Capabilities)?;
+        if caps.state != 0 {
+            return Err(ProberError::Protocol("SWO receiver busy".into()));
+        }
+        if baud > caps.baud {
+            return Err(ProberError::Protocol(format!(
+                "SWO baud {baud} exceeds probe maximum {}",
+                caps.baud
+            )));
+        }
+        Ok(())
+    }
+
+    fn exchange_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
         let (op, arg) = match command {
             SwoCommand::Capabilities => (0, 0),
             SwoCommand::Start { baud } => (1, baud),
@@ -82,10 +120,8 @@ impl Session {
             SwoCommand::Stop { id } => (4, id),
             SwoCommand::Release { id } => (5, id),
         };
-        if (op == 1 && !(10_000..=8_000_000).contains(&arg)) || (op > 1 && arg == 0) {
-            return Err(ProberError::Protocol(
-                "Invalid SWO baud or capture ID".into(),
-            ));
+        if op > 1 && arg == 0 {
+            return Err(ProberError::Protocol("Invalid SWO capture ID".into()));
         }
         if self.swo_start_uncertain && op != 0 {
             return Err(ProberError::Protocol(
@@ -94,18 +130,6 @@ impl Session {
         }
         if op >= 2 && self.swo_capture_id.is_some_and(|active| active != arg) {
             return Err(ProberError::Protocol("SWO capture ID mismatch".into()));
-        }
-        if let SwoCommand::Start { .. } = command {
-            if self.swo_capture_id.is_some() {
-                return Err(ProberError::Protocol("SWO capture already active".into()));
-            }
-            if self.arm_native.link == Some(probex_proto::NativeDebugTransport::ArmJtag)
-                || matches!(self.configured_transport, Some((1 | 2 | 4, _)))
-            {
-                return Err(ProberError::Protocol(
-                    "Release JTAG before starting SWO".into(),
-                ));
-            }
         }
         let mut request = [SWO, op, 0, 0, 0, 0];
         request[2..].copy_from_slice(&arg.to_le_bytes());
@@ -201,19 +225,11 @@ impl Session {
         baud: u32,
         receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
     ) -> Result<Option<SwoReport>, ProberError> {
-        if !(10_000..=8_000_000).contains(&baud) {
-            return Err(ProberError::Protocol("Invalid SWO baud".into()));
-        }
-        let Some(caps) = self.arm_swo_capabilities()? else {
+        self.require_initialized()?;
+        if Self::optional_caps(self.check_swo_start(baud))?.is_none() {
             return Ok(None);
-        };
-        if caps.state != 0 || baud > caps.baud {
-            return Err(ProberError::Protocol(format!(
-                "SWO busy or baud exceeds probe maximum {}",
-                caps.baud
-            )));
         }
-        let start = self.arm_swo(SwoCommand::Start { baud })?;
+        let start = self.exchange_swo(SwoCommand::Start { baud })?;
         self.finish_swo(start, baud, receive).map(Some)
     }
 

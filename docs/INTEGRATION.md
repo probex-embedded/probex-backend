@@ -164,7 +164,21 @@ Call `Session::arm_swo_capabilities()` on demand. Unsupported or unavailable
 firmware returns `Ok(None)`. Other errors, including a busy CDC port, are
 reported to the caller. Never infer support from a firmware version or model.
 
-`Session::stream_swo(baud, receive)` receives passive UART/NRZ at 10,000–8,000,000 baud.
+Both `Session::arm_swo(SwoCommand::Start { baud })` and
+`Session::stream_swo(baud, receive)` query live CAPS before each eligible START.
+Rates below 10,000 baud fail locally. A busy receiver or a request above
+`caps.baud` fails before START. A separate UI query is advisory. Do not reuse
+its state across attempts. Only the streaming API maps unsupported or unavailable
+CAPS to `Ok(None)`. A refusal of START itself is always an error.
+
+SWO v1 reports only an upper bound. For example, a receiver may accept
+10,000–8,000,000 baud and a discrete 50,000,000 baud mode while rejecting
+20,000,000 baud. The backend requests the exact rate once and propagates
+firmware refusal without probing other rates, clamping or retrying. Use the
+actual baud returned by START. A caller using individual commands owns the
+capture until RELEASE, even if it cannot use the returned rate.
+
+For passive NRZ streaming, use `Session::stream_swo(baud, receive)`.
 Keep the session exclusive. Stream chunks directly to storage and use one
 `ItmDecoder` per recording for a live preview. Return `Ok(true)` to continue,
 `Ok(false)` to stop (including on empty reads), or an I/O error to abort.

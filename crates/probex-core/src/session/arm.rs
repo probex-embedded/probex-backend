@@ -1877,7 +1877,6 @@ mod tests {
             }
             frames.extend([swo_frame(5, 0, 4, 0, &[]), swo_frame(0, 0, 0, 0, &[])]);
             let mut session = swo_session(frames);
-            session.arm_swo_capabilities().unwrap();
             let start = session
                 .arm_swo(crate::SwoCommand::Start { baud: 2_000_000 })
                 .unwrap();
@@ -1902,7 +1901,16 @@ mod tests {
     fn swo_keeps_capture_id_error_flags_and_raw_bytes_until_release() {
         use crate::SwoCommand::*;
         let mut frames = vec![vec![0x11, 1], vec![0x11, FirmwareStatus::Busy as u8]];
-        for (op, state) in [(0, 0), (1, 1), (3, 1), (4, 2), (2, 2), (5, 0), (2, 2)] {
+        for (op, state) in [
+            (0, 0),
+            (0, 0),
+            (1, 1),
+            (3, 1),
+            (4, 2),
+            (2, 2),
+            (5, 0),
+            (2, 2),
+        ] {
             let mut frame = vec![0x11, 0, 1, op, 7, state];
             for word in [42u32, 2_000_000, 123, 0, 8192] {
                 frame.extend(word.to_le_bytes());
