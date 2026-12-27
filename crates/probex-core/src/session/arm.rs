@@ -140,7 +140,7 @@ pub struct ArmCoreStatus {
 }
 
 impl ArmCoreStatus {
-    pub(super) fn from_dhcsr(dhcsr: u32, dfsr: u32) -> Self {
+    pub fn from_dhcsr(dhcsr: u32, dfsr: u32) -> Self {
         Self {
             dhcsr,
             dfsr,

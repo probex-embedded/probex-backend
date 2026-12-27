@@ -37,6 +37,14 @@ fn applies(node: Node<'_, '_>, processor: Option<&str>) -> bool {
     node.attribute("Pname").is_none_or(|p| Some(p) == processor)
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Selector {
+    #[default]
+    Implicit,
+    Legacy,
+    AccessPortId,
+}
+
 #[derive(Default)]
 struct Sequences<'a, 'input> {
     entries: BTreeMap<&'a str, Node<'a, 'input>>,
@@ -47,14 +55,73 @@ struct Sequences<'a, 'input> {
     ap: u32,
     apid: u32,
     uses_apid: bool,
+    v2: bool,
+    selector: Selector,
     swj: bool,
     reset: Option<&'a str>,
 }
 
 pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Option<String>, String> {
+    describe(levels, processor).script
+}
+
+pub(crate) struct Description {
+    pub script: Result<Option<String>, String>,
+    pub apv2: Option<crate::apv2::Mapping>,
+    pub selector: Option<u32>,
+}
+
+pub(crate) fn describe(levels: &[Node<'_, '_>], processor: Option<&str>) -> Description {
+    use crate::apv2::{Mapping, Route};
+    let context = match collect(levels, processor) {
+        Ok(c) => c,
+        Err(e) => {
+            let v2 = levels.iter().any(|l| {
+                l.children()
+                    .any(|n| n.has_tag_name("accessportV2") && applies(n, processor))
+            });
+            return Description {
+                script: Err(e.clone()),
+                apv2: v2.then_some(Mapping::Direct(Err(e))),
+                selector: None,
+            };
+        }
+    };
+    let selected = context.default_port();
+    let mapping = match selected {
+        Some(&(dp, base, 6)) => {
+            let route = if context.dp != 0 || context.ap > u32::from(u8::MAX) {
+                Err("Unsupported DFP debug port or logical AP selector".into())
+            } else {
+                Route::direct(dp, base)
+            };
+            Some(Mapping::Direct(route))
+        }
+        None if context.v2 && context.selector == Selector::AccessPortId => Some(Mapping::Direct(
+            Err("Unresolved or nested DFP access port".into()),
+        )),
+        _ => None,
+    };
+    let script = if context.entries.is_empty() && !matches!(selected, Some((_, _, 6))) {
+        Ok(None)
+    } else {
+        context.source().map(Some)
+    };
+    Description {
+        script,
+        apv2: mapping,
+        selector: Some(context.ap),
+    }
+}
+
+fn collect<'a, 'input>(
+    levels: &[Node<'a, 'input>],
+    processor: Option<&str>,
+) -> Result<Sequences<'a, 'input>, String> {
     let mut context = Sequences::default();
     for level in levels.iter().rev() {
         for specific in [false, true] {
+            let mut seen = BTreeSet::new();
             for node in level
                 .children()
                 .filter(|node| node.is_element() && applies(*node, processor))
@@ -107,11 +174,20 @@ pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Optio
                                 *value = number(raw)?;
                             }
                         }
+                        if node.has_attribute("__apid") {
+                            context.selector = Selector::AccessPortId;
+                        } else if node.has_attribute("__ap") {
+                            context.selector = Selector::Legacy;
+                        }
                         context.uses_apid |= node.attribute("__apid").is_some();
                     }
                     "accessportV1" | "accessportV2" => {
+                        context.v2 |= node.has_tag_name("accessportV2");
                         context.uses_apid = true;
                         if let Some(id) = node.attribute("__apid") {
+                            if !seen.insert(number(id)?) && context.v2 {
+                                return Err("Ambiguous DFP access port ID".into());
+                            }
                             let dp = number(node.attribute("__dp").unwrap_or("0"))?;
                             if node.has_tag_name("accessportV1") {
                                 let index = number(
@@ -125,6 +201,8 @@ pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Optio
                                     node.attribute("address").ok_or("DFP APv2 has no address")?,
                                 )?;
                                 context.aps.insert(number(id)?, (dp, address, 6));
+                            } else {
+                                context.aps.remove(&number(id)?);
                             }
                         }
                     }
@@ -133,13 +211,27 @@ pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Optio
             }
         }
     }
-    if context.entries.is_empty() {
-        return Ok(None);
+    // Resolve once after applying processor overrides. APv1 uses the index
+    // from the referenced entry. APv2 keeps the logical selector separate
+    // from its component address. A legacy selector never implies APID 0.
+    if context.selector == Selector::Legacy {
+        context.uses_apid = false;
+    } else if let Some(&(_, index, 5)) = context.default_port() {
+        context.ap = u32::try_from(index).map_err(|_| "Invalid APv1 index")?;
     }
-    context.source().map(Some)
+    Ok(context)
 }
 
 impl Sequences<'_, '_> {
+    // An explicit legacy __ap must not accidentally bind an unrelated APID 0.
+    fn default_port(&self) -> Option<&(u32, u64, u8)> {
+        if self.selector == Selector::Legacy {
+            None
+        } else {
+            self.aps.get(&self.apid)
+        }
+    }
+
     fn source(&self) -> Result<String, String> {
         let mut out = String::from("// Generated from the CMSIS Device Family Pack.\n");
         let protocol = if self.swj { 0x10002 } else { 2 };
@@ -184,8 +276,7 @@ impl Sequences<'_, '_> {
         let chain =
             self.jtag_ports.len() > 1 || self.jtag_ports.values().any(|(index, _)| *index != 0);
         let default_ap = self
-            .aps
-            .get(&self.apid)
+            .default_port()
             .copied()
             .filter(|(_, _, arch)| *arch == 6);
         if chain || self.dp != 0 || default_ap.is_some() {
@@ -654,7 +745,7 @@ impl Sequences<'_, '_> {
     }
 }
 
-fn parse_u64(text: &str) -> Result<u64, String> {
+pub(crate) fn parse_u64(text: &str) -> Result<u64, String> {
     let text = text.trim();
     text.strip_prefix("0x")
         .or_else(|| text.strip_prefix("0X"))
@@ -759,7 +850,7 @@ mod tests {
             match name {
                 "PROBEX_DFP_Connection" => Ok(self.connection),
                 "PROBEX_DFP_Protocol" => Ok(args[0]),
-                "PROBEX_DFP_Access" => {
+                "PROBEX_DFP_Access" | "PROBEX_DFP_AccessEx" => {
                     self.writes.push(args.to_vec());
                     Ok(0)
                 }
@@ -774,6 +865,37 @@ mod tests {
         fn report(&mut self, message: &str, _: Option<u32>) -> Result<(), String> {
             self.messages.push(message.into());
             Ok(())
+        }
+    }
+
+    #[test]
+    fn mixed_port_scripts_use_the_resolved_address_and_architecture() {
+        let doc = Document::parse(r#"<device>
+          <accessportV1 __apid="4" index="7"/>
+          <accessportV2 __apid="0" address="0x100003000"/>
+          <debug __ap="1"/>
+          <debug Pname="a" __apid="4"/>
+          <debug Pname="b" __apid="0" __ap="3"/>
+          <sequences><sequence name="DebugCoreStart"><block>WriteAP(4, 42);</block></sequence></sequences>
+        </device>"#).unwrap();
+        for (name, expected) in [
+            ("a", vec![3, 0, 7, 5, 0, 4, 42]),
+            ("b", vec![3, 0, 0x1_0000_3000, 6, 0, 4, 42]),
+            ("c", vec![3, 0, 1, 0, 4, 42]),
+        ] {
+            let source = convert(&[doc.root_element()], Some(name)).unwrap().unwrap();
+            let mut target = Target {
+                connection: 1,
+                writes: Vec::new(),
+                messages: Vec::new(),
+                clock: 0,
+            };
+            Script::parse(&source)
+                .unwrap()
+                .program
+                .run("SetupTarget", &mut target)
+                .unwrap();
+            assert_eq!(target.writes, [expected], "{name}");
         }
     }
 

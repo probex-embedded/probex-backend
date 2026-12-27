@@ -7,6 +7,19 @@ The backend checks both core identities, halts core 1 for the ROM transaction
 and resumes it only if it was running or sleeping. A previously halted core
 stays halted. On a transport failure inspect both cores before resuming.
 
+Core 0 and core 1 use ADIv6 MEM-AP addresses `0x2000` and `0x4000`.
+Use `--device Pico2-RP2350` for CLI debug commands as well as Flash.
+A bare `--ap 0` still selects legacy APSEL. The loader uses core 0 and
+checks the chip signature and both SIO core IDs. Use firmware supporting
+extended DAP batches. The optional SRAM block read is not required.
+
+For MCP, open an `arm_swd` session with `board` set to `Pico2-RP2350`.
+Use logical `ap` 0 or 1 for status, halt, step, resume, register dumps,
+register batches and memory reads and writes. Explicit `apv2_*` actions
+still take a physical `apv2_base`. A stop guard that the APv2 command
+cannot enforce is rejected before dispatch. Failed writes can be partial.
+Read back the affected area before deciding whether to retry.
+
 Use a Cortex-enabled probex-cli with the bundled catalog. In Insight select
 Secure and AP0. GDBServer accepts the same device name with --device and
 MCP accepts it as the device argument to probex_flash in a cortex-m-bundled
@@ -16,7 +29,7 @@ build.
 probe() {
   probex-cli --probe "$PROBE" --daemon off --non-interactive --transport swd --clock-hz 20000000 "$@"
 }
-probe --ap 0 halt
+probe --device Pico2-RP2350 --ap 0 halt
 probe --ap 0 --device Pico2-RP2350 flash "$IMAGE" --base "$ADDRESS" --dry-run
 ```
 
@@ -49,6 +62,9 @@ cmp /tmp/pico2/Pico2.FLM assets/rp2350/Pico2.FLM
 ```
 
 ## Destructive HIL test
+
+The following historical comparison script requires a probe supporting
+legacy AP aliases. Do not use that script on an APv2-only link.
 
 Only use a board with four disposable blank sectors at 0x10200000 through
 0x10203fff. For the older baseline halt both cores explicitly with
