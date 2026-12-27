@@ -130,6 +130,7 @@ fn swd_can_read_during_swo_but_jtag_must_wait_for_release() {
             p.swo(2, 1, 0, 0, b"AB");
             p.swo(4, 2, 2, 0, &[]);
             p.swo(5, 0, 2, 0, &[]);
+            p.exchange(3, 2, &read, 0, &dpidr);
             p.exchange(0, 0x23, &[], 0, &[]);
             let mut attach = clk.to_vec();
             attach.extend([0; 4]);
@@ -169,6 +170,12 @@ fn swd_can_read_during_swo_but_jtag_must_wait_for_release() {
             assert!(s.release_transport().is_err());
             s.arm_swo(Release { id }).unwrap();
             assert_eq!(s.swo_capture_id(), None);
+            assert_eq!(
+                s.arm_dap_transfer(BAUD, false, true, 0, false, false, 0)
+                    .unwrap()
+                    .data,
+                Some(dp.dpidr)
+            );
             s.release_transport().unwrap();
             s.arm_jtag_attach(BAUD, 0).unwrap();
             assert!(s.arm_swo_capabilities().unwrap().is_some());
@@ -222,4 +229,42 @@ fn configured_jtag_blocks_start_without_reconfiguring_the_probe() {
             },
         );
     }
+}
+
+#[test]
+fn refused_swo_start_preserves_swd_without_reset_or_replay() {
+    run(
+        |p| {
+            let clk = BAUD.to_le_bytes();
+            let dpidr = [1, 0, 0, 0, 0x77, 0x14, 0xa0, 0x2b];
+            p.exchange(3, 1, &clk, 0, &dpidr);
+            p.swo(0, 0, 0, 0, &[]);
+            let mut start = vec![1];
+            start.extend(clk);
+            p.exchange(3, 0x11, &start, FirmwareStatus::ResourceConflict as u8, &[]);
+            let mut read = clk.to_vec();
+            read.extend([2, 0, 0, 0]);
+            p.exchange(3, 2, &read, 0, &dpidr);
+            p.exchange(0, 0x23, &[], 0, &[]);
+        },
+        |s| {
+            let dp = s.arm_swd_probe(BAUD).unwrap();
+            assert!(matches!(
+                s.stream_swo(BAUD, |_| unreachable!()),
+                Err(ProberError::FirmwareError {
+                    status: FirmwareStatus::ResourceConflict,
+                    ..
+                })
+            ));
+            assert!(!s.swo_start_uncertain());
+            assert_eq!(s.swo_capture_id(), None);
+            assert_eq!(
+                s.arm_dap_transfer(BAUD, false, true, 0, false, false, 0)
+                    .unwrap()
+                    .data,
+                Some(dp.dpidr)
+            );
+            s.release_transport().unwrap();
+        },
+    );
 }

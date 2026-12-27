@@ -127,6 +127,7 @@ impl Session {
                             | FirmwareStatus::Unavailable
                             | FirmwareStatus::InvalidArgument
                             | FirmwareStatus::NotConfigured
+                            | FirmwareStatus::ResourceConflict
                     )
                 ) {
                     self.swo_start_uncertain = false;
