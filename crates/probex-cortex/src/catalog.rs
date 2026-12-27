@@ -3227,7 +3227,11 @@ fn parse_pdsc(
             };
             // Secondary processors may provide only debug sequences. Keep them
             // available for explicit debug selection without inventing a bank.
-            let (script, apv2) = super::dfp::describe(&levels, processor);
+            let super::dfp::Description {
+                script,
+                apv2,
+                selector,
+            } = super::dfp::describe(&levels, processor);
             if inventory
                 || !banks.is_empty()
                 || !dfp_flash.is_empty()
@@ -3256,6 +3260,11 @@ fn parse_pdsc(
                         }
                     }
                 }
+                let selector = selector
+                    .or_else(|| inherited("debug", "__ap").and_then(|value| number(value).ok()))
+                    .unwrap_or(0);
+                let ap = u8::try_from(selector)
+                    .map_err(|_| format!("Invalid logical AP selector for {name}"))?;
                 devices.push(Device {
                     vendor: vendor.to_owned(),
                     family: family.to_owned(),
@@ -3300,10 +3309,7 @@ fn parse_pdsc(
                         .collect(),
                     dfp_flash,
                     dfp_flash_error,
-                    ap: inherited("debug", "__ap")
-                        .and_then(|value| number(value).ok())
-                        .and_then(|value| u8::try_from(value).ok())
-                        .unwrap_or(0),
+                    ap,
                     banks,
                 });
             }
@@ -4013,4 +4019,43 @@ fn bundled_script_and_apv2_route_survive_bank_merge_in_either_order() {
         assert_eq!(device.debug_route(7).unwrap().unwrap().base, 0x1_0000_3000);
         assert!(device.debug_route(0).is_err());
     }
+}
+
+#[test]
+fn mixed_port_selectors_follow_the_selected_processor() {
+    let implicit = parse_xml(
+        br#"<package><devices><device Dname="Implicit">
+      <processor Dcore="Cortex-M4"/>
+      <accessportV1 __apid="0" index="5"/>
+    </device></devices></package>"#,
+    )
+    .unwrap();
+    assert_eq!(parse_pdsc(&implicit, true, true).unwrap()[0].ap, 5);
+
+    let doc = parse_xml(
+        br#"<package><devices><family Dfamily="Mix" Dvendor="Example:1">
+      <accessportV1 __apid="4" index="7"/>
+      <accessportV2 __apid="99" address="0x100003000"/>
+      <device Dname="Mixed">
+        <processor Pname="a" Dcore="Cortex-M4"/>
+        <processor Pname="b" Dcore="Cortex-M33"/>
+        <processor Pname="c" Dcore="Cortex-M3"/>
+        <debug __ap="1"/>
+        <debug Pname="a" __apid="4"/>
+        <debug Pname="b" __apid="99" __ap="3"/>
+      </device>
+    </family></devices></package>"#,
+    )
+    .unwrap();
+    let devices = parse_pdsc(&doc, true, true).unwrap();
+    assert_eq!(devices.len(), 3);
+    assert_eq!(devices[0].ap, 7);
+    assert!(devices[0].debug_route(7).unwrap().is_none());
+    assert_eq!(devices[1].ap, 3);
+    assert_eq!(
+        devices[1].debug_route(3).unwrap().unwrap().base,
+        0x1_0000_3000
+    );
+    assert_eq!(devices[2].ap, 1);
+    assert!(devices[2].debug_route(1).unwrap().is_none());
 }

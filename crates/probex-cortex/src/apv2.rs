@@ -204,7 +204,7 @@ mod tests {
 
     fn route(xml: &str, processor: Option<&str>) -> Option<Result<Route, String>> {
         let doc = roxmltree::Document::parse(xml).unwrap();
-        let (_, route) = crate::dfp::describe(&[doc.root_element()], processor);
+        let route = crate::dfp::describe(&[doc.root_element()], processor).apv2;
         route.map(|mapping| match mapping {
             Mapping::Direct(r) => r,
             Mapping::Board => panic!("Untrusted guard"),

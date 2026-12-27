@@ -37,6 +37,14 @@ fn applies(node: Node<'_, '_>, processor: Option<&str>) -> bool {
     node.attribute("Pname").is_none_or(|p| Some(p) == processor)
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Selector {
+    #[default]
+    Implicit,
+    Legacy,
+    AccessPortId,
+}
+
 #[derive(Default)]
 struct Sequences<'a, 'input> {
     entries: BTreeMap<&'a str, Node<'a, 'input>>,
@@ -48,17 +56,20 @@ struct Sequences<'a, 'input> {
     apid: u32,
     uses_apid: bool,
     v2: bool,
-    explicit_id: bool,
-    legacy_selector: bool,
+    selector: Selector,
     swj: bool,
     reset: Option<&'a str>,
 }
 
 pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Option<String>, String> {
-    describe(levels, processor).0
+    describe(levels, processor).script
 }
 
-type Description = (Result<Option<String>, String>, Option<crate::apv2::Mapping>);
+pub(crate) struct Description {
+    pub script: Result<Option<String>, String>,
+    pub apv2: Option<crate::apv2::Mapping>,
+    pub selector: Option<u32>,
+}
 
 pub(crate) fn describe(levels: &[Node<'_, '_>], processor: Option<&str>) -> Description {
     use crate::apv2::{Mapping, Route};
@@ -69,7 +80,11 @@ pub(crate) fn describe(levels: &[Node<'_, '_>], processor: Option<&str>) -> Desc
                 l.children()
                     .any(|n| n.has_tag_name("accessportV2") && applies(n, processor))
             });
-            return (Err(e.clone()), v2.then_some(Mapping::Direct(Err(e))));
+            return Description {
+                script: Err(e.clone()),
+                apv2: v2.then_some(Mapping::Direct(Err(e))),
+                selector: None,
+            };
         }
     };
     let selected = context.default_port();
@@ -82,9 +97,9 @@ pub(crate) fn describe(levels: &[Node<'_, '_>], processor: Option<&str>) -> Desc
             };
             Some(Mapping::Direct(route))
         }
-        None if context.v2 && context.explicit_id => Some(Mapping::Direct(Err(
-            "Unresolved or nested DFP access port".into(),
-        ))),
+        None if context.v2 && context.selector == Selector::AccessPortId => Some(Mapping::Direct(
+            Err("Unresolved or nested DFP access port".into()),
+        )),
         _ => None,
     };
     let script = if context.entries.is_empty() && !matches!(selected, Some((_, _, 6))) {
@@ -92,7 +107,11 @@ pub(crate) fn describe(levels: &[Node<'_, '_>], processor: Option<&str>) -> Desc
     } else {
         context.source().map(Some)
     };
-    (script, mapping)
+    Description {
+        script,
+        apv2: mapping,
+        selector: Some(context.ap),
+    }
 }
 
 fn collect<'a, 'input>(
@@ -155,9 +174,10 @@ fn collect<'a, 'input>(
                                 *value = number(raw)?;
                             }
                         }
-                        if node.has_attribute("__ap") || node.has_attribute("__apid") {
-                            context.explicit_id = node.has_attribute("__apid");
-                            context.legacy_selector = !context.explicit_id;
+                        if node.has_attribute("__apid") {
+                            context.selector = Selector::AccessPortId;
+                        } else if node.has_attribute("__ap") {
+                            context.selector = Selector::Legacy;
                         }
                         context.uses_apid |= node.attribute("__apid").is_some();
                     }
@@ -191,13 +211,21 @@ fn collect<'a, 'input>(
             }
         }
     }
+    // Resolve once after applying processor overrides. APv1 uses the index
+    // from the referenced entry. APv2 keeps the logical selector separate
+    // from its component address. A legacy selector never implies APID 0.
+    if context.selector == Selector::Legacy {
+        context.uses_apid = false;
+    } else if let Some(&(_, index, 5)) = context.default_port() {
+        context.ap = u32::try_from(index).map_err(|_| "Invalid APv1 index")?;
+    }
     Ok(context)
 }
 
 impl Sequences<'_, '_> {
     // An explicit legacy __ap must not accidentally bind an unrelated APID 0.
     fn default_port(&self) -> Option<&(u32, u64, u8)> {
-        if self.legacy_selector {
+        if self.selector == Selector::Legacy {
             None
         } else {
             self.aps.get(&self.apid)
@@ -822,7 +850,7 @@ mod tests {
             match name {
                 "PROBEX_DFP_Connection" => Ok(self.connection),
                 "PROBEX_DFP_Protocol" => Ok(args[0]),
-                "PROBEX_DFP_Access" => {
+                "PROBEX_DFP_Access" | "PROBEX_DFP_AccessEx" => {
                     self.writes.push(args.to_vec());
                     Ok(0)
                 }
@@ -837,6 +865,37 @@ mod tests {
         fn report(&mut self, message: &str, _: Option<u32>) -> Result<(), String> {
             self.messages.push(message.into());
             Ok(())
+        }
+    }
+
+    #[test]
+    fn mixed_port_scripts_use_the_resolved_address_and_architecture() {
+        let doc = Document::parse(r#"<device>
+          <accessportV1 __apid="4" index="7"/>
+          <accessportV2 __apid="0" address="0x100003000"/>
+          <debug __ap="1"/>
+          <debug Pname="a" __apid="4"/>
+          <debug Pname="b" __apid="0" __ap="3"/>
+          <sequences><sequence name="DebugCoreStart"><block>WriteAP(4, 42);</block></sequence></sequences>
+        </device>"#).unwrap();
+        for (name, expected) in [
+            ("a", vec![3, 0, 7, 5, 0, 4, 42]),
+            ("b", vec![3, 0, 0x1_0000_3000, 6, 0, 4, 42]),
+            ("c", vec![3, 0, 1, 0, 4, 42]),
+        ] {
+            let source = convert(&[doc.root_element()], Some(name)).unwrap().unwrap();
+            let mut target = Target {
+                connection: 1,
+                writes: Vec::new(),
+                messages: Vec::new(),
+                clock: 0,
+            };
+            Script::parse(&source)
+                .unwrap()
+                .program
+                .run("SetupTarget", &mut target)
+                .unwrap();
+            assert_eq!(target.writes, [expected], "{name}");
         }
     }
 
