@@ -227,6 +227,42 @@ clock uses divisor 15 (ACPR 14). A 100 MHz clock has no suitable divisor.
 An individual START still owns the receiver if later planning fails. Release
 it using the same session.
 
+### STM32F103ZE target planning
+
+`probex_core::swo_target` computes register changes only. The caller must
+verify STM32F103ZE (Cortex-M3, device 0x414, 512 KiB), SWD AP0, the live
+session, write permission, explicit PB3 availability and an independently
+provided trace clock. Use passive capture if any precondition is unknown.
+Do not halt the core or change RCC, AFIO, DWT, TPR or the ITM lock.
+
+1. Preview `plan_baud(request)` with no actual rate. Use a positive clock
+   up to 72 MHz and an inclusive divisor limit up to 8192. Confirm the scope
+   of the changes before starting the receiver. Recheck with the actual
+   START rate before any target write. A different divisor is refused.
+2. Use `trace_gate(demcr)` for the optional DEMCR.TRCENA edit. Do not trust
+   TPIU zeros with the gate closed. Verify the gate, then read a fresh
+   `Snapshot` and call `plan(request, snapshot)`. Failure at this point still
+   requires undoing any gate edit. An external DAP may report LSR zero.
+   Always verify writes and refuse a locked ITM.
+3. Apply only the returned edits, in order, on the same target. Check the
+   preimage before each write and record the attempt before sending it.
+   Re-read the owned bits after each write. The last edit enables ITM with
+   a nonzero trace bus ID. The application must emit privileged or otherwise
+   permitted port 0 stimuli. Setup does not grant unprivileged access.
+4. On failure or stop, walk the attempted edits in reverse, including the
+   separate gate last. Call `restore(&edit, current, retain_trace)` with a
+   fresh read. Skip unchanged values, never overwrite a conflict and never
+   replay a snapshot after reconnect. Preserve TRCENA when shared. Coordinate
+   STOP, drain and RELEASE with the receiver owner even when setup fails.
+
+With 72 MHz and 2 Mbaud the divisor is 36 and ACPR is 35. A snapshot with
+`demcr=0x01000000`, `devid=0x800` and all other words zero produces
+DBGMCU_CR=0x20, TPIU_ACPR=35, TPIU_SPPR=2, ITM_TER=1 and ITM_TCR=0x10001.
+An already bypassed formatter needs no edit. The TCR BUSY bit is never owned.
+
+Register references include [ST RM0008, sections on DBGMCU and the TPIU](https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1108)
+and [Arm CMSIS Cortex-M3 definitions](https://github.com/ARM-software/CMSIS_6/blob/main/CMSIS/Core/Include/core_cm3.h).
+
 ### Selecting a link in Host Tools and Insight
 
 Check the **selected mode** as well as the probe's advertised capabilities.

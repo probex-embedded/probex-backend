@@ -16,6 +16,7 @@ mod periodic_region;
 mod protocol;
 mod session;
 pub mod swo_baud;
+pub mod swo_target;
 pub use session::{
     ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport, ItmDecoder, SwoCommand,
     SwoReply, SwoReport,
