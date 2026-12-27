@@ -186,6 +186,23 @@ The callback still receives the frozen tail after stop. Only a successful
 report confirms continuity and release. The receiver checks actual baud
 (2% tolerance), flags, wrapping 32-bit wire offsets and tail length.
 
+### Planning SWO rates without I/O
+
+Use `probex_core::swo_baud::plan(Request)` with the requested baud and the
+current CAPS maximum. Omit both target fields for passive reception. For a
+known trace clock supply `trace_clock_hz` and the inclusive `max_divisor`
+together. Neither the CPU clock nor the SWD clock implies the trace clock.
+The result preserves the request and leaves unknown rates unset. Planning
+does not authorize target writes or guarantee firmware accepts a rate.
+
+Supply `actual_baud` from START to recheck the plan before any target setup.
+The closest feasible clock/divisor rate and the receiver must each be within
+2% of the request. The receiver must also be within 2% of the exact target
+rate. Only the returned `target_baud` is rounded. At 8 Mbaud a 120 MHz trace
+clock uses divisor 15 (ACPR 14). A 100 MHz clock has no suitable divisor.
+An individual START still owns the receiver if later planning fails. Release
+it using the same session.
+
 ### Selecting a link in Host Tools and Insight
 
 Check the **selected mode** as well as the probe's advertised capabilities.

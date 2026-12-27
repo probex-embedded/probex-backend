@@ -2,7 +2,7 @@
 //! Passive NRZ reception over the ARM tunnel. The receiver can be UART or PLB.
 //! STOP freezes the buffer. RELEASE returns the receiver and shared pins.
 use super::{arm::check_arm_basic, FirmwareStatus, ProberError, Session};
-use crate::protocol::TUNNEL_ARM;
+use crate::{protocol::TUNNEL_ARM, swo_baud};
 
 const SWO: u8 = 0x11;
 const HEADER: usize = 24;
@@ -85,7 +85,7 @@ impl Session {
     }
 
     fn check_swo_start(&mut self, baud: u32) -> Result<(), ProberError> {
-        if baud < 10_000 {
+        if baud < swo_baud::MIN_BAUD {
             return Err(ProberError::Protocol("Invalid SWO baud".into()));
         }
         self.require_swo_released()?;
@@ -102,13 +102,7 @@ impl Session {
         if caps.state != 0 {
             return Err(ProberError::Protocol("SWO receiver busy".into()));
         }
-        if baud > caps.baud {
-            return Err(ProberError::Protocol(format!(
-                "SWO baud {baud} exceeds probe maximum {}",
-                caps.baud
-            )));
-        }
-        Ok(())
+        swo_baud::check_request(baud, caps.baud).map_err(ProberError::Protocol)
     }
 
     fn exchange_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
@@ -278,11 +272,7 @@ fn record(
         Ok(())
     };
     check(&start, 0, 1)?;
-    if start.baud.abs_diff(requested) > requested / 50 {
-        return Err(ProberError::Protocol(
-            "SWO actual baud differs by more than 2%".into(),
-        ));
-    }
+    swo_baud::check_actual(requested, start.baud).map_err(ProberError::Protocol)?;
     let mut tail = None;
     loop {
         let reply = send(Read { id })?;

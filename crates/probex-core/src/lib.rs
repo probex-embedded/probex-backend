@@ -15,6 +15,7 @@ pub use probex_flash_meta::flash_map;
 mod periodic_region;
 mod protocol;
 mod session;
+pub mod swo_baud;
 pub use session::{
     ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport, ItmDecoder, SwoCommand,
     SwoReply, SwoReport,
