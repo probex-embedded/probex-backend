@@ -6,6 +6,69 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const MIN_BAUD: u32 = 10_000;
 
+/// Complete set of requestable NRZ rates from a v1 RATES descriptor.
+/// START still determines the actual receiver baud.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rates {
+    pub min_baud: u32,
+    pub max_baud: u32,
+    /// Zero denotes a discrete-only receiver.
+    pub continuous_max_baud: u32,
+    pub discrete_bauds: Vec<u32>,
+}
+
+impl Rates {
+    /// Whether a validated descriptor admits a START request at this baud.
+    pub fn supports(&self, baud: u32) -> bool {
+        (self.min_baud..=self.continuous_max_baud).contains(&baud)
+            || self.discrete_bauds.binary_search(&baud).is_ok()
+    }
+}
+
+/// Decode the standalone RATES body, excluding the tunnel opcode and status.
+/// The maximum must match CAPS from the same session.
+pub fn parse_rates(body: &[u8], max_baud: u32) -> Result<Rates, String> {
+    if body.len() < 16 || body[..3] != [1, 6, 1] {
+        return Err("Invalid SWO RATES header or encoding".into());
+    }
+    let count = usize::from(body[3]);
+    if count > 32 || body.len() != 16 + 4 * count {
+        return Err("Invalid SWO RATES count or length".into());
+    }
+    let word = |i| u32::from_le_bytes(body[i..i + 4].try_into().unwrap());
+    let min_baud = word(4);
+    let continuous_max_baud = word(12);
+    let range = min_baud..=max_baud;
+    if min_baud < MIN_BAUD
+        || min_baud > max_baud
+        || word(8) != max_baud
+        || (continuous_max_baud != 0 && !range.contains(&continuous_max_baud))
+    {
+        return Err("Invalid SWO RATES bounds or CAPS mismatch".into());
+    }
+    let mut discrete_bauds = Vec::with_capacity(count);
+    let mut previous = continuous_max_baud;
+    for i in 0..count {
+        let baud = word(16 + i * 4);
+        if baud <= previous || !range.contains(&baud) {
+            return Err("Invalid SWO RATES discrete list".into());
+        }
+        discrete_bauds.push(baud);
+        previous = baud;
+    }
+    if previous != max_baud
+        || (continuous_max_baud == 0 && discrete_bauds.first() != Some(&min_baud))
+    {
+        return Err("Incomplete SWO RATES endpoints".into());
+    }
+    Ok(Rates {
+        min_baud,
+        max_baud,
+        continuous_max_baud,
+        discrete_bauds,
+    })
+}
+
 /// Leave both target fields unset for passive capture. Supply the receiver's
 /// actual rate only when START has reported it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -272,5 +335,85 @@ mod tests {
             .target_baud,
             Some(10_001)
         );
+    }
+}
+
+#[cfg(test)]
+mod rates_tests {
+    use super::*;
+
+    fn descriptor(min: u32, max: u32, continuous: u32, discrete: &[u32]) -> Vec<u8> {
+        let mut bytes = vec![1, 6, 1, discrete.len() as u8];
+        for value in [min, max, continuous].iter().chain(discrete) {
+            bytes.extend(value.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn rates_cover_continuous_mixed_and_discrete_only_receivers() {
+        let max = 50_000_000;
+        let rates = parse_rates(&descriptor(10_000, max, 8_000_000, &[max]), max).unwrap();
+        assert_eq!(
+            serde_json::to_value(&rates).unwrap(),
+            serde_json::json!({
+                "min_baud":10000,"max_baud":max,"continuous_max_baud":8000000,"discrete_bauds":[max]
+            })
+        );
+        for baud in [10_000, 123_456, 8_000_000, max] {
+            assert!(rates.supports(baud));
+        }
+        for baud in [0, 9999, 8_000_001, 20_000_000, max + 1] {
+            assert!(!rates.supports(baud));
+        }
+        assert!(parse_rates(&descriptor(10_000, max, max, &[]), max)
+            .unwrap()
+            .supports(max));
+        let list: Vec<_> = (1..=32).map(|n| n * 10_000).collect();
+        let only = parse_rates(&descriptor(10_000, 320_000, 0, &list), 320_000).unwrap();
+        assert!(only.supports(10_000) && only.supports(320_000));
+        assert!(!only.supports(10_001));
+        assert!(parse_rates(&descriptor(max, max, 0, &[max]), max)
+            .unwrap()
+            .supports(max));
+    }
+
+    #[test]
+    fn rates_reject_invalid_headers_lengths_bounds_and_lists() {
+        let valid = descriptor(10_000, 50_000, 20_000, &[30_000, 50_000]);
+        for len in 0..valid.len() {
+            assert!(parse_rates(&valid[..len], 50_000).is_err());
+        }
+        for i in 0..4 {
+            let mut bad = valid.clone();
+            bad[i] += 1;
+            assert!(parse_rates(&bad, 50_000).is_err());
+        }
+        assert!(parse_rates(&valid, 51_000).is_err());
+        let mut extra = valid;
+        extra.push(0);
+        assert!(parse_rates(&extra, 50_000).is_err());
+        for bad in [
+            descriptor(9999, 50_000, 50_000, &[]),
+            descriptor(60_000, 50_000, 50_000, &[]),
+            descriptor(10_000, 50_000, 9999, &[50_000]),
+            descriptor(10_000, 50_000, 50_001, &[]),
+            descriptor(10_000, 50_000, 0, &[]),
+            descriptor(10_000, 50_000, 0, &[20_000, 50_000]),
+            descriptor(10_000, 50_000, 20_000, &[]),
+            descriptor(10_000, 50_000, 20_000, &[20_000, 50_000]),
+            descriptor(10_000, 50_000, 20_000, &[30_000]),
+            descriptor(10_000, 50_000, 20_000, &[30_000, 30_000, 50_000]),
+            descriptor(10_000, 50_000, 20_000, &[40_000, 30_000, 50_000]),
+            descriptor(10_000, 50_000, 20_000, &[50_001]),
+            descriptor(
+                10_000,
+                50_000,
+                0,
+                &(0..=32).map(|i| 10_000 + i * 1250).collect::<Vec<_>>(),
+            ),
+        ] {
+            assert!(parse_rates(&bad, 50_000).is_err(), "{bad:?}");
+        }
     }
 }

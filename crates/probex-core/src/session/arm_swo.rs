@@ -5,6 +5,7 @@ use super::{arm::check_arm_basic, FirmwareStatus, ProberError, Session};
 use crate::{protocol::TUNNEL_ARM, swo_baud};
 
 const SWO: u8 = 0x11;
+const CAPS_HAS_RATES: u8 = 0x80;
 const HEADER: usize = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,7 @@ pub struct SwoReply {
     /// 0 idle, 1 active, 2 stopped and readable.
     pub state: u8,
     /// Sticky gap, framing and DMA flags (bits 0, 1 and 2).
+    /// Only CAPS uses bit 7 to advertise the separate RATES query.
     pub flags: u8,
     pub data: Vec<u8>,
 }
@@ -60,7 +62,37 @@ impl Session {
 
     /// Old firmware can reject the optional query. Do not hide busy or I/O errors.
     pub fn arm_swo_capabilities(&mut self) -> Result<Option<SwoReply>, ProberError> {
-        Self::optional_caps(self.arm_swo(SwoCommand::Capabilities))
+        Ok(self
+            .arm_swo_capabilities_with_rates()?
+            .map(|(caps, _)| caps))
+    }
+
+    /// Return live CAPS and the complete rate set when advertised.
+    /// Only the initial CAPS refusal means an optional receiver is absent.
+    pub fn arm_swo_capabilities_with_rates(
+        &mut self,
+    ) -> Result<Option<(SwoReply, Option<swo_baud::Rates>)>, ProberError> {
+        let Some(caps) = Self::optional_caps(self.arm_swo(SwoCommand::Capabilities))? else {
+            return Ok(None);
+        };
+        let rates = self.read_swo_rates(&caps)?;
+        Ok(Some((caps, rates)))
+    }
+
+    fn read_swo_rates(&mut self, caps: &SwoReply) -> Result<Option<swo_baud::Rates>, ProberError> {
+        if caps.flags & CAPS_HAS_RATES == 0 {
+            return Ok(None);
+        }
+        let (reply, flags) =
+            self.transport
+                .exchange_instance_with_status(TUNNEL_ARM, 0, &[SWO, 6, 0, 0, 0, 0])?;
+        if flags & 8 != 0 || reply.first() != Some(&SWO) {
+            return Err(ProberError::Protocol("Invalid SWO RATES envelope".into()));
+        }
+        check_arm_basic(SWO, &reply, 2, "SWO RATES query failed")?;
+        swo_baud::parse_rates(&reply[2..], caps.baud)
+            .map(Some)
+            .map_err(ProberError::Protocol)
     }
 
     fn optional_caps<T>(result: Result<T, ProberError>) -> Result<Option<T>, ProberError> {
@@ -79,12 +111,13 @@ impl Session {
     pub fn arm_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
         self.require_initialized()?;
         if let SwoCommand::Start { baud } = command {
-            self.check_swo_start(baud)?;
+            let caps = self.check_swo_start(baud)?;
+            return self.start_swo(baud, &caps);
         }
         self.exchange_swo(command)
     }
 
-    fn check_swo_start(&mut self, baud: u32) -> Result<(), ProberError> {
+    fn check_swo_start(&mut self, baud: u32) -> Result<SwoReply, ProberError> {
         if baud < swo_baud::MIN_BAUD {
             return Err(ProberError::Protocol("Invalid SWO baud".into()));
         }
@@ -96,13 +129,25 @@ impl Session {
                 "Release JTAG before starting SWO".into(),
             ));
         }
-        // v1 reports a ceiling, not a rate table. Only a single START at the
-        // requested rate can confirm a discrete mode. Never probe alternatives.
         let caps = self.exchange_swo(SwoCommand::Capabilities)?;
         if caps.state != 0 {
             return Err(ProberError::Protocol("SWO receiver busy".into()));
         }
-        swo_baud::check_request(baud, caps.baud).map_err(ProberError::Protocol)
+        swo_baud::check_request(baud, caps.baud).map_err(ProberError::Protocol)?;
+        Ok(caps)
+    }
+
+    fn start_swo(&mut self, baud: u32, caps: &SwoReply) -> Result<SwoReply, ProberError> {
+        // Keep RATES errors outside optional_caps: a promised table is mandatory.
+        if self
+            .read_swo_rates(caps)?
+            .is_some_and(|rates| !rates.supports(baud))
+        {
+            return Err(ProberError::Protocol(format!(
+                "Unsupported SWO baud {baud}"
+            )));
+        }
+        self.exchange_swo(SwoCommand::Start { baud })
     }
 
     fn exchange_swo(&mut self, command: SwoCommand) -> Result<SwoReply, ProberError> {
@@ -220,10 +265,10 @@ impl Session {
         receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
     ) -> Result<Option<SwoReport>, ProberError> {
         self.require_initialized()?;
-        if Self::optional_caps(self.check_swo_start(baud))?.is_none() {
+        let Some(caps) = Self::optional_caps(self.check_swo_start(baud))? else {
             return Ok(None);
-        }
-        let start = self.exchange_swo(SwoCommand::Start { baud })?;
+        };
+        let start = self.start_swo(baud, &caps)?;
         self.finish_swo(start, baud, receive).map(Some)
     }
 

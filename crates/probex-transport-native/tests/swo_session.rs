@@ -359,3 +359,75 @@ fn caps_limits_busy_and_discrete_refusals_do_not_replay_start() {
         );
     }
 }
+
+const PLB_BAUD: u32 = 50_000_000;
+
+fn advertised_rates(p: &mut Peer, status: u8, body: &[u8]) {
+    let mut caps = vec![1, 0, 0x80, 0];
+    for word in [0, PLB_BAUD, 0, 0, 8192] {
+        caps.extend(word.to_le_bytes());
+    }
+    p.exchange(3, 0x11, &[0; 5], 0, &caps);
+    p.exchange(3, 0x11, &[6, 0, 0, 0, 0], status, body);
+}
+
+#[test]
+fn advertised_rates_block_holes_before_start_and_allow_the_discrete_endpoint() {
+    run(
+        |p| {
+            let mut rates = vec![1, 6, 1, 1];
+            for word in [10_000, PLB_BAUD, 8_000_000, PLB_BAUD] {
+                rates.extend(word.to_le_bytes());
+            }
+            // Explicit discovery, two rejected holes, then a fresh stream.
+            for _ in 0..4 {
+                advertised_rates(p, 0, &rates);
+            }
+            for (op, state) in [(1, 1), (2, 1), (4, 2), (5, 0)] {
+                p.swo_at(PLB_BAUD, op, state, 0, 0, &[]);
+            }
+            // Same session now reports legacy CAPS: do not cache the table.
+            p.swo_at(PLB_BAUD, 0, 0, 0, 0, &[]);
+            p.swo_at(20_000_000, 1, 1, 0, 0, &[]);
+            p.swo_at(20_000_000, 5, 0, 0, 0, &[]);
+        },
+        |s| {
+            let (caps, rates) = s.arm_swo_capabilities_with_rates().unwrap().unwrap();
+            assert_eq!(caps.baud, PLB_BAUD);
+            assert_eq!(rates.unwrap().discrete_bauds, [PLB_BAUD]);
+            assert!(s.arm_swo(Start { baud: 20_000_000 }).is_err());
+            assert!(s.stream_swo(10_000_000, |_| unreachable!()).is_err());
+            assert!(!s.swo_start_uncertain());
+            let report = s.stream_swo(PLB_BAUD, |_| Ok(false)).unwrap().unwrap();
+            assert_eq!(report.baud, PLB_BAUD);
+            let id = s.arm_swo(Start { baud: 20_000_000 }).unwrap().id;
+            s.arm_swo(Release { id }).unwrap();
+        },
+    );
+}
+
+#[test]
+fn promised_rates_fail_closed_without_taking_ownership() {
+    for status in [
+        FirmwareStatus::UnsupportedOpcode,
+        FirmwareStatus::Unavailable,
+        FirmwareStatus::Busy,
+        FirmwareStatus::Timeout,
+        FirmwareStatus::Ok,
+    ] {
+        run(
+            move |p| {
+                for _ in 0..3 {
+                    advertised_rates(p, status as u8, &[]);
+                }
+            },
+            |s| {
+                assert!(s.arm_swo_capabilities().is_err());
+                assert!(s.stream_swo(BAUD, |_| unreachable!()).is_err());
+                assert!(s.arm_swo(Start { baud: BAUD }).is_err());
+                assert!(!s.swo_start_uncertain());
+                assert_eq!(s.swo_capture_id(), None);
+            },
+        );
+    }
+}

@@ -160,23 +160,47 @@ let profile = store.profile("PartName", None, None, None)?;
 
 ## Optional SWO receiver
 
-Call `Session::arm_swo_capabilities()` on demand. Unsupported or unavailable
-firmware returns `Ok(None)`. Other errors, including a busy CDC port, are
-reported to the caller. Never infer support from a firmware version or model.
+Use `Session::arm_swo_capabilities_with_rates()` for discovery. It returns
+`Ok(None)` for unsupported or unavailable CAPS, `Some((caps, None))` for
+legacy receivers and `Some((caps, Some(rates)))` for receivers with a complete
+rate table. `Session::arm_swo_capabilities()` performs the same validation but
+returns only CAPS. The low-level `arm_swo(SwoCommand::Capabilities)` reads
+just the original 24-byte header. Never infer support from a model or version.
 
 Both `Session::arm_swo(SwoCommand::Start { baud })` and
-`Session::stream_swo(baud, receive)` query live CAPS before each eligible START.
+`Session::stream_swo(baud, receive)` check live CAPS before each eligible START.
 Rates below 10,000 baud fail locally. A busy receiver or a request above
-`caps.baud` fails before START. A separate UI query is advisory. Do not reuse
-its state across attempts. Only the streaming API maps unsupported or unavailable
-CAPS to `Ok(None)`. A refusal of START itself is always an error.
+`caps.baud` fails before START. The streaming API maps unsupported or unavailable
+CAPS to `Ok(None)`. Errors in advertised RATES or START always propagate.
 
-SWO v1 reports only an upper bound. For example, a receiver may accept
-10,000–8,000,000 baud and a discrete 50,000,000 baud mode while rejecting
-20,000,000 baud. The backend requests the exact rate once and propagates
-firmware refusal without probing other rates, clamping or retrying. Use the
-actual baud returned by START. A caller using individual commands owns the
-capture until RELEASE, even if it cannot use the returned rate.
+### Optional SWO RATES query
+
+Only CAPS body byte 2 bit 7 (`0x80`) advertises RATES. This bit is independent
+of the sticky capture error flags. If clear, send no extra query. The legacy
+maximum alone cannot exclude gaps. If set, send the read-only body
+`[6, 0, 0, 0, 0]` on ARM tunnel `0x03`, opcode `0x11`. Decode the successful
+reply with `probex_core::swo_baud::parse_rates(body, caps.baud)`. Pass the
+standalone body without opcode, status or capture header.
+
+| Byte offset | Little-endian field |
+| --- | --- |
+| 0–3 | Four bytes containing version 1, command 6, NRZ encoding 1 and count N (0–32) |
+| 4 | `min_baud` (u32, at least 10,000) |
+| 8 | `max_baud` (u32, must match CAPS) |
+| 12 | `continuous_max_baud` (u32, zero for discrete-only) |
+| 16 | `discrete_bauds` (N strictly increasing u32 values) |
+
+The length must equal 16 + 4N. A nonzero continuous range includes both
+endpoints. Discrete rates must be above that range. The union must cover
+both advertised endpoints. Use `Rates::supports` to check exact membership.
+For example, a receiver can accept 10,000–8,000,000 baud and 50,000,000 baud
+while excluding 20,000,000 baud. A malformed or failed advertised query
+blocks START. No result is reused across attempts.
+
+A permitted rate is requested once without scanning, clamping or retrying.
+The receiver may still reject it or report a different actual baud. A caller
+using individual commands owns the capture until RELEASE, even if it cannot
+use the returned rate.
 
 For passive NRZ streaming, use `Session::stream_swo(baud, receive)`.
 Keep the session exclusive. Stream chunks directly to storage and use one
