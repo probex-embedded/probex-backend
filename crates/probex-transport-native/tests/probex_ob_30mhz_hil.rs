@@ -204,6 +204,114 @@ fn capture(
 #[test]
 #[ignore = "requires ProbeX OB PXOB-8B645F04 on HPM5100EVK"]
 fn probex_ob_30mhz_jtag_200khz_paced_region_dump() -> Result<()> {
+    with_probe(|session, expected| {
+        // Exercise the two pending DMI responses at the smallest batch and
+        // at the frame boundary before starting a continuous stream.
+        for samples in [2, 3, u32::from(SAMPLES_PER_FRAME)] {
+            let batch = capture(session, "batch", samples, expected)?;
+            println!("{batch:?}");
+            check(
+                session.dmi_read(0x38)? & 0x0071_f000 == 0,
+                "SBA still active or errored after a finite batch",
+            )?;
+        }
+        let smoke = capture(session, "smoke-4096", SMOKE_SAMPLES, expected)?;
+        let soak1 = capture(session, "soak-run1", SOAK_SAMPLES, expected)?;
+        let soak2 = capture(session, "soak-run2", SOAK_SAMPLES, expected)?;
+
+        for run in [&smoke, &soak1, &soak2] {
+            println!(
+                "{label}: samples={samples} frames={frames} late={late_frames} \
+                 bad_intervals={bad_intervals} gap_cycles={min_gap}..{max_gap} \
+                 probe_rate={:.6} sets/s wall_s={:.6}",
+                run.probe_rate,
+                run.wall_s,
+                label = run.label,
+                samples = run.samples,
+                frames = run.frames,
+                late_frames = run.late_frames,
+                bad_intervals = run.bad_intervals,
+                min_gap = run.min_gap,
+                max_gap = run.max_gap,
+            );
+        }
+
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "requires ProbeX OB with small-frame cancellation fix on HPM5100EVK"]
+fn ob_continuous_stop_and_restart() -> Result<()> {
+    with_probe(|session, expected| {
+        // Repeat across the frame counter rollover and exercise larger controls.
+        for (size, seconds) in [(60, 2), (120, 2), (240, 2), (480, 2), (60, 2), (60, 21)] {
+            stop_watch(session, expected, size, Duration::from_secs(seconds))?;
+        }
+        capture(session, "restart", SMOKE_SAMPLES, expected)?;
+        Ok(())
+    })
+}
+
+fn stop_watch(session: &mut Session, expected: &[u8], size: u16, duration: Duration) -> Result<()> {
+    // A host-side regression budget for an idle, dedicated USB link. A queued
+    // frame can predate CANCEL, so the tail length is diagnostic only.
+    const STOP_BUDGET: Duration = Duration::from_millis(10);
+    let mut req = request(0);
+    req.samples_per_frame = size;
+    let start = Instant::now();
+    let mut stop = None;
+    let mut elapsed = None;
+    let mut previous = None;
+    let report = session.capture_region_packets(&req, |packet, report| {
+        if packet[6] == probex_core::CANCEL_MEMORY_STREAM {
+            elapsed = stop.map(|t: Instant| t.elapsed());
+            return Ok(false);
+        }
+        let frame = probex_core::RegionFrame::parse(&packet[6..])?;
+        if frame.sets.len() != usize::from(size) || frame.probe_cpu_hz != CPU_HZ || frame.late {
+            return Err(probex_core::ProberError::Protocol(format!(
+                "unexpected watch frame {}",
+                report.frames
+            )));
+        }
+        for set in frame.sets {
+            let bad_gap = previous.is_some_and(|prev| {
+                set.cycles.saturating_sub(prev).abs_diff(PERIOD_CYCLES) > JITTER_CYCLES
+            });
+            if bad_gap || set.bytes != expected {
+                return Err(probex_core::ProberError::Protocol(format!(
+                    "bad watch sample at cycle {}, previous={previous:?} bytes={:02x?}",
+                    set.cycles, set.bytes
+                )));
+            }
+            previous = Some(set.cycles);
+        }
+        if stop.is_none() && start.elapsed() >= duration {
+            stop = Some(Instant::now());
+        }
+        Ok(stop.is_none())
+    })?;
+    let latency = elapsed.ok_or("missing cancellation receipt")?;
+    let requested = report
+        .cancel_requested_at
+        .ok_or("watch ended before cancellation")?;
+    let tail = report
+        .samples
+        .checked_sub(requested)
+        .ok_or("invalid stop index")?;
+    println!(
+        "size={size} frames={} requested={requested} tail={tail} offset={:?} latency={latency:?}",
+        report.frames, report.cancel_offset
+    );
+    check(
+        report.cancel_offset == Some(u64::from(report.samples)),
+        "wrong stop offset",
+    )?;
+    check(latency <= STOP_BUDGET, "watch cancellation exceeded 10 ms")
+}
+
+fn with_probe(run: impl FnOnce(&mut Session, &[u8]) -> Result<()>) -> Result<()> {
     let probe = env::var("PROBEX_HIL_PROBE")?;
     let mut session = Session::new(Box::new(UsbTransport::open(
         &probe,
@@ -251,37 +359,7 @@ fn probex_ob_30mhz_jtag_200khz_paced_region_dump() -> Result<()> {
         println!("SBA {ADDRESS:#010x} = {expected:02x?}");
         let usb_before = session.usb_diagnostics()?;
 
-        // Exercise the two pending DMI responses at the smallest batch and
-        // at the frame boundary before starting a continuous stream.
-        for samples in [2, 3, u32::from(SAMPLES_PER_FRAME)] {
-            let batch = capture(&mut session, "batch", samples, &expected)?;
-            println!("{batch:?}");
-            check(
-                session.dmi_read(0x38)? & 0x0071_f000 == 0,
-                "SBA still active or errored after a finite batch",
-            )?;
-        }
-        let smoke = capture(&mut session, "smoke-4096", SMOKE_SAMPLES, &expected)?;
-        let soak1 = capture(&mut session, "soak-run1", SOAK_SAMPLES, &expected)?;
-        let soak2 = capture(&mut session, "soak-run2", SOAK_SAMPLES, &expected)?;
-
-        for run in [&smoke, &soak1, &soak2] {
-            println!(
-                "{label}: samples={samples} frames={frames} late={late_frames} \
-                 bad_intervals={bad_intervals} gap_cycles={min_gap}..{max_gap} \
-                 probe_rate={:.6} sets/s wall_s={:.6}",
-                run.probe_rate,
-                run.wall_s,
-                label = run.label,
-                samples = run.samples,
-                frames = run.frames,
-                late_frames = run.late_frames,
-                bad_intervals = run.bad_intervals,
-                min_gap = run.min_gap,
-                max_gap = run.max_gap,
-            );
-        }
-
+        run(&mut session, &expected)?;
         check(
             session.hart_state(0)?.running,
             "target stopped during the HIL",
