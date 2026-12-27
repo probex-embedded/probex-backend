@@ -146,7 +146,7 @@ pub use arm_native::{
     ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
     ArmRunResult,
 };
-pub use arm_swo::{ItmDecoder, SwoCommand, SwoReply, SwoReport};
+pub use arm_swo::{ItmDecoder, SwoCommand, SwoPreview, SwoReply, SwoReport, SwoTargetReport};
 use crc::crc32;
 mod breakpoints;
 mod primitives;
@@ -426,6 +426,16 @@ impl Session {
     /// and it was never populated, which shows up as features quietly refusing
     /// rather than as anything failing.
     pub fn init(&mut self) -> Result<InterfaceInfo, ProberError> {
+        self.handshake().map(|(info, _)| info)
+    }
+
+    /// Forward the validated HELLO reply to a control client while retaining
+    /// the negotiated payload limit and session nonce on the physical link.
+    pub fn init_control_proxy(&mut self) -> Result<Vec<u8>, ProberError> {
+        self.handshake().map(|(_, reply)| reply)
+    }
+
+    fn handshake(&mut self) -> Result<(InterfaceInfo, Vec<u8>), ProberError> {
         self.require_swo_released()?;
         if self.hello_complete || self.configured_transport.is_some() {
             self.check_flash_execution()?;
@@ -495,7 +505,7 @@ impl Session {
         self.hello_complete = true;
         self.hello_version = Some((info.major, info.minor));
         self.hello_options = response[4] & options;
-        Ok(info)
+        Ok((info, response))
     }
 
     /// Options accepted by both peers in the last successful HELLO.

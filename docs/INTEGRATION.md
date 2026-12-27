@@ -160,17 +160,129 @@ let profile = store.profile("PartName", None, None, None)?;
 
 ## Optional SWO receiver
 
-Call `Session::arm_swo_capabilities()` on demand. Unsupported or unavailable
-firmware returns `Ok(None)`. Other errors, including a busy CDC port, are
-reported to the caller. Never infer support from a firmware version or model.
+Use `Session::arm_swo_capabilities_with_rates()` for discovery. It returns
+`Ok(None)` for unsupported or unavailable CAPS, `Some((caps, None))` for
+legacy receivers and `Some((caps, Some(rates)))` for receivers with a complete
+rate table. `Session::arm_swo_capabilities()` performs the same validation but
+returns only CAPS. The low-level `arm_swo(SwoCommand::Capabilities)` reads
+just the original 24-byte header. Never infer support from a model or version.
 
-`Session::stream_swo(baud, receive)` receives passive UART/NRZ at 10,000–8,000,000 baud.
+Both `Session::arm_swo(SwoCommand::Start { baud })` and
+`Session::stream_swo(baud, receive)` check live CAPS before each eligible START.
+Rates below 10,000 baud fail locally. A busy receiver or a request above
+`caps.baud` fails before START. The streaming API maps unsupported or unavailable
+CAPS to `Ok(None)`. Errors in advertised RATES or START always propagate.
+
+### Optional SWO RATES query
+
+Only CAPS body byte 2 bit 7 (`0x80`) advertises RATES. This bit is independent
+of the sticky capture error flags. If clear, send no extra query. The legacy
+maximum alone cannot exclude gaps. If set, send the read-only body
+`[6, 0, 0, 0, 0]` on ARM tunnel `0x03`, opcode `0x11`. Decode the successful
+reply with `probex_core::swo_baud::parse_rates(body, caps.baud)`. Pass the
+standalone body without opcode, status or capture header.
+
+| Byte offset | Little-endian field |
+| --- | --- |
+| 0–3 | Four bytes containing version 1, command 6, NRZ encoding 1 and count N (0–32) |
+| 4 | `min_baud` (u32, at least 10,000) |
+| 8 | `max_baud` (u32, must match CAPS) |
+| 12 | `continuous_max_baud` (u32, zero for discrete-only) |
+| 16 | `discrete_bauds` (N strictly increasing u32 values) |
+
+The length must equal 16 + 4N. A nonzero continuous range includes both
+endpoints. Discrete rates must be above that range. The union must cover
+both advertised endpoints. Use `Rates::supports` to check exact membership.
+For example, a receiver can accept 10,000–8,000,000 baud and 50,000,000 baud
+while excluding 20,000,000 baud. A malformed or failed advertised query
+blocks START. No result is reused across attempts.
+
+A permitted rate is requested once without scanning, clamping or retrying.
+The receiver may still reject it or report a different actual baud. A caller
+using individual commands owns the capture until RELEASE, even if it cannot
+use the returned rate.
+
+For passive NRZ streaming, use `Session::stream_swo(baud, receive)`.
 Keep the session exclusive. Stream chunks directly to storage and use one
 `ItmDecoder` per recording for a live preview. Return `Ok(true)` to continue,
 `Ok(false)` to stop (including on empty reads), or an I/O error to abort.
 The callback still receives the frozen tail after stop. Only a successful
 report confirms continuity and release. The receiver checks actual baud
 (2% tolerance), flags, wrapping 32-bit wire offsets and tail length.
+
+### Planning SWO rates without I/O
+
+Use `probex_core::swo_baud::plan(Request)` with the requested baud and the
+current CAPS maximum. Omit both target fields for passive reception. For a
+known trace clock supply `trace_clock_hz` and the inclusive `max_divisor`
+together. Neither the CPU clock nor the SWD clock implies the trace clock.
+The result preserves the request and leaves unknown rates unset. Planning
+does not authorize target writes or guarantee firmware accepts a rate.
+
+Supply `actual_baud` from START to recheck the plan before any target setup.
+The closest feasible clock/divisor rate and the receiver must each be within
+2% of the request. The receiver must also be within 2% of the exact target
+rate. Only the returned `target_baud` is rounded. At 8 Mbaud a 120 MHz trace
+clock uses divisor 15 (ACPR 14). A 100 MHz clock has no suitable divisor.
+An individual START still owns the receiver if later planning fails. Release
+it using the same session.
+
+### Managed STM32F103ZE capture
+
+Use a dedicated, idle control lease for `Session::preview_swo_target` and
+`Session::stream_swo_target`. The latter revalidates the approved preview,
+checks the actual baud and manages SWD AP0 configuration, capture and cleanup.
+The caller must confirm the package, trace clock and PB3 for each attempt.
+Discard approval on cancellation or failure. The streaming sink must accept
+tail chunks after a stop request, just like `stream_swo`.
+
+Clock drift stops capture but permits rollback on the same intact target.
+Reset, uncertain reset status, changed identity or lost ownership block stale
+writes. Disable TER before waiting for ITM BUSY. Recheck the full word before
+writing and verify owned fields afterward. Independent field failures preserve
+the gate and are reported along with capture and release failures. A successful
+report with `trace_retained` means another consumer still needs TRCENA.
+
+The daemon's `AttachControl` IPC request obtains a control tunnel without
+selecting JTAG or attaching SWD. The proxy negotiates HELLO once. The client
+owns pin cleanup, including the decision to avoid release after an uncertain
+START. Older daemons require direct mode or an update.
+
+### STM32F103ZE target planning
+
+`probex_core::swo_target` computes register changes only. The caller must
+verify STM32F103ZE (Cortex-M3, device 0x414, 512 KiB), SWD AP0, the live
+session, write permission, explicit PB3 availability and an independently
+provided trace clock. Use passive capture if any precondition is unknown.
+Do not halt the core or change RCC, AFIO, DWT, TPR or the ITM lock.
+
+1. Preview `plan_baud(request)` with no actual rate. Use a positive clock
+   up to 72 MHz and an inclusive divisor limit up to 8192. Confirm the scope
+   of the changes before starting the receiver. Recheck with the actual
+   START rate before any target write. A different divisor is refused.
+2. Use `trace_gate(demcr)` for the optional DEMCR.TRCENA edit. Do not trust
+   TPIU zeros with the gate closed. Verify the gate, then read a fresh
+   `Snapshot` and call `plan(request, snapshot)`. Failure at this point still
+   requires undoing any gate edit. An external DAP may report LSR zero.
+   Always verify writes and refuse a locked ITM.
+3. Apply only the returned edits, in order, on the same target. Check the
+   preimage before each write and record the attempt before sending it.
+   Re-read the owned bits after each write. The last edit enables ITM with
+   a nonzero trace bus ID. The application must emit privileged or otherwise
+   permitted port 0 stimuli. Setup does not grant unprivileged access.
+4. On failure or stop, walk the attempted edits in reverse, including the
+   separate gate last. Call `restore(&edit, current, retain_trace)` with a
+   fresh read. Skip unchanged values, never overwrite a conflict and never
+   replay a snapshot after reconnect. Preserve TRCENA when shared. Coordinate
+   STOP, drain and RELEASE with the receiver owner even when setup fails.
+
+With 72 MHz and 2 Mbaud the divisor is 36 and ACPR is 35. A snapshot with
+`demcr=0x01000000`, `devid=0x800` and all other words zero produces
+DBGMCU_CR=0x20, TPIU_ACPR=35, TPIU_SPPR=2, ITM_TER=1 and ITM_TCR=0x10001.
+An already bypassed formatter needs no edit. The TCR BUSY bit is never owned.
+
+Register references include [ST RM0008, sections on DBGMCU and the TPIU](https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1108)
+and [Arm CMSIS Cortex-M3 definitions](https://github.com/ARM-software/CMSIS_6/blob/main/CMSIS/Core/Include/core_cm3.h).
 
 ### Selecting a link in Host Tools and Insight
 

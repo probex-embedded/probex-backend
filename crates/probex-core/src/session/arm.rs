@@ -1836,6 +1836,40 @@ mod tests {
     }
 
     #[test]
+    fn swo_preview_cannot_switch_a_live_link_or_uncertain_receiver() {
+        let mut session = swo_session(vec![]);
+        session.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        assert!(session
+            .preview_swo_target("probe", 2_000_000, 72_000_000)
+            .is_err());
+        session.arm_native.link = None;
+        session.swo_start_uncertain = true;
+        assert!(session
+            .preview_swo_target("probe", 2_000_000, 72_000_000)
+            .is_err());
+        assert!(session.swo_start_uncertain());
+    }
+
+    #[test]
+    fn swo_sink_and_release_failures_are_both_preserved() {
+        let mut session = swo_session(vec![
+            swo_frame(0, 0, 0, 0, &[]),
+            swo_frame(1, 1, 0, 0, &[]),
+            swo_frame(2, 1, 0, 0, &[1]),
+            vec![0x11, FirmwareStatus::Busy as u8],
+        ]);
+        let error = session
+            .stream_swo(2_000_000, |_| Err(std::io::Error::other("disk full")))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("disk full") && error.contains("release failed"),
+            "{error}"
+        );
+        assert_eq!(session.swo_capture_id(), Some(42));
+    }
+
+    #[test]
     fn swo_legacy_or_busy_never_starts() {
         for status in [
             FirmwareStatus::UnsupportedOpcode,
@@ -1877,7 +1911,6 @@ mod tests {
             }
             frames.extend([swo_frame(5, 0, 4, 0, &[]), swo_frame(0, 0, 0, 0, &[])]);
             let mut session = swo_session(frames);
-            session.arm_swo_capabilities().unwrap();
             let start = session
                 .arm_swo(crate::SwoCommand::Start { baud: 2_000_000 })
                 .unwrap();
@@ -1902,7 +1935,16 @@ mod tests {
     fn swo_keeps_capture_id_error_flags_and_raw_bytes_until_release() {
         use crate::SwoCommand::*;
         let mut frames = vec![vec![0x11, 1], vec![0x11, FirmwareStatus::Busy as u8]];
-        for (op, state) in [(0, 0), (1, 1), (3, 1), (4, 2), (2, 2), (5, 0), (2, 2)] {
+        for (op, state) in [
+            (0, 0),
+            (0, 0),
+            (1, 1),
+            (3, 1),
+            (4, 2),
+            (2, 2),
+            (5, 0),
+            (2, 2),
+        ] {
             let mut frame = vec![0x11, 0, 1, op, 7, state];
             for word in [42u32, 2_000_000, 123, 0, 8192] {
                 frame.extend(word.to_le_bytes());
