@@ -768,6 +768,14 @@ impl Session {
                 actual: response.len(),
             });
         }
+        if response
+            .first()
+            .is_some_and(|&op| op != ARM_OP_TRANSFER_SWD)
+        {
+            return Err(ProberError::Protocol(
+                "Unexpected ARM response opcode".into(),
+            ));
+        }
         if response[1] != 0 {
             let ack_suffix = response
                 .get(2)
@@ -963,6 +971,11 @@ impl Session {
         if data.len() / 4 <= max_words {
             let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+            if response.first().is_some_and(|&op| op != ARM_OP_MEM_WRITE) {
+                return Err(ProberError::Protocol(
+                    "Unexpected ARM response opcode".into(),
+                ));
+            }
             check_arm_basic(
                 ARM_OP_MEM_WRITE,
                 &response,
