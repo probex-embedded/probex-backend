@@ -521,6 +521,8 @@ pub struct Device {
     pub script: Option<Result<Arc<str>, Arc<str>>>,
     #[serde(skip)]
     pub script_file: Option<String>,
+    #[serde(skip)]
+    pub apv2: Option<crate::apv2::Mapping>,
     pub pack_url: Option<String>,
     pub source_url: Option<String>,
     pub flash_regions: Vec<Range>,
@@ -1199,6 +1201,7 @@ impl Catalog {
                     clock_hz: None,
                     jtag_debug: None,
                     script: None,
+                    apv2: None,
                     script_file: None,
                     pack_url: None,
                     source_url: None,
@@ -1308,6 +1311,7 @@ impl Catalog {
             clock_hz: None,
             jtag_debug: Some(true),
             script: None,
+            apv2: None,
             script_file: None,
             pack_url: None,
             source_url: None,
@@ -1599,11 +1603,10 @@ impl Catalog {
             }
         }
         // The 4 MiB geometry is specific to Pico 2, not arbitrary RP2350 boards.
-        let mut pico = parse_xml(include_bytes!(
-            "../../../tools/rp2350-rom/ProbeX.Pico2.pdsc"
-        ))
-        .and_then(|xml| parse_pdsc(&xml, true, true))
-        .expect("Pico 2 descriptor");
+        let mut pico = parse_xml(crate::apv2::BOARD_XML.as_bytes())
+            .and_then(|xml| parse_pdsc(&xml, true, true))
+            .expect("Pico 2 descriptor");
+        pico[0].apv2 = Some(crate::apv2::Mapping::Board);
         pico[0].banks[0].origin = Origin::Asset(bundled_assets::ASSET_PICO2);
         pico[0].banks[0].ownership = FlashOwnership::Secure;
         devices.extend(pico);
@@ -2302,12 +2305,17 @@ impl Catalog {
                         let source = current.source_url.take();
                         let script = current.script.take().filter(Result::is_ok);
                         let script_file = current.script_file.take();
+                        let route = current.apv2.take().map(|r| (current.ap, r));
                         let dfp_flash = std::mem::take(&mut current.dfp_flash);
                         let dfp_flash_error = current.dfp_flash_error.take();
                         *current = device;
                         current.pack_url = current.pack_url.take().or(pack);
                         current.source_url = current.source_url.take().or(source);
                         if current.script.is_none() && script.is_some() {
+                            if let Some((ap, route)) = route {
+                                current.ap = ap;
+                                current.apv2 = Some(route);
+                            }
                             current.script = script;
                             current.script_file = script_file;
                             current.dfp_flash = dfp_flash;
@@ -2320,6 +2328,10 @@ impl Catalog {
                         if current.script.is_none()
                             && device.script.as_ref().is_some_and(Result::is_ok)
                         {
+                            if device.apv2.is_some() {
+                                current.ap = device.ap;
+                                current.apv2 = device.apv2;
+                            }
                             current.script = device.script;
                             current.script_file = device.script_file;
                             current.dfp_flash = device.dfp_flash;
@@ -2534,6 +2546,7 @@ impl PinnedDevice {
             clock_hz: None,
             jtag_debug: None,
             script: None,
+            apv2: None,
             script_file: None,
             pack_url: None,
             source_url: None,
@@ -3214,7 +3227,7 @@ fn parse_pdsc(
             };
             // Secondary processors may provide only debug sequences. Keep them
             // available for explicit debug selection without inventing a bank.
-            let script = super::dfp::convert(&levels, processor);
+            let (script, apv2) = super::dfp::describe(&levels, processor);
             if inventory
                 || !banks.is_empty()
                 || !dfp_flash.is_empty()
@@ -3251,6 +3264,7 @@ fn parse_pdsc(
                     processor: processor.map(str::to_owned),
                     clock_hz: inherited("processor", "Dclock").and_then(|clock| number(clock).ok()),
                     jtag_debug,
+                    apv2,
                     script_file: None,
                     script: match script {
                         Ok(source) => source.map(|source| {
@@ -3388,6 +3402,7 @@ fn parse_jlink(doc: &Document<'_>) -> Result<Vec<Device>, String> {
                 clock_hz: None,
                 jtag_debug: None,
                 script: None,
+                apv2: None,
                 script_file: None,
                 pack_url: None,
                 source_url: None,
@@ -3966,17 +3981,36 @@ fn pico2_uses_bundled_rom_on_core_zero() {
 impl Bank {
     pub fn bus_session(&self) -> Option<crate::flm::BusSession> {
         match self.origin {
-            Origin::Asset(bundled_assets::ASSET_PICO2) => Some(crate::flm::BusSession {
-                dp: probex_core::wire::RP2350_DPIDR,
-                ap: 0,
-                peer: 1,
-                security_port: probex_core::wire::RP2350_MEM_AP[0],
-                peer_port: probex_core::wire::RP2350_MEM_AP[1],
-                signature: [0x4000_0000, 0x0fff_ffff, 0x4927],
-                core_id: 0xd000_0000,
-                ids: [0, 1],
-            }),
+            Origin::Asset(bundled_assets::ASSET_PICO2) => Some(crate::apv2::loader_bus()),
             _ => None,
         }
+    }
+}
+
+#[cfg(all(test, feature = "bundled-catalog"))]
+#[test]
+fn bundled_script_and_apv2_route_survive_bank_merge_in_either_order() {
+    let mut loader = Catalog::psoc6().devices.remove(0);
+    loader.name = "MergeFixture".into();
+    loader.script = None;
+    loader.ap = 0;
+    let mut debug = loader.clone();
+    debug.banks.clear();
+    debug.script = Some(Ok(Arc::from("// debug")));
+    debug.ap = 7;
+    debug.apv2 = Some(crate::apv2::Mapping::Direct(crate::apv2::Route::direct(
+        0,
+        0x1_0000_3000,
+    )));
+    for pair in [[debug.clone(), loader.clone()], [loader, debug]] {
+        let catalog = Catalog::with_bundled_devices(pair);
+        let device = catalog
+            .devices
+            .iter()
+            .find(|d| d.name == "MergeFixture")
+            .unwrap();
+        assert!(!device.banks.is_empty());
+        assert_eq!(device.debug_route(7).unwrap().unwrap().base, 0x1_0000_3000);
+        assert!(device.debug_route(0).is_err());
     }
 }
