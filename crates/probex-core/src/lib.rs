@@ -16,7 +16,8 @@ mod periodic_region;
 mod protocol;
 mod session;
 pub use session::{
-    ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport, SwoCapture, SwoCommand, SwoReply,
+    ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport, ItmDecoder, SwoCommand,
+    SwoReply, SwoReport,
 };
 #[path = "usb.rs"]
 pub mod transport_wire;

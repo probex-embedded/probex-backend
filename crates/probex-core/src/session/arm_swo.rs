@@ -94,28 +94,24 @@ impl Session {
     }
 }
 
-/// One verified UART/NRZ recording. Data includes the frozen DMA tail.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct SwoCapture {
+/// Final counts are valid only after draining the frozen tail and releasing CDC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwoReport {
     pub baud: u32,
-    pub data: Vec<u8>,
+    pub bytes: u64,
 }
 
 impl Session {
-    /// Receive an already configured SWO source. Never change target registers.
-    /// A missing capability returns None before touching CDC. The byte ceiling
-    /// also bounds a worst-case JSON byte array to less than 4 MiB.
-    pub fn capture_swo(
+    /// Receive passive NRZ until the callback returns false. Empty chunks
+    /// allow cancellation on a quiet pin. Continue accepting tail chunks
+    /// after requesting stop. A sink error releases the lease immediately.
+    pub fn stream_swo(
         &mut self,
         baud: u32,
-        duration_ms: u32,
-    ) -> Result<Option<SwoCapture>, ProberError> {
-        use probex_clock::{sleep, Instant};
-        use std::time::Duration;
-        if !(1..=3000).contains(&duration_ms) || !(10_000..=8_000_000).contains(&baud) {
-            return Err(ProberError::Protocol(
-                "SWO requires 1..3000 ms and 10000..8000000 baud".into(),
-            ));
+        receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
+    ) -> Result<Option<SwoReport>, ProberError> {
+        if !(10_000..=8_000_000).contains(&baud) {
+            return Err(ProberError::Protocol("Invalid SWO baud".into()));
         }
         let Some(caps) = self.arm_swo_capabilities()? else {
             return Ok(None);
@@ -127,24 +123,17 @@ impl Session {
             )));
         }
         let start = self.arm_swo(SwoCommand::Start { baud })?;
-        let until = Instant::now() + Duration::from_millis(duration_ms.into());
-        self.finish_swo(start, baud, |idle| {
-            if idle {
-                sleep(Duration::from_millis(1));
-            }
-            Instant::now() < until
-        })
-        .map(Some)
+        self.finish_swo(start, baud, receive).map(Some)
     }
 
     pub(super) fn finish_swo(
         &mut self,
         start: SwoReply,
         baud: u32,
-        running: impl FnMut(bool) -> bool,
-    ) -> Result<SwoCapture, ProberError> {
+        receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
+    ) -> Result<SwoReport, ProberError> {
         let id = start.id;
-        let result = record(start, baud, |cmd| self.arm_swo(cmd), running);
+        let result = record(start, baud, |cmd| self.arm_swo(cmd), receive);
         // Release is legal even if a fault prevented STOP or draining.
         match (result, self.arm_swo(SwoCommand::Release { id })) {
             (result, Ok(_)) => result,
@@ -160,19 +149,19 @@ fn record(
     start: SwoReply,
     requested: u32,
     mut send: impl FnMut(SwoCommand) -> Result<SwoReply, ProberError>,
-    mut running: impl FnMut(bool) -> bool,
-) -> Result<SwoCapture, ProberError> {
+    mut receive: impl FnMut(&[u8]) -> std::io::Result<bool>,
+) -> Result<SwoReport, ProberError> {
     use SwoCommand::*;
     let id = start.id;
-    let mut data = Vec::new();
-    let check = |reply: &SwoReply, offset: usize, state: u8| {
+    let mut bytes = 0u64;
+    let check = |reply: &SwoReply, offset: u64, state: u8| {
         if reply.flags != 0 {
             return Err(ProberError::Protocol(format!(
                 "SWO data loss (gap/framing/DMA flags {:#x}); check clock and wiring",
                 reply.flags
             )));
         }
-        if reply.offset as usize != offset
+        if reply.offset != offset as u32
             || reply.state != state
             || reply.baud != start.baud
             || reply.capacity != start.capacity
@@ -190,82 +179,82 @@ fn record(
     let mut tail = None;
     loop {
         let reply = send(Read { id })?;
-        check(&reply, data.len(), if tail.is_some() { 2 } else { 1 })?;
+        check(&reply, bytes, if tail.is_some() { 2 } else { 1 })?;
         let n = reply.data.len();
         if (n == 0 && (reply.remaining != 0 || tail.is_some()))
             || tail.is_some_and(|left| left != n + reply.remaining as usize)
         {
             return Err(ProberError::Protocol("Invalid SWO drain count".into()));
         }
-        if data.len() + n > 1_000_000 {
-            return Err(ProberError::Protocol(
-                "SWO capture exceeds 1000000 bytes; shorten the recording".into(),
-            ));
-        }
-        data.extend_from_slice(&reply.data);
+        bytes += n as u64;
+        let running = receive(&reply.data)
+            .map_err(|e| ProberError::Protocol(format!("SWO output failed: {e}")))?;
         if tail.is_some() {
             tail = Some(reply.remaining as usize);
-        } else if !running(n == 0) {
+        } else if !running {
             let stop = send(Stop { id })?;
-            check(&stop, data.len(), 2)?;
+            check(&stop, bytes, 2)?;
             tail = Some(stop.remaining as usize);
+        } else if n == 0 {
+            probex_clock::sleep(std::time::Duration::from_millis(1));
         }
         if tail == Some(0) {
-            return Ok(SwoCapture {
+            return Ok(SwoReport {
                 baud: start.baud,
-                data,
+                bytes,
             });
         }
     }
 }
 
-impl SwoCapture {
-    /// Extract complete software stimulus packets from an unformatted ITM stream.
-    /// A recording can end partway through a packet. Preserve raw bytes separately.
-    pub fn itm_port(&self, port: u8) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut bytes = self.data.as_slice();
-        while let Some((&header, rest)) = bytes.split_first() {
-            bytes = rest;
-            let n = [0, 1, 2, 4][(header & 3) as usize];
+/// Incremental decoder for one software stimulus port in unformatted ITM.
+#[derive(Default)]
+pub struct ItmDecoder {
+    header: u8,
+    payload: [u8; 4],
+    used: usize,
+    continuation: bool,
+    sync: bool,
+}
+
+impl ItmDecoder {
+    pub fn push(&mut self, port: u8, input: &[u8], out: &mut Vec<u8>) {
+        for &b in input {
+            let n = [0, 1, 2, 4][(self.header & 3) as usize];
             if n != 0 {
-                if bytes.len() < n {
-                    break;
-                }
-                if header & 4 == 0 && header >> 3 == port {
-                    out.extend_from_slice(&bytes[..n]);
-                }
-                bytes = &bytes[n..];
-            } else if header == 0 {
-                while bytes.first() == Some(&0) {
-                    bytes = &bytes[1..];
-                }
-                if bytes.first() == Some(&0x80) {
-                    bytes = &bytes[1..];
-                }
-            } else if header & 0x80 != 0 || header == 0x94 {
-                // Timestamp and extension packets use a continuation bit.
-                while let Some((&next, rest)) = bytes.split_first() {
-                    bytes = rest;
-                    if next & 0x80 == 0 {
-                        break;
+                self.payload[self.used] = b;
+                self.used += 1;
+                if self.used == n {
+                    if self.header & 4 == 0 && self.header >> 3 == port {
+                        out.extend_from_slice(&self.payload[..n]);
                     }
+                    self.header = 0;
+                    self.used = 0;
                 }
+            } else if self.continuation {
+                self.continuation = b & 0x80 != 0;
+            } else if self.sync && b == 0x80 {
+                self.sync = false;
+            } else {
+                self.sync = b == 0;
+                self.header = b;
+                self.continuation = b & 3 == 0 && b & 0x80 != 0;
             }
         }
-        out
     }
 }
 
 #[test]
-fn itm_filters_hardware_other_ports_timestamps_and_partial_packets() {
-    let trace = SwoCapture {
-        baud: 2_000_000,
-        data: vec![
-            0, 0, 0, 0, 0, 0x80, 1, b'A', 9, 1, 0x17, 1, 1, 1, 1, 0xc0, 0x80, 1, 2, b'B', b'C', 3,
-            1, 2,
-        ],
-    };
-    assert_eq!(trace.itm_port(0), b"ABC");
-    assert_eq!(trace.itm_port(1), [1]);
+fn itm_handles_arbitrary_chunk_boundaries() {
+    let input = [
+        0, 0, 0, 0, 0, 0x80, 1, b'A', 9, 1, 0x17, 1, 1, 1, 1, 0xc0, 0x80, 1, 2, b'B', b'C', 3, 1, 2,
+    ];
+    for n in 1..=input.len() {
+        let mut decoder = ItmDecoder::default();
+        let mut out = Vec::new();
+        for chunk in input.chunks(n) {
+            decoder.push(0, chunk, &mut out);
+        }
+        assert_eq!(out, b"ABC");
+    }
 }

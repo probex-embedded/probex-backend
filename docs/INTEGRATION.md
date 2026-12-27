@@ -164,9 +164,10 @@ Call `Session::arm_swo_capabilities()` on demand. Unsupported or unavailable
 firmware returns `Ok(None)`. Other errors, including a busy CDC port, are
 reported to the caller. Never infer support from a firmware version or model.
 
-`Session::capture_swo(baud, duration_ms)` receives unformatted UART/NRZ from
-an already configured target. Keep the SWD link and session exclusive until
-the call returns. The receiver checks the actual baud (2% tolerance), frame
-offsets, flags and frozen tail length, and requests release even on read
-errors. Limits are 10,000–8,000,000 baud, 1–3000 ms and 1,000,000 bytes.
-Use `SwoCapture::data` for raw capture and `itm_port(0)` for a stimulus preview.
+`Session::stream_swo(baud, receive)` receives passive UART/NRZ at 10,000–8,000,000 baud.
+Keep the session exclusive. Stream chunks directly to storage and use one
+`ItmDecoder` per recording for a live preview. Return `Ok(true)` to continue,
+`Ok(false)` to stop (including on empty reads), or an I/O error to abort.
+The callback still receives the frozen tail after stop. Only a successful
+report confirms continuity and release. The receiver checks actual baud
+(2% tolerance), flags, wrapping 32-bit wire offsets and tail length.

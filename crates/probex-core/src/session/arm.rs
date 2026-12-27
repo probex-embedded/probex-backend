@@ -1841,7 +1841,7 @@ mod tests {
             FirmwareStatus::Busy,
         ] {
             let mut session = swo_session(vec![vec![0x11, status as u8]]);
-            let result = session.capture_swo(2_000_000, 1);
+            let result = session.stream_swo(2_000_000, |_| unreachable!());
             if status == FirmwareStatus::Busy {
                 assert!(result.is_err());
             } else {
@@ -1852,7 +1852,7 @@ mod tests {
 
     #[test]
     fn swo_drains_exact_tail_then_releases_even_on_failure() {
-        for fault in 0..8 {
+        for fault in 0..9 {
             let mut read = swo_frame(2, 1, 0, 0, &[1, 65]);
             let mut tail = swo_frame(2, 2, 2, 1, &[1]);
             let mut frames = vec![swo_frame(0, 0, 0, 0, &[]), swo_frame(1, 1, 0, 0, &[])];
@@ -1879,9 +1879,17 @@ mod tests {
             let start = session
                 .arm_swo(crate::SwoCommand::Start { baud: 2_000_000 })
                 .unwrap();
-            let result = session.finish_swo(start, 2_000_000, |_| false);
+            let mut data = Vec::new();
+            let result = session.finish_swo(start, 2_000_000, |chunk| {
+                if fault == 8 {
+                    return Err(std::io::Error::other("disk full"));
+                }
+                data.extend_from_slice(chunk);
+                Ok(false)
+            });
             if fault == 0 {
-                assert_eq!(result.unwrap().data, [1, 65, 1, 66]);
+                assert_eq!(result.unwrap().bytes, 4);
+                assert_eq!(data, [1, 65, 1, 66]);
             } else {
                 assert!(result.is_err());
             }

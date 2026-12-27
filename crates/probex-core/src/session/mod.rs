@@ -146,7 +146,7 @@ pub use arm_native::{
     ArmNativeCapabilities, ArmNativeOp, ArmNativeReceipt, ArmNativeState, ArmPointKind, ArmRun,
     ArmRunResult,
 };
-pub use arm_swo::{SwoCapture, SwoCommand, SwoReply};
+pub use arm_swo::{ItmDecoder, SwoCommand, SwoReply, SwoReport};
 use crc::crc32;
 mod breakpoints;
 mod primitives;
