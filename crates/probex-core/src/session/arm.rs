@@ -875,6 +875,12 @@ impl Session {
         if base & 0xfff != 0 || base >> 52 != 0 {
             return Err(ProberError::Protocol("Invalid APv2 MEM-AP base".into()));
         }
+        if matches!(
+            self.arm_native.link,
+            Some(probex_proto::NativeDebugTransport::ArmJtag)
+        ) {
+            return Ok(None);
+        }
         if !self
             .arm_dfp_capabilities()?
             .is_some_and(ArmDfpCapabilities::has_swd_apv2_read)
@@ -2108,6 +2114,38 @@ mod tests {
         assert!(s.arm_mem_read(4_000_000, 0, 0xffff_fffc, 2).is_err());
         assert!(s.arm_mem_read(4_000_000, 0, 0, u32::MAX).is_err());
         assert!(s.arm_mem_write(4_000_000, 0, 0xffff_fffc, &[0; 8]).is_err());
+    }
+
+    #[test]
+    fn apv2_read_skips_swd_command_when_attached_over_jtag() {
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: vec![],
+        }));
+        s.init().unwrap();
+        s.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        // No capability query on a cold cache, even before a dual-link
+        // probe advertises bit 15. A sent block read would return 0xab.
+        assert_eq!(
+            s.arm_apv2_mem_read(4_000_000, 0x2000, 0x2000_0000, 2)
+                .unwrap(),
+            None
+        );
+        assert!(s.arm_dfp_caps.is_none());
+        s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x8000, 0)));
+        assert_eq!(
+            s.arm_apv2_mem_read(4_000_000, 0x2000, 0x2000_0000, 2)
+                .unwrap(),
+            None
+        );
+        for link in [None, Some(probex_proto::NativeDebugTransport::ArmSwd)] {
+            s.arm_native.link = link;
+            assert_eq!(
+                s.arm_apv2_mem_read(4_000_000, 0x2000, 0x2000_0000, 2)
+                    .unwrap(),
+                Some(vec![0xab; 8])
+            );
+        }
     }
 
     #[test]
