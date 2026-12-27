@@ -1798,6 +1798,22 @@ impl<'a> Arm<'a> {
             .map_err(error)
     }
 
+    pub fn core_status(&mut self) -> Result<probex_core::ArmCoreStatus, String> {
+        if self.dfp_ports.apv2.is_none() {
+            return self
+                .wire
+                .arm_core_status(self.clock, self.ap)
+                .map_err(error);
+        }
+        if let Some(stop) = self.apv2_core(Apv2Action::Status)? {
+            return Ok(stop.core);
+        }
+        Ok(probex_core::ArmCoreStatus::from_dhcsr(
+            self.word(DHCSR)?,
+            self.word(DFSR)?,
+        ))
+    }
+
     pub fn halt(&mut self) -> Result<(), String> {
         if self.dfp_ports.apv2.is_some() {
             if self.apv2_core(Apv2Action::Halt)?.is_some() {
@@ -2448,12 +2464,22 @@ impl<'a> Arm<'a> {
                 return Err("Lost halt before debug FLM resume".into());
             }
         }
-        let resumed = self
-            .wire
-            .arm_core_resume(self.clock, self.ap)
-            .map_err(error)?;
+        let reset_seen = if self.dfp_ports.apv2.is_some() {
+            if let Some(stop) = self.apv2_core(Apv2Action::Resume)? {
+                stop.core.reset_sticky
+            } else {
+                self.write_word(DFSR, 0x1f)?;
+                self.write_word(DHCSR, 0xa05f_0001)?;
+                false // The first DHCSR poll below checks S_RESET_ST.
+            }
+        } else {
+            self.wire
+                .arm_core_resume(self.clock, self.ap)
+                .map_err(error)?
+                .reset_sticky
+        };
         let until = Instant::now() + Duration::from_millis(u64::from(ms.clamp(50, 120_000)));
-        if let Some(flag) = reset.filter(|_| resumed.reset_sticky) {
+        if let Some(flag) = reset.filter(|_| reset_seen) {
             flag.set(true);
             return Err("Reset on debug FLM resume".into());
         }
@@ -4136,6 +4162,57 @@ mod tests {
         let mut session = Session::new(Box::new(dap));
         session.init().unwrap();
         Arm::from_session(session, 1_000_000, ArmLink::Swd, 0, None)
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn pico2_short_lived_debug_adapter_keeps_route_without_reattaching() {
+        let dap = Dap::default();
+        let commands = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        let catalog = crate::catalog::Catalog::bundled_shared();
+        let device = catalog
+            .devices
+            .iter()
+            .find(|d| d.name == "Pico2-RP2350")
+            .unwrap();
+        let bus = device.banks[0].bus_session().unwrap();
+        arm.ap = 1;
+        assert!(arm.bind_debug_bus(bus).is_err());
+        assert!(arm.dfp_ports.apv2.is_none());
+        arm.ap = bus.ap;
+        arm.dfp_ports.apv2 = Some(0x4000);
+        assert!(arm.bind_debug_bus(bus).is_err());
+        assert_eq!(arm.dfp_ports.apv2, Some(0x4000));
+        arm.dfp_ports.apv2 = None;
+        arm.bind_debug_bus(bus).unwrap();
+        assert_eq!(arm.dfp_ports.apv2, Some(0x2000));
+        assert!(commands.lock().unwrap().is_empty());
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
+    fn pico2_peer_failure_restores_the_executor_route() {
+        let mut arm = test_arm(Dap::default());
+        let catalog = crate::catalog::Catalog::bundled_shared();
+        let device = catalog
+            .devices
+            .iter()
+            .find(|d| d.name == "Pico2-RP2350")
+            .unwrap();
+        let script = device.default_script().unwrap().unwrap();
+        arm.hook(Some(&script), "DfpConfigureLink", &mut None, &mut |_| {})
+            .unwrap();
+        assert_eq!(arm.dfp_ports.apv2, Some(0x2000));
+        arm.bus = device.banks[0].bus_session();
+        let result: Result<(), String> = arm.on_peer(|peer| {
+            assert_eq!(peer.dfp_ports.apv2, Some(0x4000));
+            Err("peer failure".into())
+        });
+        assert_eq!(result.unwrap_err(), "peer failure");
+        assert_eq!(arm.dfp_ports.apv2, Some(0x2000));
+        arm.dfp_ports.apv2 = None;
+        assert!(arm.on_peer(|_| Ok(())).is_err());
     }
 
     #[test]

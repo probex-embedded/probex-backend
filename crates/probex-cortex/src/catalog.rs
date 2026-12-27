@@ -3944,8 +3944,15 @@ fn pico2_uses_bundled_rom_on_core_zero() {
         .find(|d| d.name == "Pico2-RP2350")
         .unwrap();
     assert_eq!(device.ap, 0);
+    assert!(device
+        .default_script()
+        .unwrap()
+        .unwrap()
+        .has("DfpConfigureLink"));
     assert_eq!(device.banks.len(), 1);
     let bank = &device.banks[0];
+    let bus = bank.bus_session().unwrap();
+    assert_eq!((bus.security_port, bus.peer_port), (0x2000, 0x4000));
     assert_eq!(bank.ownership, FlashOwnership::Secure);
     assert_eq!(bank.ram, Some(Range::new(0x20070000, 8192).unwrap()));
     let loader = catalog.loader(bank).unwrap();
@@ -3960,10 +3967,11 @@ impl Bank {
     pub fn bus_session(&self) -> Option<crate::flm::BusSession> {
         match self.origin {
             Origin::Asset(bundled_assets::ASSET_PICO2) => Some(crate::flm::BusSession {
-                dp: 0x4c01_3477,
+                dp: probex_core::wire::RP2350_DPIDR,
                 ap: 0,
                 peer: 1,
-                security_port: 0x4000,
+                security_port: probex_core::wire::RP2350_MEM_AP[0],
+                peer_port: probex_core::wire::RP2350_MEM_AP[1],
                 signature: [0x4000_0000, 0x0fff_ffff, 0x4927],
                 core_id: 0xd000_0000,
                 ids: [0, 1],

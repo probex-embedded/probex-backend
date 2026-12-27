@@ -7,6 +7,9 @@
     <family Dfamily="RP2350" Dvendor="RaspberryPi:1">
       <processor Dcore="Cortex-M33" Dclock="150000000"/>
       <device Dname="Pico2-RP2350">
+        <debugport __dp="0"><swd/></debugport>
+        <accessportV2 __apid="0" __dp="0" address="0x2000"/>
+        <debug __dp="0" __apid="0"/>
         <memory id="IROM1" start="0x10000000" size="0x400000" default="1"/>
         <memory id="IRAM1" start="0x20000000" size="0x80000" default="1"/>
         <algorithm name="Pico2.FLM" start="0x10000000" size="0x400000"

@@ -9,6 +9,10 @@ use crate::{
     ArmSwjPinCapabilities, ProberError, Session,
 };
 
+/// RP2350 Arm SWD topology. DPIDR alone does not identify a board.
+pub const RP2350_MEM_AP: [u64; 2] = [0x2000, 0x4000];
+pub const RP2350_DPIDR: u32 = 0x4c01_3477;
+
 /// Core actions which address a full ADIv6 MEM-AP component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

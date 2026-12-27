@@ -133,7 +133,8 @@ pub fn convert(levels: &[Node<'_, '_>], processor: Option<&str>) -> Result<Optio
             }
         }
     }
-    if context.entries.is_empty() {
+    // A pack can specify the default physical MEM-AP without any sequences.
+    if context.entries.is_empty() && !matches!(context.aps.get(&context.apid), Some((_, _, 6))) {
         return Ok(None);
     }
     context.source().map(Some)
