@@ -5,7 +5,7 @@
 //! Set `PROBEX_HIL_PROBE` to the probe selector (usually `BUS:ADDR`) and run:
 //!
 //! ```text
-//! cargo test -p probex-core --test probex_ob_30mhz_hil -- --ignored --nocapture
+//! cargo test -p probex-transport-native --test probex_ob_30mhz_hil -- --ignored --nocapture
 //! ```
 //!
 //! The test reads one fixed 4 B target word while the HPM5100EVK application
@@ -79,6 +79,9 @@ fn capture(
 ) -> Result<RunStats> {
     let mut frames = 0_u16;
     let mut total = 0_u32;
+    let mut frame_error = None;
+    let mut mismatches = 0_u32;
+    let mut first_mismatch = None;
     let mut late_frames = 0_u32;
     let mut bad_intervals = 0_u64;
     let mut min_gap = u64::MAX;
@@ -89,6 +92,9 @@ fn capture(
     let started = Instant::now();
 
     session.periodic_region_dump_into(&request(samples), &mut |frame| {
+        if frame_error.is_some() {
+            return;
+        }
         if frame.late {
             late_frames += 1;
         }
@@ -98,6 +104,15 @@ fn capture(
             || frame.region_count != 1
             || frame.sample_bytes != 4
         {
+            frame_error = Some(format!(
+                "{label}: expected frame {frames} at sample {total}, got frame {} at {} \
+                 ({} Hz, {} regions, {} bytes per sample)",
+                frame.sequence,
+                frame.next_sample,
+                frame.probe_cpu_hz,
+                frame.region_count,
+                frame.sample_bytes
+            ));
             return;
         }
 
@@ -105,12 +120,18 @@ fn capture(
             .saturating_sub(total)
             .min(u32::from(SAMPLES_PER_FRAME));
         if frame.sets.len() != expected_count as usize {
+            frame_error = Some(format!(
+                "{label}: frame {frames} has {} samples, expected {expected_count}",
+                frame.sets.len()
+            ));
             return;
         }
 
         for set in &frame.sets {
             if set.bytes != expected {
-                return;
+                // Keep counting through the tail so a bad word cannot look like a lost frame.
+                mismatches += 1;
+                first_mismatch.get_or_insert_with(|| (frames, total, set.bytes.clone()));
             }
             let cycle = set.cycles;
             if first_cycle.is_none() {
@@ -131,6 +152,17 @@ fn capture(
         frames += 1;
     })?;
 
+    if let Some(error) = frame_error {
+        return Err(error.into());
+    }
+    if let Some((frame, index, actual)) = first_mismatch {
+        return Err(format!(
+            "{label}: {mismatches} mismatches in {total}/{samples} samples ({frames} frames), \
+             first at frame {frame}, sample {index}: expected {expected:02x?}, got {actual:02x?}, \
+             late={late_frames}, bad_intervals={bad_intervals}"
+        )
+        .into());
+    }
     check(
         total == samples,
         "capture returned the wrong number of samples",
@@ -170,6 +202,7 @@ fn probex_ob_30mhz_jtag_200khz_paced_region_dump() -> Result<()> {
 
     let result = (|| -> Result<()> {
         let firmware = session.firmware_info()?;
+        println!("firmware={firmware:?}");
         check(
             firmware.profile_name == PROFILE,
             "HIL requires a ProbeX OB firmware profile",
@@ -204,6 +237,7 @@ fn probex_ob_30mhz_jtag_200khz_paced_region_dump() -> Result<()> {
             "target application is not running",
         )?;
         let expected = session.read_memory_via(ADDRESS, 4, 4, Sba)?;
+        println!("SBA {ADDRESS:#010x} = {expected:02x?}");
         let usb_before = session.usb_diagnostics()?;
 
         // Exercise the two pending DMI responses at the smallest batch and

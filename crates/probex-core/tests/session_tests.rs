@@ -258,6 +258,56 @@ fn region_capture_frame(value: u8) -> Vec<u8> {
 }
 
 #[test]
+fn paced_region_stream_preserves_words_across_full_frames_and_a_short_tail() {
+    let mut transport = MockTransport::new();
+    let mut request = region_capture_request();
+    request.regions[0] = probex_core::SampleRegion {
+        address: 0x8000_0000,
+        length: 4,
+        access_size: 4,
+    };
+    request.period_us = 5;
+    request.samples_per_frame = 480;
+    request.sample_count = 961;
+    let mut words = vec![0x464c_457f_u32; 961];
+    // Include the observed OB bit flip and sentinels on both sides of frame boundaries.
+    words[550] ^= 0x0020_0000;
+    for index in [479, 480, 959, 960] {
+        words[index] = index as u32;
+    }
+    for (sequence, chunk) in words.chunks(480).enumerate() {
+        let first = sequence * 480;
+        let mut bytes = vec![0x2d, 0];
+        bytes.extend((sequence as u16).to_le_bytes());
+        bytes.extend((first as u32).to_le_bytes());
+        bytes.extend(360_000_000u32.to_le_bytes());
+        bytes.extend(1u16.to_le_bytes());
+        bytes.extend((chunk.len() as u16).to_le_bytes());
+        bytes.extend(0u16.to_le_bytes());
+        bytes.extend(4u32.to_le_bytes());
+        for (offset, word) in chunk.iter().enumerate() {
+            bytes.extend(((first + offset) as u64 * 1800).to_le_bytes());
+            bytes.extend(word.to_le_bytes());
+        }
+        transport.stream_frames.push_back(bytes);
+    }
+    let mut session = Session::new(Box::new(transport));
+    let mut index = 0;
+    session
+        .periodic_region_dump_into(&request, &mut |frame| {
+            assert_eq!(frame.sequence as usize, index / 480);
+            assert_eq!(frame.next_sample as usize, index);
+            for set in frame.sets {
+                assert_eq!(set.cycles, index as u64 * 1800);
+                assert_eq!(set.bytes, words[index].to_le_bytes());
+                index += 1;
+            }
+        })
+        .unwrap();
+    assert_eq!(index, words.len());
+}
+
+#[test]
 fn region_frames_are_decoded_before_reading_the_next_frame() {
     let mut transport = MockTransport::new();
     transport
