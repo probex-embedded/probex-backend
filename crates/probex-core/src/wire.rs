@@ -139,6 +139,16 @@ pub trait CortexWire {
         address: u32,
         words: u32,
     ) -> Result<Vec<u8>, ProberError>;
+    /// None means this adapter issued no read. Errors must not be retried.
+    fn arm_apv2_mem_read(
+        &mut self,
+        _clock_hz: u32,
+        _base: u64,
+        _address: u32,
+        _words: u32,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        Ok(None)
+    }
     fn arm_mem_write(
         &mut self,
         clock_hz: u32,
@@ -313,6 +323,15 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
         (**self).arm_mem_read(clock_hz, ap, address, words)
     }
 
+    fn arm_apv2_mem_read(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        address: u32,
+        words: u32,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        (**self).arm_apv2_mem_read(clock_hz, base, address, words)
+    }
     fn arm_mem_write(
         &mut self,
         clock_hz: u32,
@@ -508,6 +527,15 @@ impl CortexWire for Session {
         Session::arm_mem_read(self, clock_hz, ap, address, words)
     }
 
+    fn arm_apv2_mem_read(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        address: u32,
+        words: u32,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        Session::arm_apv2_mem_read(self, clock_hz, base, address, words)
+    }
     fn arm_mem_write(
         &mut self,
         clock_hz: u32,

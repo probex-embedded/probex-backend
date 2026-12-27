@@ -30,9 +30,16 @@ const ARM_OP_CORE_REGISTER_BATCH: u8 = 0x09;
 const ARM_OP_STRICT_DUMP: u8 = 0x0f;
 
 const ARM_DAP_MEMORY_MAX_WORDS: usize = 2042;
+
+#[derive(Clone, Copy)]
+enum MemRoute {
+    V1(u8),
+    V2(u64),
+}
+
 fn arm_mem_frames(
     clock_hz: u32,
-    ap: u8,
+    route: MemRoute,
     address: u32,
     words: u32,
     max_words: usize,
@@ -43,7 +50,11 @@ fn arm_mem_frames(
         let chunk = (words - offset).min(max_words as u32) as u16;
         let bytes = usize::from(chunk) * 4;
         let addr = address + offset * 4;
-        let mut payload = Vec::with_capacity(13 + if write.is_some() { bytes } else { 0 });
+        let header = match route {
+            MemRoute::V1(_) => 13,
+            MemRoute::V2(_) => 21,
+        };
+        let mut payload = Vec::with_capacity(header + if write.is_some() { bytes } else { 0 });
         payload.push(if write.is_some() {
             ARM_OP_MEM_WRITE
         } else {
@@ -52,7 +63,13 @@ fn arm_mem_frames(
         payload.extend_from_slice(&clock_hz.to_le_bytes());
         payload.extend_from_slice(&addr.to_le_bytes());
         payload.extend_from_slice(&chunk.to_le_bytes());
-        payload.extend_from_slice(&[ap, 0]);
+        match route {
+            MemRoute::V1(ap) => payload.extend_from_slice(&[ap, 0]),
+            MemRoute::V2(base) => {
+                payload.extend_from_slice(&[0, 1]);
+                payload.extend_from_slice(&base.to_le_bytes());
+            }
+        }
         if let Some(data) = write {
             let start = offset as usize * 4;
             payload.extend_from_slice(&data[start..start + bytes]);
@@ -844,6 +861,38 @@ impl Session {
         address: u32,
         words: u32,
     ) -> Result<Vec<u8>, ProberError> {
+        self.arm_read_words(clock_hz, MemRoute::V1(ap), address, words)
+    }
+
+    /// SWD only. None means no read was issued and the caller can use DAP batches.
+    pub fn arm_apv2_mem_read(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        address: u32,
+        words: u32,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        if base & 0xfff != 0 || base >> 52 != 0 {
+            return Err(ProberError::Protocol("Invalid APv2 MEM-AP base".into()));
+        }
+        if !self
+            .arm_dfp_capabilities()?
+            .is_some_and(ArmDfpCapabilities::has_swd_apv2_read)
+            || self.transport.max_payload() < 20
+        {
+            return Ok(None);
+        }
+        self.arm_read_words(clock_hz, MemRoute::V2(base), address, words)
+            .map(Some)
+    }
+
+    fn arm_read_words(
+        &mut self,
+        clock_hz: u32,
+        route: MemRoute,
+        address: u32,
+        words: u32,
+    ) -> Result<Vec<u8>, ProberError> {
         self.require_initialized()?;
         if address & 3 != 0 || words == 0 {
             return Err(ProberError::Protocol(
@@ -855,7 +904,7 @@ impl Session {
             .filter(|n| address.checked_add(n - 1).is_some())
             .ok_or_else(|| ProberError::Protocol("ARM MEM-AP read range overflows".into()))?;
         let max_words = self.arm_mem_max_words_per_frame();
-        let mut requests = arm_mem_frames(clock_hz, ap, address, words, max_words, None);
+        let mut requests = arm_mem_frames(clock_hz, route, address, words, max_words, None);
         if words as usize <= max_words {
             let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
@@ -895,7 +944,14 @@ impl Session {
             .filter(|n| address.checked_add(n - 1).is_some())
             .ok_or_else(|| ProberError::Protocol("ARM MEM-AP write range overflows".into()))?;
         let max_words = self.arm_mem_max_words_per_frame();
-        let mut requests = arm_mem_frames(clock_hz, ap, address, bytes / 4, max_words, Some(data));
+        let mut requests = arm_mem_frames(
+            clock_hz,
+            MemRoute::V1(ap),
+            address,
+            bytes / 4,
+            max_words,
+            Some(data),
+        );
         if data.len() / 4 <= max_words {
             let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
@@ -1948,7 +2004,7 @@ mod tests {
     fn arm_mem_frames_keep_offsets_data_and_final_short_word() {
         let data: Vec<u8> = (0..36).collect();
         for write in [None, Some(data.as_slice())] {
-            let mut frames = arm_mem_frames(20_000_000, 1, 0x2000_0000, 9, 4, write);
+            let mut frames = arm_mem_frames(20_000_000, MemRoute::V1(1), 0x2000_0000, 9, 4, write);
             for start in [0, 16, 32] {
                 let (q, expected) = frames.next().unwrap();
                 let len = 16.min(36 - start);
@@ -1979,6 +2035,50 @@ mod tests {
         assert!(s.arm_mem_read(4_000_000, 0, 0xffff_fffc, 2).is_err());
         assert!(s.arm_mem_read(4_000_000, 0, 0, u32::MAX).is_err());
         assert!(s.arm_mem_write(4_000_000, 0, 0xffff_fffc, &[0; 8]).is_err());
+    }
+
+    #[test]
+    fn apv2_read_validates_base_and_requires_swd_capability() {
+        let mut s = Session::new(Box::new(ArmMockTransport {
+            queued_calls: 0,
+            stream_frames: vec![],
+        }));
+        s.init().unwrap();
+        for base in [1, 0x4001, 1 << 52] {
+            assert!(s.arm_apv2_mem_read(4_000_000, base, 0, 2).is_err());
+        }
+        assert!(s.arm_dfp_caps.is_none());
+        for caps in [
+            None,
+            // Ethernet 0.5.5 and Lite 0.5.0 report the same SWD flags.
+            Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x7bdb, 0x7ef5)),
+            Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x7bdb, 0xfef5)),
+        ] {
+            s.arm_dfp_caps = Some(caps);
+            assert_eq!(s.arm_apv2_mem_read(4_000_000, 0, 0, 2).unwrap(), None);
+        }
+        s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x8000, 0)));
+        for (address, words) in [(1, 1), (0, 0), (0xffff_fffc, 2), (0, u32::MAX)] {
+            assert!(s.arm_apv2_mem_read(4_000_000, 0, address, words).is_err());
+        }
+    }
+
+    #[test]
+    fn apv2_mem_read_preserves_full_route_in_each_frame() {
+        let base = 0x1234_9876_5000u64;
+        let frames: Vec<_> =
+            arm_mem_frames(10_000_000, MemRoute::V2(base), 0x2000_03fc, 5, 4, None).collect();
+        assert_eq!(frames.len(), 2);
+        for (i, (frame, expected)) in frames.into_iter().enumerate() {
+            assert_eq!(frame[0], ARM_OP_MEM_READ);
+            assert_eq!(
+                &frame[5..9],
+                &(0x2000_03fcu32 + 16 * i as u32).to_le_bytes()
+            );
+            assert_eq!(&frame[11..13], &[0, 1]);
+            assert_eq!(&frame[13..], &base.to_le_bytes());
+            assert_eq!(expected, [18, 6][i]);
+        }
     }
 
     #[test]

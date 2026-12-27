@@ -2098,6 +2098,29 @@ impl<'a> Arm<'a> {
         }
         Range::new(address, u32::try_from(bytes.len()).map_err(error)?)?;
         let caps = self.dfp_capabilities()?;
+        // Restrict auto-increment to aligned SRAM. Do not widen MMIO,
+        // touch bit-band aliases or reinterpret the base as an APSEL.
+        if read
+            && bytes.len() >= 8
+            && address >= 0x2000_0000
+            && address.is_multiple_of(4)
+            && bytes.len().is_multiple_of(4)
+            && u64::from(address) + bytes.len() as u64 <= 0x2200_0000
+            && matches!(self.link, ArmLink::Swd)
+            && caps.has_swd_apv2_read()
+        {
+            if let Some(data) = self
+                .wire
+                .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
+                .map_err(error)?
+            {
+                if data.len() != bytes.len() {
+                    return Err("Short APv2 SRAM read".into());
+                }
+                bytes.copy_from_slice(&data);
+                return Ok(());
+            }
+        }
         // Bound each batch by the full extended operation's deadline reservation.
         let worst_case_clocks = if matches!(self.link, ArmLink::Jtag { .. }) {
             // Worst case for a 64-bit IR chain with 15 BYPASS bits.
@@ -3673,8 +3696,12 @@ mod tests {
         assert_eq!(arm.connect().unwrap(), 0);
     }
 
+    const APV2_BASE: u64 = 0x000f_1234_5678_9000;
+
     #[derive(Default)]
     struct Dap {
+        apv2_swd_flags: Option<u16>,
+        apv2_error: Option<u8>,
         commands: Arc<Mutex<Vec<u8>>>,
         supports_dfp: bool,
         extended_dfp: bool,
@@ -3707,6 +3734,34 @@ mod tests {
                 (3, 2) if self.psoc6_status.is_some() => {
                     response.extend([1, 0, 0, 0]);
                     response.extend(0xa000_0000u32.to_le_bytes());
+                }
+                (3, 0x0a) if self.apv2_swd_flags.is_some() => {
+                    response.extend([1, 16, 0, 0]);
+                    response.extend(self.apv2_swd_flags.unwrap().to_le_bytes());
+                    response.extend(0x8800u16.to_le_bytes()); // JTAG WAIT and extended memory
+                    response.extend(100_000u32.to_le_bytes());
+                }
+                (3, 3) if self.apv2_swd_flags.is_some() => {
+                    assert_eq!(&request[11..13], &[0, 1]);
+                    assert_eq!(request[13..], APV2_BASE.to_le_bytes());
+                    if let Some(status) = self.apv2_error {
+                        response[1] = status; // Zero simulates a truncated success.
+                    } else {
+                        let start = u32::from_le_bytes(request[5..9].try_into().unwrap());
+                        let words = u16::from_le_bytes(request[9..11].try_into().unwrap());
+                        for i in 0..u32::from(words) {
+                            response.extend((start + i * 4).to_le_bytes());
+                        }
+                    }
+                }
+                (3, 0x0b) if self.apv2_swd_flags.is_some() => {
+                    response.extend([request[7], 0, 0xff, 0xff, 0, 0, 0, 0]);
+                    for op in request[9..].chunks_exact(30) {
+                        assert_eq!(op[..3], [9, 28, 6]);
+                        assert_eq!(op[6..14], APV2_BASE.to_le_bytes());
+                        response.extend([0; 4]);
+                        response.extend([0xab; 8]);
+                    }
                 }
                 (3, 3) if self.psoc6_status.is_some() => {
                     let word = match u32::from_le_bytes(request[5..9].try_into().unwrap()) {
@@ -4081,6 +4136,91 @@ mod tests {
         let mut session = Session::new(Box::new(dap));
         session.init().unwrap();
         Arm::from_session(session, 1_000_000, ArmLink::Swd, 0, None)
+    }
+
+    #[test]
+    fn apv2_swd_block_reads_preserve_data_across_frames_and_cache_caps() {
+        let dap = Dap {
+            apv2_swd_flags: Some(0x8800),
+            ..Default::default()
+        };
+        let commands = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.dfp_ports.apv2 = Some(APV2_BASE);
+        let start = 0x2000_03fcu32;
+        let mut data = vec![0; 8192];
+        arm.debug_memory(start, &mut data, true).unwrap();
+        for (i, word) in data.chunks_exact(4).enumerate() {
+            assert_eq!(word, (start + 4 * i as u32).to_le_bytes());
+        }
+        assert_eq!(
+            arm.read(0x21ff_fff8, 8).unwrap(),
+            [0xf8, 0xff, 0xff, 0x21, 0xfc, 0xff, 0xff, 0x21]
+        );
+        assert_eq!(*commands.lock().unwrap(), [0x0a, 3, 3, 3]);
+    }
+
+    #[test]
+    fn apv2_preserves_extended_batches_for_old_firmware_jtag_and_non_sram_access() {
+        for (flags, link, addr, len, read) in [
+            (0x7bdb, ArmLink::Swd, 0x2000_0000, 8, true),
+            (
+                0x8800,
+                ArmLink::Jtag { bypass_ir_bits: 0 },
+                0x2000_0000,
+                8,
+                true,
+            ),
+            (0x8800, ArmLink::Swd, 0x2000_0000, 8, false),
+            (0x8800, ArmLink::Swd, 0x2000_0000, 4, true),
+            (0x8800, ArmLink::Swd, 0x2000_0001, 8, true),
+            (0x8800, ArmLink::Swd, 0x2000_0000, 9, true),
+            (0x8800, ArmLink::Swd, 0x21ff_fffc, 8, true),
+            (0x8800, ArmLink::Swd, 0x4000_0000, 8, true),
+        ] {
+            let dap = Dap {
+                apv2_swd_flags: Some(flags),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.link = link;
+            arm.dfp_ports.apv2 = Some(APV2_BASE);
+            let mut data = vec![0; len];
+            arm.debug_memory(addr, &mut data, read).unwrap();
+            assert_eq!(data, vec![if read { 0xab } else { 0 }; len]);
+            assert_eq!(*commands.lock().unwrap(), [0x0a, 0x0b]);
+        }
+    }
+
+    #[test]
+    fn apv2_adapter_without_block_read_uses_existing_batch_method() {
+        let mut wire = MockCortexWire::default();
+        {
+            let mut arm = Arm::from_session(&mut wire, 4_000_000, ArmLink::Swd, 0, None);
+            arm.dfp_ports.apv2 = Some(APV2_BASE);
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x8800, 0));
+            arm.debug_memory(0x2000_0000, &mut [0; 8], true).unwrap();
+        }
+        assert_eq!(wire.calls, ["arm_execute_dap_batch"]);
+    }
+
+    #[test]
+    fn apv2_block_read_errors_do_not_reissue_or_modify_the_destination() {
+        for status in [0, probex_core::FirmwareStatus::IoFault as u8] {
+            let dap = Dap {
+                apv2_swd_flags: Some(0x8800),
+                apv2_error: Some(status),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.dfp_ports.apv2 = Some(APV2_BASE);
+            let mut data = [0x55; 8];
+            assert!(arm.debug_memory(0x2000_0000, &mut data, true).is_err());
+            assert_eq!(data, [0x55; 8]);
+            assert_eq!(*commands.lock().unwrap(), [0x0a, 3]);
+        }
     }
 
     #[test]

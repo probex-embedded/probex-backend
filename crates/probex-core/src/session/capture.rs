@@ -167,7 +167,7 @@ impl Session {
                 ))
             })?;
             Ok(!output.interrupt.load(Ordering::Relaxed)
-                && !output.cancel_after.is_some_and(|n| report.samples >= n))
+                && output.cancel_after.is_none_or(|n| report.samples < n))
         })
     }
 

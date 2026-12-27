@@ -340,6 +340,11 @@ impl ArmDfpCapabilities {
         }
     }
 
+    /// Bit 15 has a different meaning in jtag_flags (banked WAIT handling).
+    pub fn has_swd_apv2_read(self) -> bool {
+        self.swd_flags & (1 << 15) != 0
+    }
+
     pub fn has_jtag_chain(self) -> bool {
         self.jtag_flags & (1 << 10) != 0
     }
