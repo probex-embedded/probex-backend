@@ -12,6 +12,7 @@ use super::number;
 
 // Each function is emitted even when the current Programmer does not use its event.
 const HOOKS: &[(&str, &[&str])] = &[
+    ("DfpResetProcessor", &["ResetProcessor"]),
     ("DfpDebugPortSetup", &["DebugPortSetup"]),
     ("DfpDebugPortStart", &["DebugPortStart"]),
     ("SetupTarget", &["DebugDeviceUnlock", "DebugCoreStart"]),
@@ -310,15 +311,27 @@ impl Sequences<'_, '_> {
             }
             out.push_str("return __Result;\n}\n");
         }
-        let reset = self.reset.unwrap_or("ResetSystem");
+        let has = |name: &str| self.entries.get(name).is_some_and(|n| enabled(*n));
+        let disabled = |name: &str| self.entries.get(name).is_some_and(|n| !enabled(*n));
+        let reset = self.reset.unwrap_or_else(|| {
+            if disabled("ResetSystem") && has("ResetProcessor") {
+                "ResetProcessor"
+            } else {
+                "ResetSystem"
+            }
+        });
         let reset_hooks = ["ResetCatchSet", reset, "ResetCatchClear"];
         for &(hook, names) in HOOKS
             .iter()
             .chain(std::iter::once(&("ResetTarget", reset_hooks.as_slice())))
         {
-            let has = |name| self.entries.get(name).is_some_and(|n| enabled(*n));
-            let active: Vec<_> = names.iter().copied().filter(|name| has(*name)).collect();
-            if active.is_empty() && hook != "SetupTarget" {
+            // Never substitute a system reset for a disabled sequence.
+            if hook == "ResetTarget" && disabled(reset) {
+                out.push_str("int ResetTarget(void) { return -1; }\n");
+                continue;
+            }
+            let active = names.iter().any(|name| has(name));
+            if !active && hook != "SetupTarget" {
                 continue;
             }
             writeln!(out, "int {hook}(void) {{").unwrap();
@@ -329,8 +342,13 @@ impl Sequences<'_, '_> {
             if hook == "SetupTarget" {
                 out.push_str("dfp_connected = 1;\n");
             }
-            if hook == "ResetTarget" {
-                let reset_type = match reset {
+            if matches!(hook, "ResetTarget" | "DfpResetProcessor") {
+                let sequence = if hook == "DfpResetProcessor" {
+                    "ResetProcessor"
+                } else {
+                    reset
+                };
+                let reset_type = match sequence {
                     "ResetHardware" => 1,
                     "ResetProcessor" => 3,
                     _ => 2,
@@ -866,6 +884,69 @@ mod tests {
             self.messages.push(message.into());
             Ok(())
         }
+    }
+
+    #[test]
+    fn processor_reset_respects_disabled_system_reset_and_switches_ap() {
+        let doc = Document::parse(
+            r#"<device>
+          <debug Pname="peer" __ap="5"/>
+          <sequences>
+            <sequence name="ResetSystem" Pname="peer" disable="1"/>
+            <sequence name="ResetProcessor" Pname="peer"><block>
+              __var saved = __ap; __ap = 3; Write32(0x1000, 1); __ap = saved;
+            </block></sequence>
+            <sequence name="ResetCatchClear"><block>Write32(0x2000, 0);</block></sequence>
+          </sequences></device>"#,
+        )
+        .unwrap();
+        let source = convert(&[doc.root_element()], Some("peer"))
+            .unwrap()
+            .unwrap();
+        assert!(!source.contains("0x05FA0004"));
+        let script = Script::parse(&source).unwrap();
+        let mut target = Target {
+            connection: 1,
+            writes: vec![],
+            messages: vec![],
+            clock: 0,
+        };
+        script
+            .program
+            .run("DfpResetProcessor", &mut target)
+            .unwrap();
+        assert_eq!(target.writes, [vec![9, 0, 3, 0, 0x1000, 1]]);
+        target.writes.clear();
+        script.program.run("ResetTarget", &mut target).unwrap();
+        assert_eq!(
+            target.writes,
+            [vec![9, 0, 3, 0, 0x1000, 1], vec![9, 0, 5, 0, 0x2000, 0]]
+        );
+    }
+
+    #[test]
+    fn explicitly_disabled_default_never_runs_catch_or_fallback() {
+        let doc = Document::parse(
+            r#"<device>
+        <debug defaultResetSequence="ResetHardware"/>
+        <sequences>
+          <sequence name="ResetHardware" disable="true"/>
+          <sequence name="ResetProcessor" disable="1"/>
+          <sequence name="ResetCatchSet"><block>Write32(0x1000,1);</block></sequence>
+        </sequences></device>"#,
+        )
+        .unwrap();
+        let source = convert(&[doc.root_element()], None).unwrap().unwrap();
+        let script = Script::parse(&source).unwrap();
+        assert!(!script.has("DfpResetProcessor"));
+        let mut target = Target {
+            connection: 1,
+            writes: vec![],
+            messages: vec![],
+            clock: 0,
+        };
+        assert_ne!(script.program.run("ResetTarget", &mut target).unwrap(), 0);
+        assert!(target.writes.is_empty());
     }
 
     #[test]
