@@ -7,8 +7,8 @@ use probex_core::wire::Apv2Action;
 #[cfg(test)]
 use probex_core::Session;
 use probex_core::{
-    ArmCoreRegOp as Reg, ArmDapBatchItem, ArmDapBatchOp, ArmDapBatchTransport, ArmDfpCapabilities,
-    ArmNresetOp, ArmSwjPinCapabilities, CortexWire,
+    ArmCoreRegOp as Reg, ArmDapBatchItem, ArmDapBatchOp, ArmDapBatchTransport, ArmDapRecovery,
+    ArmDfpCapabilities, ArmNresetOp, ArmSwjPinCapabilities, CortexWire,
 };
 use probex_script::Script;
 
@@ -1534,9 +1534,15 @@ impl<'a> Arm<'a> {
             self.power_up()?;
         }
         if self.debug_connection || (self.download.is_some() && self.memory_ap.is_none()) {
-            self.capture_debug_port()?;
+            self.snapshot_debug_port(script.is_some_and(|s| s.has("SetupTarget")))?;
         }
         self.hook(script, "SetupTarget", globals, report)?;
+        if let Some(saved) = &self.ap_view_saved {
+            if !ApPort::enabled(saved.original_csw()) {
+                let port = saved.port;
+                port.require_enabled(self.view_register(port.csw(None)?)?)?;
+            }
+        }
         Ok(dpidr)
     }
 
@@ -1812,10 +1818,14 @@ impl<'a> Arm<'a> {
             return Ok(Vec::new());
         }
         self.require_dap()?;
-        self.exchange_batch(ops)
+        self.exchange_batch(ops, &[])
     }
 
-    fn exchange_batch(&mut self, ops: &[ArmDapBatchOp]) -> Result<Vec<ArmDapBatchItem>, String> {
+    fn exchange_batch(
+        &mut self,
+        ops: &[ArmDapBatchOp],
+        posted_drains: &[usize],
+    ) -> Result<Vec<ArmDapBatchItem>, String> {
         let caps = self.dfp_capabilities()?;
         let transport = self.link.batch_transport();
         let report = self
@@ -1880,17 +1890,17 @@ impl<'a> Arm<'a> {
             if let Some(diag) = report.diagnostic {
                 message.push_str(&format!(" {diag}"));
             }
-            let recovery = failed
-                .recovery(transport, ops, report.diagnostic.as_ref())
-                .finish(|value| {
-                    self.wire
-                        .arm_dap_transfer(self.clock, false, false, 0, false, false, value)
-                        .map(|r| r.ack)
-                });
-            self.dap_uncertain = !matches!(recovery, Ok(true));
-            if let Err(e) = recovery {
-                message.push_str(&format!(". SWD DAPABORT failed: {e}"));
-            }
+            let recovery = if transport == ArmDapBatchTransport::Swd
+                && posted_drains.contains(&failed.index)
+                && failed.status == probex_core::FirmwareStatus::Busy
+                && failed.ack == 2
+                && report.diagnostic.is_none()
+            {
+                ArmDapRecovery::LegacyAbort
+            } else {
+                failed.recovery(transport, ops, report.diagnostic.as_ref())
+            };
+            self.finish_dap_failure(recovery, &mut message);
             return Err(message);
         }
         if reply.completed.len() != ops.len() {
@@ -2462,6 +2472,10 @@ impl<'a> Arm<'a> {
     /// Claim transfer fields before the first identity, auth or payload read.
     /// A legacy probe may support memory access without register operations.
     pub fn capture_debug_port(&mut self) -> Result<(), String> {
+        self.snapshot_debug_port(false)
+    }
+
+    fn snapshot_debug_port(&mut self, before_setup: bool) -> Result<(), String> {
         let port = self.ap_port();
         if let Some(saved) = &self.ap_view_saved {
             return if saved.port == port {
@@ -2481,7 +2495,11 @@ impl<'a> Arm<'a> {
             },
         };
         if port.can_snapshot(caps, self.link.batch_transport(), self.clock)? {
-            self.ap_view_saved = Some(SavedView::capture(port, &mut |op| self.view_register(op))?);
+            let saved = SavedView::snapshot(port, &mut |op| self.view_register(op))?;
+            if !before_setup {
+                port.require_enabled(saved.original_csw())?;
+            }
+            self.ap_view_saved = Some(saved);
         }
         Ok(())
     }
@@ -2640,7 +2658,7 @@ impl<'a> Arm<'a> {
             {
                 return Err("Cannot restore AP on a different DP after reset".into());
             }
-            return saved.restore(&mut |op| register_result(&self.exchange_batch(&[op])?));
+            return saved.restore(&mut |op| register_result(&self.exchange_batch(&[op], &[])?));
         }
         self.select_dfp_port(self.dfp_ports.default)?;
         saved.restore(&mut |op| self.view_register(op))
@@ -3375,6 +3393,40 @@ impl<'a> Arm<'a> {
         }
     }
 
+    fn finish_dap_failure(&mut self, recovery: ArmDapRecovery, message: &mut String) {
+        let result = recovery.finish(|value| {
+            self.wire
+                .arm_dap_transfer(self.clock, false, false, 0, false, false, value)
+                .map(|r| r.ack)
+        });
+        self.dap_uncertain = !matches!(result, Ok(true));
+        if let Err(e) = result {
+            message.push_str(&format!(". SWD DAPABORT failed: {e}"));
+        }
+    }
+
+    fn drain_posted_ap(&mut self) -> Result<u32, String> {
+        let result = self.wire.arm_swd_posted_result(self.clock).map_err(|e| {
+            self.dap_uncertain = true;
+            error(e)
+        })?;
+        match (result.ack, result.data) {
+            (1, Some(data)) => Ok(data),
+            (2, None) => {
+                let mut message = String::from("SWD posted AP RDBUFF WAIT (ACK 0x02)");
+                self.finish_dap_failure(ArmDapRecovery::LegacyAbort, &mut message);
+                Err(message)
+            }
+            _ => {
+                self.dap_uncertain = true;
+                Err(format!(
+                    "Invalid SWD RDBUFF completion (ACK {:#04x})",
+                    result.ack
+                ))
+            }
+        }
+    }
+
     fn ap_access(&mut self, read: bool, ap: u8, reg: u8, value: u32) -> Result<u32, String> {
         self.transfer(
             false,
@@ -3387,7 +3439,7 @@ impl<'a> Arm<'a> {
         let result = if matches!(self.link, ArmLink::Jtag { .. }) {
             result
         } else {
-            self.transfer(false, true, 12, 0)?
+            self.drain_posted_ap()?
         };
         // SELECT above also selected DP bank zero. Never read CTRL/STAT
         // before draining the AP operation, including a posted write.
@@ -3413,9 +3465,7 @@ impl<'a> Arm<'a> {
         let shift = (addr & 3) * 8;
         let mask = u32::MAX >> (32 - bytes * 8);
         let csw = self.ap_access(true, ap, 0, 0)?;
-        if csw & 0x40 == 0 {
-            return Err(format!("MEM-AP {ap} is disabled"));
-        }
+        ApPort::V1(ap).require_enabled(csw)?;
         let desired = (csw & !0x37) | size as u32;
         let changed = desired != csw;
         // An uncertain wire completion is not permission to send a second
@@ -4072,6 +4122,7 @@ mod tests {
         reset_after_halt: bool,
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
+        completed_prefix: u8,
         batch_diag: Option<[u8; 12]>,
         dp_script: std::collections::VecDeque<(u8, u32, u8)>,
         csw_script: std::collections::VecDeque<(bool, u32)>,
@@ -4133,7 +4184,11 @@ mod tests {
                 (3, 0x0b) if self.batch_rejection.is_some() => {
                     let (status, ack) = self.batch_rejection.take().unwrap();
                     response[1] = status;
-                    response.extend([0, 0, 0, 0, ack, 0, 0, 0]);
+                    let n = self.completed_prefix;
+                    response.extend([n, 0, n, 0, ack, 0, 0, 0]);
+                    for _ in 0..n {
+                        response.extend([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                    }
                     if let Some(diag) = self.batch_diag.take() {
                         assert_eq!(request[6], 0x80);
                         response[7] = 1;
@@ -4259,6 +4314,11 @@ mod tests {
                 (3, 2) if !self.dp_script.is_empty() => {
                     let (flags, value, ack) = self.dp_script.pop_front().unwrap();
                     assert_eq!(request[5], flags);
+                    if flags == 14 && ack == 2 {
+                        response[1] = 4;
+                        response.extend([2, 0, 0, 0]);
+                        return Ok(response);
+                    }
                     response.extend([ack, 0, 0, 0]);
                     if flags & 2 != 0 {
                         response.extend(value.to_le_bytes());
@@ -4895,6 +4955,66 @@ mod tests {
         };
         let err = test_arm(dap).dfp_memory(9, 0, 0x1000, 1).unwrap_err();
         assert!(err.contains("rejected") && err.contains("sticky"), "{err}");
+    }
+
+    #[test]
+    fn legacy_posted_wait_is_aborted_once_without_replaying_apacc() {
+        for read in [false, true] {
+            for ack in [1, 2] {
+                let dap = Dap {
+                    dp_script: [
+                        (8, 0x03000000, 1),
+                        (if read { 3 } else { 1 }, 0, 1),
+                        (14, 0, 2),
+                        (0, 0x1f, ack),
+                    ]
+                    .into(),
+                    ..Default::default()
+                };
+                let commands = dap.commands.clone();
+                let mut arm = test_arm(dap);
+                let message = arm.ap_access(read, 3, 0, 0).unwrap_err();
+                assert!(message.contains("RDBUFF WAIT"), "{message}");
+                assert_eq!(message.contains("DAPABORT failed"), ack != 1);
+                assert_eq!(arm.dap_uncertain, ack != 1);
+                assert_eq!(*commands.lock().unwrap(), [2; 4]);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_atomic_script_only_owns_synthetic_rdbuff() {
+        for (op, offset, prefix, abort) in [
+            (2, 0xfc, 2, true),
+            (3, 0, 2, true),
+            (2, 0, 1, false),
+            (0, 12, 0, false),
+        ] {
+            let script = Script::parse(&format!(
+                "int DfpProbe(void) {{
+                    PROBEX_DFP_BatchBegin();
+                    PROBEX_DFP_Access({op}, 0, 3, 0, {offset}, 0);
+                    PROBEX_DFP_BatchEnd();
+                    return 0;
+                }}"
+            ))
+            .unwrap();
+            let dap = Dap {
+                batch_rejection: Some((4, 2)),
+                completed_prefix: prefix,
+                dp_script: [(0, 0x1f, 1)].into(),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x0b, 0));
+            let message = arm
+                .hook(Some(&script), "DfpProbe", &mut None, &mut |_| {})
+                .unwrap_err();
+            assert!(message.contains("ACK 0x02"), "{message}");
+            let expected: &[u8] = if abort { &[11, 2] } else { &[11] };
+            assert_eq!(*commands.lock().unwrap(), expected);
+        }
     }
 
     #[test]

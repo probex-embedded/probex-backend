@@ -86,6 +86,20 @@ pub enum MemAp {
 }
 
 impl MemAp {
+    pub(crate) fn enabled(csw: u32) -> bool {
+        csw & (1 << 6) != 0
+    }
+
+    pub(crate) fn require_enabled(self, csw: u32) -> Result<(), String> {
+        if !Self::enabled(csw) {
+            return Err(format!(
+                "MEM-AP {:?} disabled (CSW {csw:#010x}, DeviceEn=0)",
+                self
+            ));
+        }
+        Ok(())
+    }
+
     pub fn idr(self) -> Result<ArmDapBatchOp, String> {
         self.register(0xfc, None)
     }
@@ -168,6 +182,14 @@ impl SavedView {
 
     /// Snapshot even for unbanked reads: the probe may adjust Size and AddrInc.
     pub fn capture(port: MemAp, io: &mut Access<'_>) -> Result<Self, String> {
+        let saved = Self::snapshot(port, io)?;
+        port.require_enabled(saved.original)?;
+        Ok(saved)
+    }
+
+    // SetupTarget can enable memory transactions through a different AP.
+    // Save transfer fields first without attempting a memory transaction.
+    pub(crate) fn snapshot(port: MemAp, io: &mut Access<'_>) -> Result<Self, String> {
         let idr = io(port.idr()?)?;
         let control = match ApViewControl::from_idr(idr) {
             Ok(control) => Some(control),
@@ -201,6 +223,7 @@ impl SavedView {
         view: SecurityView,
         io: &mut Access<'_>,
     ) -> Result<(), String> {
+        self.port.require_enabled(current)?;
         let control = self.control.ok_or("MEM-AP has no security view")?;
         self.owns_view = true;
         let desired = control.select(current, view);
@@ -299,6 +322,22 @@ mod tests {
         for (port, minimum) in [(MemAp::V1(1), 128000), (MemAp::V2(0x4000), 281600)] {
             assert!(port.can_snapshot(caps, Swd, minimum - 1).is_err());
             assert_eq!(port.can_snapshot(caps, Swd, minimum), Ok(true));
+        }
+    }
+
+    #[test]
+    fn disabled_mem_ap_allows_setup_snapshot_but_not_view_selection() {
+        for port in [MemAp::V1(5), MemAp::V2(0x4000)] {
+            let mut io = |op| {
+                let (idr, read, _) = access(op, port);
+                assert!(read);
+                Ok(if idr { 0x84770001 } else { 0x12 })
+            };
+            let err = SavedView::select(port, SecurityView::Secure, &mut io).unwrap_err();
+            assert!(err.contains("DeviceEn=0"));
+            let mut saved = SavedView::snapshot(port, &mut io).unwrap();
+            assert!(saved.refresh(SecurityView::Secure, &mut io).is_err());
+            port.require_enabled(0x52).unwrap();
         }
     }
 
