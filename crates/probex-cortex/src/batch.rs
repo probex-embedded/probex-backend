@@ -60,6 +60,15 @@ pub(super) enum Operation<'a> {
     Sequence(&'a DfpFlashRegion, Vec<dfp_flash::Sector>),
 }
 
+impl Operation<'_> {
+    fn bus(&self) -> Option<crate::flm::BusSession> {
+        match self {
+            Self::Flm(loader, _) => loader.session,
+            Self::Sequence(..) => None,
+        }
+    }
+}
+
 struct Task<'a> {
     image: Cow<'a, [Segment]>,
     settings: Settings,
@@ -209,6 +218,12 @@ pub fn prepare<'a>(
             operation,
         });
     }
+    if tasks
+        .windows(2)
+        .any(|pair| pair[0].operation.bus() != pair[1].operation.bus())
+    {
+        return Err("Flash regions require different executor or peer routes".into());
+    }
     tasks.sort_by_key(|task| match &task.operation {
         Operation::Flm(_, plan) => plan.sectors[0].start,
         Operation::Sequence(_, sectors) => sectors[0].region.start,
@@ -303,7 +318,7 @@ impl<'a> Prepared<'a> {
                 ),
             };
         }
-        arm.apply_security_view(settings.security_state, &settings.core)?;
+        arm.prepare_download_route(dpidr, first.operation.bus(), settings)?;
         arm.check_core(&settings.core)?;
         for task in &self.tasks {
             if let Operation::Flm(loader, plan) = &task.operation {
@@ -313,7 +328,7 @@ impl<'a> Prepared<'a> {
         }
         arm.halt_for_download()?;
         arm.hook(script, "AfterHalt", globals, report)?;
-        arm.with_flash_session(script, globals, report, |arm, globals, report| {
+        arm.with_download_session(script, globals, report, |arm, globals, report| {
             self.tasks.iter().enumerate().try_for_each(|(index, task)| {
                 report(Progress::Message(format!(
                     "Flash region {}/{}",

@@ -890,12 +890,7 @@ impl<'a> Arm<'a> {
             globals,
             report,
         } = hooks;
-        self.bus = None;
-        if let Some(bus) = loader.session {
-            self.capture_debug_port()?;
-            self.select_bus(dpidr, bus)?;
-        }
-        self.apply_security_view(settings.security_state, &settings.core)?;
+        self.prepare_download_route(dpidr, loader.session, settings)?;
         self.check_identity(loader, dpidr)?;
         self.check_core(flm_core(loader, &settings.core))?;
         self.check_device_id(plan)?;
@@ -912,26 +907,54 @@ impl<'a> Arm<'a> {
             }
         }
         self.hook(script, "AfterHalt", globals, report)?;
-        self.with_flash_session(script, globals, report, |arm, globals, report| {
-            let mut program = |arm: &mut Self| {
-                arm.program_flm_work(
-                    loader,
-                    plan,
-                    image,
-                    settings,
-                    FlashHooks {
-                        script,
-                        globals,
-                        report,
-                    },
-                )
-            };
-            if loader.session.is_some() {
-                arm.with_peer(program)
-            } else {
-                program(arm)
-            }
+        self.with_download_session(script, globals, report, |arm, globals, report| {
+            arm.program_flm_work(
+                loader,
+                plan,
+                image,
+                settings,
+                FlashHooks {
+                    script,
+                    globals,
+                    report,
+                },
+            )
         })
+    }
+
+    fn prepare_download_route(
+        &mut self,
+        dp: u32,
+        bus: Option<crate::flm::BusSession>,
+        settings: &Settings,
+    ) -> Result<(), String> {
+        self.bus = None;
+        if let Some(bus) = bus {
+            self.capture_debug_port()?;
+            self.select_bus(dp, bus)?;
+        }
+        self.apply_security_view(settings.security_state, &settings.core)
+    }
+
+    // Peer exclusion covers the controller setup and teardown as well as
+    // the payload. A multi-bank plan has one validated route for every bank.
+    fn with_download_session(
+        &mut self,
+        script: Option<&Script>,
+        globals: &mut Option<BTreeMap<String, i64>>,
+        report: &mut dyn FnMut(Progress),
+        run: impl FnOnce(
+            &mut Self,
+            &mut Option<BTreeMap<String, i64>>,
+            &mut dyn FnMut(Progress),
+        ) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let program = |arm: &mut Self| arm.with_flash_session(script, globals, report, run);
+        if self.bus.is_some() {
+            self.with_download_peer(program)
+        } else {
+            program(self)
+        }
     }
 
     fn check_device_id(&mut self, plan: &FlashPlan) -> Result<(), String> {
@@ -1086,15 +1109,16 @@ impl<'a> Arm<'a> {
         &mut self,
         op: probex_core::ArmNativeOp,
     ) -> Result<probex_core::ArmNativeReceipt, String> {
+        self.require_dap()?;
         if let Some(base) = self.dfp_ports.apv2 {
             return self
                 .wire
                 .arm_apv2_point(self.clock, base, op)
-                .map_err(error);
+                .map_err(|e| self.wire_error(e));
         }
         self.wire
             .arm_native_command(self.clock, self.ap, op)
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
     pub fn install_breakpoint(&mut self, address: u32) -> Result<(u32, u32, bool), String> {
         let (register, original, enabled, value) = self
@@ -1756,6 +1780,27 @@ impl<'a> Arm<'a> {
         Ok(())
     }
 
+    // A lost or malformed receipt cannot prove which accesses took effect.
+    // Capability rejection and a decoded target error are different outcomes.
+    fn wire_error(&mut self, failure: probex_core::ProberError) -> String {
+        use probex_core::ProberError::*;
+        if matches!(&failure, ArmNativeFailed { receipt } if receipt.cleanup != probex_core::FirmwareStatus::Ok)
+            || matches!(
+                failure,
+                UsbIo(_)
+                    | SessionLost(_)
+                    | ResponseLength { .. }
+                    | Protocol(_)
+                    | ArmNativeUnknown { .. }
+                    | RegisterBatchWriteUnknown { .. }
+                    | ExactMemoryUnknown { .. }
+            )
+        {
+            self.dap_uncertain = true;
+        }
+        error(failure)
+    }
+
     fn dfp_batch(&mut self, ops: &[ArmDapBatchOp]) -> Result<Vec<ArmDapBatchItem>, String> {
         if ops.is_empty() {
             return Ok(Vec::new());
@@ -1839,6 +1884,7 @@ impl<'a> Arm<'a> {
             return Err(message);
         }
         if reply.completed.len() != ops.len() {
+            self.dap_uncertain = true;
             return Err(format!(
                 "DAP batch returned {} results for {} operations",
                 reply.completed.len(),
@@ -1931,15 +1977,16 @@ impl<'a> Arm<'a> {
         };
         self.wire
             .arm_apv2_core(self.clock, base, action)
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
 
     pub fn core_status(&mut self) -> Result<probex_core::ArmCoreStatus, String> {
+        self.require_dap()?;
         if self.dfp_ports.apv2.is_none() {
             return self
                 .wire
                 .arm_core_status(self.clock, self.ap)
-                .map_err(error);
+                .map_err(|e| self.wire_error(e));
         }
         if let Some(stop) = self.apv2_core(Apv2Action::Status)? {
             return Ok(stop.core);
@@ -1962,7 +2009,7 @@ impl<'a> Arm<'a> {
         self.wire
             .arm_core_halt(self.clock, self.ap)
             .map(|_| ())
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
 
     fn reset(&mut self, op: ArmNresetOp) -> Result<bool, String> {
@@ -2030,10 +2077,12 @@ impl<'a> Arm<'a> {
         const DCRSR: u32 = DHCSR + 4;
         const DCRDR: u32 = DHCSR + 8;
         fn append(
+            uncertain: &mut bool,
             values: &mut Vec<u32>,
             result: probex_core::ArmCoreRegBatchResult,
         ) -> Result<(), String> {
             if let Some(status) = result.cleanup_status {
+                *uncertain = true;
                 return Err(format!("Cortex core register batch cleanup: {status:?}"));
             }
             for item in result.items {
@@ -2054,10 +2103,10 @@ impl<'a> Arm<'a> {
             if let Some(batch) = self
                 .wire
                 .arm_apv2_registers_batch(self.clock, base, ops)
-                .map_err(error)?
+                .map_err(|e| self.wire_error(e))?
             {
                 let mut values = Vec::with_capacity(ops.len());
-                append(&mut values, batch)?;
+                append(&mut self.dap_uncertain, &mut values, batch)?;
                 return Ok(values);
             }
             if ops
@@ -2118,8 +2167,8 @@ impl<'a> Arm<'a> {
             let result = self
                 .wire
                 .arm_core_registers_batch(self.clock, self.ap, chunk)
-                .map_err(error)?;
-            append(&mut values, result)?;
+                .map_err(|e| self.wire_error(e))?;
+            append(&mut self.dap_uncertain, &mut values, result)?;
         }
         Ok(values)
     }
@@ -2160,11 +2209,12 @@ impl<'a> Arm<'a> {
                         at,
                         amount.div_ceil(4) as u32,
                     )
-                    .map_err(error)?,
+                    .map_err(|e| self.wire_error(e))?,
             );
         }
         data.truncate(bytes);
         if data.len() != bytes {
+            self.dap_uncertain = true;
             return Err("Short Cortex memory read".into());
         }
         Ok(data)
@@ -2234,7 +2284,7 @@ impl<'a> Arm<'a> {
                 } else if loader_ram {
                     self.dap_uncertain = true;
                 }
-                return Err(error(failure));
+                return Err(self.wire_error(failure));
             }
         }
         Ok(())
@@ -2533,7 +2583,10 @@ impl<'a> Arm<'a> {
         core: &str,
     ) -> Result<(), String> {
         use crate::debug_view::Request;
-        let preferred = CortexSecurityState::debug_default(core, self.bus.is_some());
+        let routed = self
+            .bus
+            .is_some_and(|b| b.ap == self.ap && self.ap_port() == ApPort::V2(b.security_port));
+        let preferred = CortexSecurityState::debug_default(core, routed);
         let request = match state {
             Some(state) if state.security_view_for_core(core).is_some() => Request::Explicit(state),
             None if preferred.is_some() => Request::PreferredSecure,
@@ -2555,6 +2608,8 @@ impl<'a> Arm<'a> {
             if self.dap_uncertain {
                 return Err("AP state unknown; CSW not restored, reattach required".into());
             }
+            self.require_dap()?;
+            self.select_dfp_port(self.dfp_ports.default)?;
             saved.restore(&mut |op| self.view_register(op))?;
         }
         Ok(())
@@ -2562,6 +2617,15 @@ impl<'a> Arm<'a> {
 
     fn refresh_security_view(&mut self) -> Result<(), String> {
         if let Some((port, view)) = self.ap_view_applied {
+            if self.ap_port() != port {
+                return Err("Cannot refresh a security view on a different AP".into());
+            }
+            // Recheck the current core before restoring a privileged view.
+            let state = match view {
+                SecurityView::Secure => CortexSecurityState::Secure,
+                SecurityView::NonSecure => CortexSecurityState::NonSecure,
+            };
+            state.authorize_debug(self.word(0xe000_efb8)?)?;
             let mut saved = self
                 .ap_view_saved
                 .take()
@@ -2648,7 +2712,7 @@ impl<'a> Arm<'a> {
         } else {
             self.wire
                 .arm_core_resume(self.clock, self.ap)
-                .map_err(error)?
+                .map_err(|e| self.wire_error(e))?
                 .reset_sticky
         };
         let until = Instant::now() + Duration::from_millis(u64::from(ms.clamp(50, 120_000)));
@@ -2809,16 +2873,17 @@ impl<'a> Arm<'a> {
         } else {
             None
         };
+        self.require_dap()?;
         let resume_secondary = if let Some(fixed) = loader.fixed {
             let halted = self
                 .wire
                 .arm_core_status(self.clock, fixed.secondary_ap)
-                .map_err(error)?
+                .map_err(|e| self.wire_error(e))?
                 .halted;
             if !halted {
                 self.wire
                     .arm_core_halt(self.clock, fixed.secondary_ap)
-                    .map_err(error)?;
+                    .map_err(|e| self.wire_error(e))?;
             }
             !halted
         } else {
@@ -2828,10 +2893,11 @@ impl<'a> Arm<'a> {
             Ok(backup) => backup,
             Err(reason) => {
                 let secondary = loader.fixed.filter(|_| resume_secondary).map(|fixed| {
+                    self.require_dap()?;
                     self.wire
                         .arm_core_resume(self.clock, fixed.secondary_ap)
                         .map(|_| ())
-                        .map_err(error)
+                        .map_err(|e| self.wire_error(e))
                 });
                 return combine(
                     Err(reason),
@@ -2895,7 +2961,7 @@ impl<'a> Arm<'a> {
             if let Some(fixed) = loader.fixed.filter(|_| resume_secondary) {
                 self.wire
                     .arm_core_resume(self.clock, fixed.secondary_ap)
-                    .map_err(error)?;
+                    .map_err(|e| self.wire_error(e))?;
             }
             Ok(())
         })();
@@ -3233,7 +3299,19 @@ impl<'a> Arm<'a> {
         let Some(script) = script.filter(|script| script.has(name)) else {
             return Ok(());
         };
+        // A latched cancellation stops payload work, not the bounded exit hooks.
+        let cleanup = matches!(
+            name,
+            "HandleAfterFlashProg"
+                | "OnDisconnectTarget"
+                | "DfpFlashUninit"
+                | "FinishFlashWorkArea"
+        );
+        let cancel = cleanup.then(|| self.check_cancel.take());
         let result = dfp_runtime::run(self, script, name, globals, report, inputs);
+        if let Some(check) = cancel {
+            self.check_cancel = check;
+        }
         if result.is_err()
             || name == "OnDisconnectTarget"
             || self.dfp_ports.setup
@@ -3249,12 +3327,18 @@ impl<'a> Arm<'a> {
         let result = self
             .wire
             .arm_dap_transfer(self.clock, ap, read, address, false, false, value)
-            .map_err(error)?;
+            .map_err(|e| self.wire_error(e))?;
         if result.ack != 1 {
+            if !matches!(result.ack, 2 | 4) {
+                self.dap_uncertain = true;
+            }
             return Err(format!("DAP transfer ACK {}", result.ack));
         }
         if read {
-            result.data.ok_or("Missing DAP read result".into())
+            result.data.ok_or_else(|| {
+                self.dap_uncertain = true;
+                "Missing DAP read result".into()
+            })
         } else {
             Ok(0)
         }
@@ -3347,6 +3431,7 @@ impl<'a> Arm<'a> {
         bytes: &mut [u8],
         deadline: Instant,
     ) -> Result<(), String> {
+        self.require_dap()?;
         let MemoryMode {
             width,
             increment,
@@ -3374,15 +3459,16 @@ impl<'a> Arm<'a> {
                     let result = self
                         .wire
                         .arm_mem_read(self.clock, ap, address, (chunk.len() / 4) as u32)
-                        .map_err(error)?;
+                        .map_err(|e| self.wire_error(e))?;
                     if result.len() != chunk.len() {
+                        self.dap_uncertain = true;
                         return Err("Short DFP buffer read".into());
                     }
                     chunk.copy_from_slice(&result);
                 } else {
                     self.wire
                         .arm_mem_write(self.clock, ap, address, chunk)
-                        .map_err(error)?;
+                        .map_err(|e| self.wire_error(e))?;
                 }
             }
             return Ok(());
@@ -3551,6 +3637,7 @@ impl<'a> Arm<'a> {
 
     /// None is a preflight result. Never retry an issued step.
     pub fn try_step_with_registers(&mut self) -> Result<Option<(u32, [u32; 17])>, String> {
+        self.require_dap()?;
         if self.dfp_ports.apv2.is_some() {
             return self
                 .apv2_core(Apv2Action::StepRegisters)?
@@ -3563,7 +3650,7 @@ impl<'a> Arm<'a> {
         self.wire
             .arm_step_registers(self.clock, self.ap)
             .map(|snapshot| snapshot.map(|(core, regs)| (core.dfsr, regs)))
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
 
     /// Step once and return DFSR and R0–R15 plus xPSR from that stop.
@@ -3585,11 +3672,12 @@ impl<'a> Arm<'a> {
 
     /// Return the stop cause from the same receipt as the completed step.
     pub fn step_with_dfsr(&mut self) -> Result<u32, String> {
+        self.require_dap()?;
         let (status, cause) = if self.dfp_ports.apv2.is_none() {
             let receipt = self
                 .wire
                 .arm_core_step(self.clock, self.ap, 1)
-                .map_err(error)?;
+                .map_err(|e| self.wire_error(e))?;
             (receipt.dhcsr, receipt.dfsr)
         } else if let Some(stop) = self.apv2_core(Apv2Action::Step)? {
             (stop.core.dhcsr, stop.core.dfsr)
@@ -3619,6 +3707,7 @@ impl<'a> Arm<'a> {
     /// First observation after continue. Never retry a dispatched resume, even
     /// when its follow-up wait failed. One millisecond bounds interrupt latency.
     pub fn resume_and_poll(&mut self) -> Result<Option<u32>, String> {
+        self.require_dap()?;
         use probex_core::ArmRun;
         let op = match self.dfp_ports.apv2 {
             Some(base) => ArmRun::Apv2ResumeWait { base, wait_ms: 1 },
@@ -3628,7 +3717,10 @@ impl<'a> Arm<'a> {
                 wait_ms: 1,
             },
         };
-        if let Some(run) = op.resume_on(&mut *self.wire, self.clock).map_err(error)? {
+        if let Some(run) = op
+            .resume_on(&mut *self.wire, self.clock)
+            .map_err(|e| self.wire_error(e))?
+        {
             let core = run
                 .observation
                 .unwrap_or(run.command)
@@ -3652,7 +3744,7 @@ impl<'a> Arm<'a> {
         self.wire
             .arm_core_resume(self.clock, self.ap)
             .map(|_| ())
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
 
     pub fn active_ap(&self) -> u8 {
@@ -3682,18 +3774,19 @@ impl<'a> Arm<'a> {
 
     /// Poll once and retain DFSR when the core has stopped.
     pub fn halted_dfsr(&mut self) -> Result<Option<u32>, String> {
+        self.require_dap()?;
         if self.dfp_ports.apv2.is_some() {
             if let Some(stop) = self.apv2_core(Apv2Action::Status)? {
                 return Ok(stop.core.halted.then_some(stop.core.dfsr));
             }
-            return Ok(
-                (self.word(DHCSR)? & (1 << 17) != 0).then(|| self.word(DFSR).unwrap_or_default())
-            );
+            return (self.word(DHCSR)? & (1 << 17) != 0)
+                .then(|| self.word(DFSR))
+                .transpose();
         };
         self.wire
             .arm_core_status(self.clock, self.ap)
             .map(|s| s.halted.then_some(s.dfsr))
-            .map_err(error)
+            .map_err(|e| self.wire_error(e))
     }
 }
 
@@ -3943,6 +4036,8 @@ mod tests {
     #[derive(Default)]
     struct Dap {
         download_status: Option<u32>,
+        stop_reason: u32,
+        reset_after_halt: bool,
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
         batch_diag: Option<[u8; 12]>,
@@ -4027,7 +4122,7 @@ mod tests {
                             let address: u64 = match value {
                                 0x411f_d210 => CPUID.into(),
                                 0x210 => 0xe000_ed44,
-                                0x33 => 0xe000_efb8,
+                                0x33 | 0x03 => 0xe000_efb8,
                                 _ => panic!("unexpected view read"),
                             };
                             assert_eq!(request[23..31], address.to_le_bytes());
@@ -4064,7 +4159,7 @@ mod tests {
                     if request[0] == 3 {
                         let word = match address {
                             DHCSR => self.download_status.unwrap(),
-                            DFSR => 0,
+                            DFSR => self.stop_reason,
                             _ => panic!("unexpected core read"),
                         };
                         response.extend(word.to_le_bytes());
@@ -4072,6 +4167,7 @@ mod tests {
                         assert_eq!(address, DHCSR);
                         self.download_status = Some(
                             match u32::from_le_bytes(request[13..].try_into().unwrap()) {
+                                0xa05f_0003 if self.reset_after_halt => 0x0213_0003,
                                 0xa05f_0003 => 0x0013_0003,
                                 0xa05f_0001 => 0x0010_0001,
                                 0xa05f_0000 => 0x0010_0000,
@@ -4983,6 +5079,109 @@ mod tests {
             arm.restore_security_view().unwrap();
             assert_eq!(log.lock().unwrap().len(), expected);
         }
+    }
+
+    #[test]
+    fn lost_apv1_write_blocks_status_resume_step_and_apv2_shortcuts() {
+        let dap = Dap {
+            loader_reply: Some(Err(TransportError::Protocol("lost write".into()))),
+            ..Default::default()
+        };
+        let log = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        assert!(arm.write_word(0x2000_0000, 0).is_err());
+        for base in [None, Some(APV2_BASE)] {
+            arm.dfp_ports.apv2 = base;
+            assert!(arm.core_status().is_err());
+            assert!(arm.halted_dfsr().is_err());
+            assert!(arm.resume_and_poll().is_err());
+            assert!(arm.step_with_dfsr().is_err());
+            assert!(arm.try_step_with_registers().is_err());
+            assert!(arm
+                .native_point(probex_core::ArmNativeOp::Remove { point_id: 1 })
+                .is_err());
+        }
+        assert_eq!(*log.lock().unwrap(), [4]);
+    }
+
+    #[test]
+    fn observed_reset_invalidates_download_and_blocks_further_access() {
+        let dap = Dap {
+            download_status: Some(0x0010_0001),
+            reset_after_halt: true,
+            ..Default::default()
+        };
+        let log = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.download = Some(Default::default());
+        let err = arm.halt_for_download().unwrap_err();
+        assert!(err.contains("reset"), "{err}");
+        let n = log.lock().unwrap().len();
+        assert!(arm.finish_download(Err(err)).is_err());
+        assert!(arm.resume().is_err());
+        assert_eq!(log.lock().unwrap().len(), n);
+    }
+
+    #[test]
+    fn download_never_claims_a_breakpoint_watchpoint_or_external_halt() {
+        for cause in [2, 4, 8, 16] {
+            let dap = Dap {
+                download_status: Some(0x0010_0001),
+                stop_reason: cause,
+                ..Default::default()
+            };
+            let log = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.download = Some(Default::default());
+            let err = arm.halt_for_download().unwrap_err();
+            assert!(err.contains("debug event"), "{err}");
+            assert_eq!(arm.finish_download(Err(err.clone())).unwrap_err(), err);
+            assert_eq!(log.lock().unwrap().iter().filter(|&&op| op == 4).count(), 1);
+        }
+    }
+
+    #[test]
+    fn latched_cancellation_allows_bounded_cleanup_then_stays_latched() {
+        let script =
+            Script::parse("int HandleAfterFlashProg(void) { PROBEX_DFP_DelayUs(1000); return 0; }")
+                .unwrap();
+        let mut arm = test_arm(Dap::default());
+        arm.set_cancel_check(|| Err("cancelled".into()));
+        arm.hook(
+            Some(&script),
+            "HandleAfterFlashProg",
+            &mut None,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(arm.check_cancel().unwrap_err(), "cancelled");
+        arm.dap_uncertain = true;
+        assert!(arm
+            .hook(
+                Some(&script),
+                "HandleAfterFlashProg",
+                &mut None,
+                &mut |_| {}
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn recheck_authentication_before_refreshing_an_ap_view() {
+        let dap = Dap {
+            csw_script: [(true, 0x03)].into(),
+            ..Default::default()
+        };
+        let log = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.bind_debug_bus(download_bus()).unwrap();
+        arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 100_000, 0xffff, 0));
+        arm.ap_view_applied = Some((ApPort::V2(APV2_BASE), SecurityView::Secure));
+        assert!(arm
+            .refresh_security_view()
+            .unwrap_err()
+            .contains("Secure invasive debug"));
+        assert_eq!(*log.lock().unwrap(), [11]);
     }
 
     #[test]

@@ -57,6 +57,12 @@ impl Arm<'_> {
         op: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
         let b = self.bus.ok_or("Missing loader route")?;
+        if self.ap_port() != ApPort::V2(b.security_port)
+            || b.security_port == b.peer_port
+            || b.ids[0] == b.ids[1]
+        {
+            return Err("Invalid peer route".into());
+        }
         let port = ApPort::V2(b.peer_port);
         let caps = self.dfp_capabilities()?;
         let saved = if port.can_snapshot(caps, self.link.batch_transport(), self.clock)? {
@@ -67,6 +73,7 @@ impl Arm<'_> {
         let result = self.run_with_peer(b, op);
         let cleanup = saved.map_or(Ok(()), |saved| {
             self.require_dap()?;
+            self.select_dfp_port(self.dfp_ports.default)?;
             saved.restore(&mut |op| self.view_register(op))
         });
         combine(result, cleanup, "Restoring peer CSW")
@@ -80,18 +87,10 @@ impl Arm<'_> {
         if !self.executor(b)? || self.peer_word(b.core_id)? != b.ids[1] {
             return Err("Expected loader executor and peer".into());
         }
-        let previous = self.peer_word(DHCSR)?;
-        if !needs_halt(previous)? {
+        let Some(previous) = self.on_peer(|peer| peer.stop_running())? else {
             return op(self);
-        }
-        self.on_peer(|peer| peer.halt())
-            .inspect_err(|_| self.dap_uncertain = true)?;
-        let result = (|| {
-            if self.peer_word(DHCSR)? & HALTED == 0 {
-                return Err("Could not halt peer".into());
-            }
-            op(self)
-        })();
+        };
+        let result = op(self);
         if result.is_err()
             && self
                 .download
@@ -130,21 +129,38 @@ pub(super) struct Download {
 enum Phase {
     #[default]
     Setup,
+    Attached,
     Backup,
     Mutation,
 }
 
 impl Arm<'_> {
+    // An attached debugger owns the executor and the connection. Track
+    // mutation for its peer, without acquiring a right to reattach or resume.
+    pub(super) fn with_download_peer(
+        &mut self,
+        program: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if self.download.is_some() {
+            return self.with_peer(program);
+        }
+        self.download = Some(Download {
+            running: None,
+            phase: Phase::Attached,
+        });
+        let result = self.with_peer(program);
+        self.download = None;
+        result
+    }
+
     pub(super) fn halt_for_download(&mut self) -> Result<(), String> {
         // Fixed ROM services manage their own AP switch and secondary reset.
         if self.download.is_none() || self.memory_ap.is_some() {
             return self.halt();
         }
-        let previous = self.word(DHCSR)?;
-        if !needs_halt(previous)? {
+        let Some(previous) = self.stop_running()? else {
             return Ok(());
-        }
-        self.halt().inspect_err(|_| self.dap_uncertain = true)?;
+        };
         let port = self.ap_port();
         if let Some(d) = &mut self.download {
             d.running = Some((port, previous));
@@ -176,14 +192,35 @@ impl Arm<'_> {
         combine(result, restore, "Restoring executor")
     }
 
-    fn restore_running(&mut self, previous: u32) -> Result<(), String> {
+    fn stop_running(&mut self) -> Result<Option<u32>, String> {
+        let previous = self.word(DHCSR)?;
+        if !needs_halt(previous)? {
+            return Ok(None);
+        }
+        self.halt().inspect_err(|_| self.dap_uncertain = true)?;
+        self.verify_stop()?;
+        Ok(Some(previous))
+    }
+
+    fn verify_stop(&mut self) -> Result<(), String> {
+        // A breakpoint, watchpoint, vector catch or external halt belongs
+        // to the debugger. Resume would also acknowledge its sticky DFSR.
         let status = self.word(DHCSR)?;
-        if status & ((1 << 25) | (1 << 19) | 0x2c) != 0 {
-            return Err("Reset, lockup or debug control changed during download".into());
+        if status & ((1 << 25) | (1 << 19)) != 0 {
+            self.dap_uncertain = true;
+            return Err("Core reset or locked up during download".into());
         }
-        if status & HALTED != 0 {
-            self.resume()?;
+        if status & (HALTED | 0x2f) != (HALTED | 3) || self.word(DFSR)? & 0x1e != 0 {
+            return Err("Cannot confirm download-owned halt after reset or debug event".into());
         }
+        Ok(())
+    }
+
+    fn restore_running(&mut self, previous: u32) -> Result<(), String> {
+        self.require_dap()?;
+        self.select_dfp_port(self.dfp_ports.default)?;
+        self.verify_stop()?;
+        self.resume()?;
         if previous & 1 == 0 {
             self.write_word(DHCSR, 0xa05f_0000)?;
         }
@@ -264,10 +301,13 @@ impl Arm<'_> {
 }
 
 fn needs_halt(status: u32) -> Result<bool, String> {
+    if status & (1 << 19) != 0 {
+        return Err("Core is locked up".into());
+    }
     if status & HALTED != 0 {
         return Ok(false);
     }
-    if status & ((1 << 19) | 0x2e) != 0 {
+    if status & 0x2e != 0 {
         return Err("Core is locked up or under debug control".into());
     }
     Ok(true)
