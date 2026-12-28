@@ -4224,7 +4224,7 @@ mod tests {
 
     #[test]
     fn loader_fault_recovers_only_verified_sticky_bits_without_replay() {
-        for (status, abort) in [(0x20, 4), (0x80, 8), (0xa2, 28), (0x10, 0)] {
+        for (status, abort) in [(0x02, 16), (0x20, 4), (0x80, 8), (0xa2, 28), (0x10, 0)] {
             let mut dap = Dap {
                 loader_reply: Some(Ok(vec![4, 8])),
                 dp_script: [(8, 0, 1), (6, status, 1)].into(),
@@ -4243,6 +4243,28 @@ mod tests {
             } else {
                 &[4, 2, 2, 2, 2]
             };
+            assert_eq!(*calls.lock().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn transport_fault_must_identify_the_loader_write_before_recovery() {
+        for (tunnel, opcode, recover) in [(3, 4, true), (3, 3, false), (2, 4, false)] {
+            let dap = Dap {
+                loader_reply: Some(Err(TransportError::ProtocolStatus {
+                    tunnel,
+                    opcode,
+                    status: probex_core::FirmwareStatus::IoFault as u8,
+                    name: "IO_FAULT",
+                })),
+                dp_script: [(8, 0, 1), (6, 32, 1), (0, 4, 1), (6, 0, 1)].into(),
+                ..Default::default()
+            };
+            let calls = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            let failure = arm.write_loader_ram(0x2000_0000, &[0; 4]).unwrap_err();
+            assert!(failure.contains("IO_FAULT") && !failure.contains("recovery failed"));
+            let expected: &[u8] = if recover { &[4, 2, 2, 2, 2] } else { &[4] };
             assert_eq!(*calls.lock().unwrap(), expected);
         }
     }
