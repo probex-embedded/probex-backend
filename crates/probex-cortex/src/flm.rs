@@ -13,6 +13,7 @@ pub struct BusSession {
     pub ap: u8,
     pub peer: u8,
     pub security_port: u64,
+    pub peer_port: u64,
     pub signature: [u32; 3],
     pub core_id: u32,
     pub ids: [u32; 2],

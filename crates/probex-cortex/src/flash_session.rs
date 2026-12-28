@@ -4,6 +4,23 @@ use super::*;
 use crate::flm::BusSession;
 const HALTED: u32 = 1 << 17;
 impl Arm<'_> {
+    /// Restore the route on a short-lived debug adapter. The owning session
+    /// must already have validated this bus during attach.
+    pub fn bind_debug_bus(&mut self, bus: BusSession) -> Result<(), String> {
+        if self.ap != bus.ap
+            || !matches!(self.link, ArmLink::Swd)
+            || self
+                .dfp_ports
+                .apv2
+                .is_some_and(|base| base != bus.security_port)
+        {
+            return Err("Incompatible debug bus".into());
+        }
+        self.dfp_ports.apv2 = Some(bus.security_port);
+        self.bus = Some(bus);
+        Ok(())
+    }
+
     pub fn select_bus(&mut self, id: u32, b: BusSession) -> Result<(), String> {
         if id != b.dp || !self.executor(b)? {
             return Err("Invalid loader debug route".into());
@@ -15,44 +32,36 @@ impl Arm<'_> {
         let [addr, mask, value] = b.signature;
         Ok(self.ap == b.ap
             && matches!(self.link, ArmLink::Swd)
-            && self.dfp_ports.apv2.is_none()
+            && self.dfp_ports.apv2 == Some(b.security_port)
             && self.word(addr)? & mask == value
             && self.word(b.core_id)? == b.ids[0])
     }
-    fn peer(&self) -> Result<u8, String> {
-        self.bus.map(|b| b.peer).ok_or("Missing peer route".into())
+    pub(super) fn on_peer<T>(
+        &mut self,
+        op: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let bus = self.bus.ok_or("Missing peer route")?;
+        if self.dfp_ports.apv2 != Some(bus.security_port) || bus.peer_port == bus.security_port {
+            return Err("Invalid peer route".into());
+        }
+        self.dfp_ports.apv2 = Some(bus.peer_port);
+        let result = op(self);
+        self.dfp_ports.apv2 = Some(bus.security_port);
+        result
     }
     fn peer_word(&mut self, address: u32) -> Result<u32, String> {
-        let data = self
-            .wire
-            .arm_mem_read(self.clock, self.peer()?, address, 1)
-            .map_err(error)?;
-        Ok(u32::from_le_bytes(
-            data.try_into().map_err(|_| "Short peer read")?,
-        ))
+        self.on_peer(|peer| peer.word(address))
     }
-
     fn release_peer(&mut self, previous: u32) -> Result<(), String> {
-        // Cleanup must still run after cancellation. Do not change AP0 routing.
-        if self.peer_word(DHCSR)? & HALTED != 0 {
-            self.wire
-                .arm_core_resume(self.clock, self.peer()?)
-                .map_err(error)?;
-        }
-        if previous & 1 == 0 {
-            self.wire
-                .arm_mem_write(
-                    self.clock,
-                    self.peer()?,
-                    DHCSR,
-                    &0xa05f0000u32.to_le_bytes(),
-                )
-                .map_err(error)?;
-        }
-        if self.peer_word(DHCSR)? & (HALTED | 1) != previous & 1 {
-            return Err("Peer did not return to its original debug state".into());
-        }
-        Ok(())
+        self.on_peer(|peer| {
+            if peer.word(DHCSR)? & HALTED != 0 {
+                peer.resume()?;
+            }
+            if previous & 1 == 0 {
+                peer.write_word(DHCSR, 0xa05f_0000)?;
+            }
+            Ok(())
+        })
     }
 
     pub(super) fn with_peer(
@@ -67,16 +76,12 @@ impl Arm<'_> {
         if !needs_halt(previous)? {
             return op(self);
         }
-        let result = self
-            .wire
-            .arm_core_halt(self.clock, self.peer()?)
-            .map_err(error)
-            .and_then(|_| {
-                if self.peer_word(DHCSR)? & HALTED == 0 {
-                    return Err("Could not halt peer".into());
-                }
-                op(self)
-            });
+        let result = self.on_peer(|peer| peer.halt()).and_then(|_| {
+            if self.peer_word(DHCSR)? & HALTED == 0 {
+                return Err("Could not halt peer".into());
+            }
+            op(self)
+        });
         combine(result, self.release_peer(previous), "Restoring peer")
     }
 

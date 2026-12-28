@@ -20,6 +20,8 @@ pub use types::{
     is_cortex_m, number, read_file, ApViewControl, FlashOwnership, Range, SecurityView,
 };
 #[cfg(feature = "catalog")]
+pub mod apv2;
+#[cfg(feature = "catalog")]
 pub mod catalog;
 #[cfg(feature = "bundled-catalog")]
 pub mod development_boards;

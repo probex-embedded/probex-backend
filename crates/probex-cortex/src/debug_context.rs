@@ -419,11 +419,20 @@ impl Arm<'_> {
             return Err("Lost halt or reset during debug FLM".into());
         }
         if stopped & (1 << 17) == 0 {
-            let receipt = self
-                .wire
-                .arm_core_halt(self.clock, self.ap)
-                .map_err(error)?;
-            if receipt.reset_sticky {
+            let reset_seen = if self.dfp_ports.apv2.is_some() {
+                if let Some(stop) = self.apv2_core(Apv2Action::Halt)? {
+                    stop.core.reset_sticky
+                } else {
+                    self.write_word(DHCSR, 0xa05f_0003)?;
+                    false
+                }
+            } else {
+                self.wire
+                    .arm_core_halt(self.clock, self.ap)
+                    .map_err(error)?
+                    .reset_sticky
+            };
+            if reset_seen {
                 reset.set(true);
             }
         }
