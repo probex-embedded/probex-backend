@@ -19,7 +19,8 @@ pub struct BusSession {
     pub ids: [u32; 2],
 }
 
-const MAX_CODE: usize = 1024 * 1024;
+// The code and the four-byte return trap share a 32-bit target RAM range.
+const MAX_CODE: usize = (u32::MAX as usize - 4) & !3;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Loader {
@@ -131,7 +132,7 @@ impl Loader {
         let text_index = text.index();
         let text_len = text.size();
         let code_align = text.align().max(4);
-        if !code_align.is_power_of_two() || code_align > MAX_CODE as u64 {
+        if !code_align.is_power_of_two() || code_align > u64::from(u32::MAX) {
             return Err("Invalid CMSIS PrgCode alignment".into());
         }
         let static_offset = data.as_ref().map_or(text_len, ObjectSection::address);
@@ -145,10 +146,12 @@ impl Loader {
             let end = start
                 .checked_add(size)
                 .filter(|&n| n <= MAX_CODE)
-                .ok_or("Loader code/data exceeds 1 MiB")?;
+                .ok_or("Loader code/data exceeds the target address space")?;
             if start < code.len() {
                 return Err("Overlapping CMSIS loader sections".into());
             }
+            code.try_reserve(end - code.len())
+                .map_err(|e| e.to_string())?;
             code.resize(end, 0);
             if section.kind() != SectionKind::UninitializedData {
                 let bytes = section.data().map_err(|e| e.to_string())?;
@@ -205,7 +208,7 @@ impl Loader {
         let mut regions = Vec::new();
         let mut terminated = false;
         let mut sector_base = 0;
-        for entry in record[160..].chunks_exact(8).take(4097) {
+        for entry in record[160..].chunks_exact(8) {
             let (size, start) = (word(entry, 0), word(entry, 4));
             if start == u32::MAX && size == u32::MAX {
                 terminated = true;
@@ -295,14 +298,11 @@ impl Loader {
     /// Shared by the FLM reader and preflight of serialized region plans.
     pub(super) fn validate(&self) -> Result<(), String> {
         Range::new(self.flash.start, self.flash.size)?;
-        if !(4..=MAX_CODE as u32).contains(&self.page)
-            || !self.page.is_multiple_of(4)
-            || !self.flash.start.is_multiple_of(4)
-        {
+        if self.page < 4 || !self.page.is_multiple_of(4) || !self.flash.start.is_multiple_of(4) {
             return Err("Invalid FlashDevice base or programming page size".into());
         }
         if self.code.len() > MAX_CODE
-            || !(4..=MAX_CODE as u64).contains(&self.code_align)
+            || !(4..=u64::from(u32::MAX)).contains(&self.code_align)
             || !self.code_align.is_power_of_two()
             || (self.pinned.is_none() && self.static_offset as usize > self.code.len())
         {

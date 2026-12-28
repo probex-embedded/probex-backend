@@ -22,7 +22,6 @@ use crate::SymbolError;
 type Reader<'a> = EndianSlice<'a, LittleEndian>;
 type Entry<'a, 'u, 'v> = dw::DebuggingInformationEntry<'u, 'v, Reader<'a>>;
 
-const MAX_ELF_BYTES: u64 = 256 * 1024 * 1024;
 const RTT_SYMBOLS: [&str; 2] = ["_SEGGER_RTT", "SEGGER_RTT"];
 const RTT_HEADER_BYTES: u64 = 24;
 fn cfi_step_arm<R, S>(
@@ -332,9 +331,9 @@ pub struct ElfImage {
 impl ElfImage {
     pub fn load(path: &Path) -> Result<Self, SymbolError> {
         let metadata = fs::metadata(path)?;
-        if !metadata.is_file() || metadata.len() > MAX_ELF_BYTES {
+        if !metadata.is_file() {
             return Err(SymbolError::UnsupportedFormat(
-                "expected a local ELF file up to 256 MiB".into(),
+                "expected a local ELF file".into(),
             ));
         }
         Self::parse(fs::read(path)?)
@@ -342,9 +341,6 @@ impl ElfImage {
 
     /// Parse an ELF already held in memory. Primarily useful for embedding and tests.
     pub fn parse(bytes: Vec<u8>) -> Result<Self, SymbolError> {
-        if bytes.len() as u64 > MAX_ELF_BYTES {
-            return Err(SymbolError::UnsupportedFormat("ELF exceeds 256 MiB".into()));
-        }
         let image = Self {
             bytes,
             frame_ranges: Default::default(),
@@ -1319,6 +1315,16 @@ mod tests {
             flags: SymbolFlags::None,
         });
         ElfImage::parse(executable(object)).unwrap()
+    }
+
+    #[test]
+    fn loads_a_valid_elf_beyond_256_mib() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let elf = fixture(Architecture::Arm, 0, 64);
+        fs::write(file.path(), elf.bytes).unwrap();
+        file.as_file().set_len((256 << 20) + 1).unwrap();
+        let loaded = ElfImage::load(file.path()).unwrap();
+        assert_eq!(loaded.resolve_function("main").unwrap(), 0);
     }
 
     fn dwarf_typed_fixture() -> ElfImage {

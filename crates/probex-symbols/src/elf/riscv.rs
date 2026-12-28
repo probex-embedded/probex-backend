@@ -175,9 +175,6 @@ fn frame_ranges<R: dw::Reader<Offset = usize>, S: UnwindSection<R>>(
             continue;
         }
         functions.push((lo, hi));
-        if functions.len() > 131072 {
-            return Ok(Vec::new());
-        }
         if fde.cie().return_address_register() != RA
             || fde.is_signal_trampoline()
             || !text.iter().any(|&(start, end)| lo >= start && hi <= end)
@@ -198,9 +195,6 @@ fn frame_ranges<R: dw::Reader<Offset = usize>, S: UnwindSection<R>>(
                 && matches!(row.register(RA), RegisterRule::Offset(-4))
             {
                 ranges.push((a as u32, b as u32));
-                if ranges.len() > 131072 {
-                    return Ok(Vec::new());
-                }
             }
         }
     }

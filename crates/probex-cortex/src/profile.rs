@@ -1434,9 +1434,7 @@ mod board_tests {
     fn large_bin_dry_run_uses_the_selected_xspi_bank_limit() {
         let profile = Profile::load("STM32H7S7L8HxH", None, None, None).unwrap();
         let file = tempfile::Builder::new().suffix(".bin").tempfile().unwrap();
-        file.as_file()
-            .set_len(programmer::MAX_WORK_BYTES + 1)
-            .unwrap();
+        file.as_file().set_len((64 << 20) + 1).unwrap();
         let dry_run = |base| {
             let settings = profile
                 .settings("test".into(), 1_000_000, ArmLink::Swd, None, None)

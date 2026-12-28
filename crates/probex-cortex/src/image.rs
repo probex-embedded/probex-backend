@@ -6,7 +6,6 @@ use object::read::elf::{ElfFile32, FileHeader, ProgramHeader};
 
 use super::{types::read_file, Range};
 
-const MAX_IMAGE: usize = 64 * 1024 * 1024;
 pub const EM_RISCV: u16 = object::elf::EM_RISCV;
 
 #[derive(Clone, Debug)]
@@ -37,16 +36,11 @@ pub(super) fn overlapping(segments: &[Segment], region: Range) -> &[Segment] {
 }
 
 pub fn load(path: &Path, address: u32, binary_limit: usize) -> Result<Vec<Segment>, String> {
-    load_with_limit(
-        path,
-        address,
-        object::elf::EM_ARM,
-        binary_limit.max(MAX_IMAGE),
-    )
+    load_with_limit(path, address, object::elf::EM_ARM, binary_limit)
 }
 
 pub fn load_for(path: &Path, address: u32, machine: u16) -> Result<Vec<Segment>, String> {
-    load_with_limit(path, address, machine, MAX_IMAGE)
+    load_with_limit(path, address, machine, 0)
 }
 
 fn load_with_limit(
@@ -60,18 +54,18 @@ fn load_with_limit(
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let bytes = read_file(
-        path,
-        if extension == "bin" {
-            binary_limit
-        } else {
-            MAX_IMAGE
-        },
-    )?;
+    let bytes = if extension == "bin" && binary_limit != 0 {
+        read_file(path, binary_limit)?
+    } else {
+        std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?
+    };
     let mut pieces = Vec::new();
     match extension.as_str() {
         "bin" if !bytes.is_empty() => pieces.push(Segment {
-            region: Range::new(address, bytes.len() as u32)?,
+            region: Range::new(
+                address,
+                u32::try_from(bytes.len()).map_err(|_| "Image size overflow")?,
+            )?,
             bytes,
         }),
         "bin" => {}
@@ -157,7 +151,10 @@ fn load_with_limit(
 fn push(out: &mut Vec<Segment>, start: u32, bytes: &[u8]) -> Result<(), String> {
     if !bytes.is_empty() {
         out.push(Segment {
-            region: Range::new(start, bytes.len() as u32)?,
+            region: Range::new(
+                start,
+                u32::try_from(bytes.len()).map_err(|_| "Image size overflow")?,
+            )?,
             bytes: bytes.to_vec(),
         });
     }

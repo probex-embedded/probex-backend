@@ -98,8 +98,6 @@ pub const FP_CTRL: u32 = 0xe000_2000;
 const FP_COMP0: u32 = FP_CTRL + 8;
 const PSOC6_CM0_BOOT_VECTOR: u32 = 0x4020_1120;
 const PSOC6_SROM_NMI_HANDLER: u32 = 0x0000_000d;
-pub const MAX_WORK_BYTES: u64 = 64 * 1024 * 1024;
-const SCRATCH_CAP: u64 = 4 * 1024 * 1024;
 
 pub fn fpb_encoding(control: u32, address: u32) -> Option<u32> {
     Some(match control >> 28 {
@@ -113,10 +111,8 @@ pub fn fpb_encoding(control: u32, address: u32) -> Option<u32> {
 }
 
 pub fn flash_transaction_limit(bank: &Bank) -> u64 {
-    if bank.stm32h7rs_xspi_board().is_some() || bank.is_stm32n6_xspi() {
-        return bank.size.map_or(MAX_WORK_BYTES, u64::from);
-    }
-    MAX_WORK_BYTES
+    bank.size
+        .map_or((1u64 << 32) - u64::from(bank.start), u64::from)
 }
 
 /// Check the built-in PSoC 6 profile without running a loader or halting a core.
@@ -295,7 +291,7 @@ impl FlashMethod {
     pub fn work_limit(&self) -> u64 {
         match self {
             Self::Flm(_, bank) => flash_transaction_limit(bank),
-            Self::Sequence(_) => MAX_WORK_BYTES,
+            Self::Sequence(flash) => u64::from(flash.region.size),
         }
     }
 
@@ -308,7 +304,11 @@ impl FlashMethod {
             Self::Flm(_, bank) => bank.start,
             Self::Sequence(region) => region.region.start,
         };
-        image::load(path, address.unwrap_or(base), self.work_limit() as usize)
+        image::load(
+            path,
+            address.unwrap_or(base),
+            usize::try_from(self.work_limit()).unwrap_or(usize::MAX),
+        )
     }
 }
 
@@ -364,7 +364,6 @@ impl Layout {
             )?;
             if loader.fixed.is_some()
                 || !ram.contains(scratch)
-                || u64::from(scratch.size) > SCRATCH_CAP
                 || stack_bytes > pinned.stack_size
                 || !scratch.contains(code)
                 || !scratch.contains(buffer)
@@ -391,7 +390,6 @@ impl Layout {
                 .ok_or("Invalid fixed Flashloader RAM")?;
             let fixed_ram = Range::new(fixed.trap, size)?;
             if !ram.contains(fixed_ram)
-                || u64::from(size) > SCRATCH_CAP
                 || fixed.stack > fixed.buffer
                 || u64::from(fixed.trap) + 4 + loader.code.len() as u64 > u64::from(fixed.stack)
             {
@@ -412,7 +410,7 @@ impl Layout {
         let buffer = stack.next_multiple_of(16);
         let trap = (buffer + u64::from(loader.page) + 4).next_multiple_of(loader.code_align) - 4;
         let end = trap + 4 + loader.code.len() as u64;
-        if end > ram.end() || end - start > SCRATCH_CAP || end > u64::from(u32::MAX) {
+        if end > ram.end() || end > u64::from(u32::MAX) {
             return Err("Selected work RAM cannot fit the stack, page buffer and loader".into());
         }
         Ok(Self {

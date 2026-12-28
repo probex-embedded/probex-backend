@@ -4,7 +4,6 @@
 use super::scope::{FrameValue, FrameVariable};
 use super::*;
 
-const MAX_HOPS: usize = 3;
 const TREE_DEPTH: usize = 4;
 
 pub(super) struct Path<'a> {
@@ -56,8 +55,6 @@ impl<'a> Path<'a> {
             hops.push(Vec::new());
         }
         if name.contains([']', '>'])
-            || hops.len() + usize::from(base.ends_with("->")) > MAX_HOPS
-            || root.len() + hops.iter().map(Vec::len).sum::<usize>() > 16
             || root
                 .iter()
                 .chain(hops.iter().flatten())
@@ -337,7 +334,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bounded_paths_require_explicit_arrows() {
+    fn paths_require_explicit_arrows() {
         for good in [
             "v.**",
             "v.inner.values[0]",
@@ -346,20 +343,13 @@ mod tests {
             "*n.ptr",
             "*p->next",
             "p->n->n->a[*]",
-        ] {
-            assert!(Path::parse(good).is_some(), "{good}");
-        }
-        for bad in [
-            "*",
-            "**p",
-            "p->",
-            "p->->x",
-            "p.*.n",
-            "p[*].x",
             "p->n->n->n->x",
             "p->n->n->n->**",
             "*p->n->n->x",
         ] {
+            assert!(Path::parse(good).is_some(), "{good}");
+        }
+        for bad in ["*", "**p", "p->", "p->->x", "p.*.n", "p[*].x"] {
             assert!(Path::parse(bad).is_none(), "{bad}");
         }
     }

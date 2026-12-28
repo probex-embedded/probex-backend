@@ -2,21 +2,17 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-const MAX_BYTES: usize = 16 * 1024 * 1024;
-const MAX_BUFFERS: usize = 64;
-
 #[derive(Default)]
 pub(super) struct Buffers {
     scopes: Vec<BTreeMap<i64, Vec<u8>>>,
-    bytes: usize,
 }
 
 impl Buffers {
     pub(super) fn scope(&mut self, enter: bool) {
         if enter {
             self.scopes.push(BTreeMap::new());
-        } else if let Some(frame) = self.scopes.pop() {
-            self.bytes -= frame.values().map(Vec::len).sum::<usize>();
+        } else {
+            self.scopes.pop();
         }
     }
 
@@ -32,8 +28,8 @@ impl Buffers {
         let length = usize::try_from(length).map_err(|_| "Invalid DFP buffer length")?;
         let end = offset
             .checked_add(length)
-            .filter(|&v| v <= MAX_BYTES)
-            .ok_or("DFP buffer exceeds 16 MiB")?;
+            .filter(|&v| v <= isize::MAX as usize)
+            .ok_or("DFP buffer range overflow")?;
         if !offset.is_multiple_of(width) || !length.is_multiple_of(width) {
             return Err("Unaligned DFP buffer offset or length".into());
         }
@@ -45,18 +41,11 @@ impl Buffers {
             .scopes
             .last_mut()
             .ok_or("DFP buffer used outside a sequence")?;
-        if !frame.contains_key(&id) && frame.len() >= MAX_BUFFERS {
-            return Err("Too many DFP buffers in this sequence".into());
-        }
-        let current = frame.get(&id).map_or(0, Vec::len);
-        let added = range.end.saturating_sub(current);
-        if self.bytes + added > MAX_BYTES {
-            return Err("DFP buffer allocation exceeds 16 MiB".into());
-        }
         let slot = frame.entry(id).or_default();
+        let added = range.end.saturating_sub(slot.len());
         if added != 0 {
+            slot.try_reserve(added).map_err(|e| e.to_string())?;
             slot.resize(range.end, 0);
-            self.bytes += added;
         }
         Ok(&mut slot[range])
     }
@@ -122,13 +111,14 @@ mod tests {
         );
         buffers.scope(true);
         assert_eq!(buffers.size(1), 0);
-        assert!(buffers.resize(1, 0..MAX_BYTES).is_err());
+        assert!(Buffers::range(i64::MAX, 1, 1).is_err());
+        assert!(Buffers::range(0, (16 << 20) + 1, 1).is_ok());
         buffers.scope(false);
         assert_eq!(
             buffers.local("PROBEX_DFP_BufferGet", &[1, 6, 2]).unwrap(),
             0x1234
         );
         buffers.scope(false);
-        assert_eq!(buffers.bytes, 0);
+        assert!(buffers.scopes.is_empty());
     }
 }

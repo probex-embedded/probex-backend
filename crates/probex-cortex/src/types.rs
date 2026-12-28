@@ -287,17 +287,11 @@ impl Bank {
         self.board_profile.is_some() && !self.internal_board_flash
     }
 
+    #[cfg(feature = "bundled-catalog")]
     pub(crate) fn stm32h7rs_xspi_board(&self) -> Option<&'static str> {
         match self.origin {
             Origin::Asset(id) => crate::bundled_assets::get(id).and_then(|a| a.board_filter),
             _ => None,
-        }
-    }
-
-    pub(crate) fn is_stm32n6_xspi(&self) -> bool {
-        match self.origin {
-            Origin::Asset(id) => crate::bundled_assets::get(id).is_some_and(|a| a.is_stm32n6_xspi),
-            _ => false,
         }
     }
 

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use crate::{
     image::Segment,
-    programmer::{self, batch, dfp_flash, FlashMethod, Settings, MAX_WORK_BYTES},
+    programmer::{self, batch, dfp_flash, FlashMethod, Settings},
     Range,
 };
 
@@ -91,16 +91,6 @@ impl Profile {
 
     pub fn overlaps(&self, range: Range) -> bool {
         self.groups.iter().any(|(group, _)| group.overlaps(range))
-    }
-
-    fn work_limit(&self) -> u64 {
-        if self.bindings.len() > 1 {
-            return MAX_WORK_BYTES;
-        }
-        match &self.bindings[0].method {
-            FlashMethod::Flm(_, bank) => programmer::flash_transaction_limit(bank),
-            FlashMethod::Sequence(_) => MAX_WORK_BYTES,
-        }
     }
 
     pub fn check_span(&self, range: Range, aligned: bool) -> Result<(), String> {
@@ -207,15 +197,11 @@ pub fn memory_map(rom: &[Range], ram: &[Range], flash: &[(Range, u32)]) -> Strin
     xml
 }
 
-const MAX_FRAGMENTS: usize = 65_536;
-
 #[derive(Default)]
 pub struct Transaction {
     rejected: bool,
     erase: Vec<Range>,
     image: Vec<Segment>,
-    erase_bytes: u64,
-    image_bytes: u64,
 }
 
 impl Transaction {
@@ -244,13 +230,7 @@ impl Transaction {
         if self.erase.last() == Some(&region) {
             return Ok(());
         }
-        if self.erase.len() == MAX_FRAGMENTS
-            || self.erase_bytes + u64::from(region.size) > profile.work_limit()
-        {
-            return Err("GDB erase transaction exceeds the Flash work limit".into());
-        }
         self.erase.push(region);
-        self.erase_bytes += u64::from(region.size);
         Ok(())
     }
 
@@ -266,26 +246,22 @@ impl Transaction {
             u32::try_from(bytes.len()).map_err(|_| "GDB write too large")?,
         )?;
         profile.check_span(region, false)?;
-        if self.image_bytes + u64::from(region.size) > profile.work_limit() {
-            return Err("GDB write transaction exceeds the Flash work limit".into());
-        }
         if let Some(last) = self.image.last_mut() {
             let start = u64::from(region.start);
             if last.region.end() > start {
                 return Err("GDB Flash writes must be ordered and non-overlapping".into());
             }
             if last.region.end() == start {
-                last.region.size += region.size;
+                last.region.size = last
+                    .region
+                    .size
+                    .checked_add(region.size)
+                    .ok_or("GDB segment size overflow")?;
                 last.bytes.extend_from_slice(&bytes);
-                self.image_bytes += u64::from(region.size);
                 return Ok(());
             }
         }
-        if self.image.len() == MAX_FRAGMENTS {
-            return Err("GDB write transaction has too many disjoint regions".into());
-        }
         self.image.push(Segment { region, bytes });
-        self.image_bytes += u64::from(region.size);
         Ok(())
     }
 
