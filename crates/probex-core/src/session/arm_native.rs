@@ -9,6 +9,7 @@ use probex_proto::{
     NativeDebugOperation, ARM_NATIVE_APV2 as APV2, ARM_NATIVE_STEP_REGISTERS as STEP_REGS,
 };
 
+const GROUP: u8 = 16;
 const NATIVE: u8 = 0x0e;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -40,6 +41,24 @@ impl ArmNativeCapabilities {
             && fits_wire_budget(clock, (27 + 192 * 4) * 512)
     }
 
+    pub fn supports_wait_event(self) -> bool {
+        self.actions & (1 << 15) != 0
+    }
+    pub fn supports_fpb_full(self) -> bool {
+        self.actions & (1 << 14) != 0
+    }
+    pub fn supports_group(self, clock: u32, apv2: bool, count: u8) -> bool {
+        if count == 0
+            || count > self.tracked_points.min(16)
+            || self.actions & (1 << GROUP) == 0
+            || self.actions & 0x180 != 0x180
+            || (apv2 && !self.supports_apv2_extensions())
+        {
+            return false;
+        }
+        let words = 192 + 24 * (u32::from(count) - 1);
+        fits_wire_budget(clock, 512 * if apv2 { 27 + 4 * words } else { 12 * words })
+    }
     pub fn supports_step_with_registers(&self) -> bool {
         self.actions & (1 << STEP_REGS) != 0
     }
@@ -81,9 +100,33 @@ pub enum ArmNativeOp {
     Remove {
         point_id: u32,
     },
+    /// Fixed-size IPC representation bounds decoding before validation.
+    InstallGroup {
+        addresses: [u32; 16],
+        count: u8,
+    },
 }
 
 impl ArmNativeOp {
+    pub fn group(pcs: &[u32]) -> Result<Self, ProberError> {
+        if pcs.is_empty()
+            || pcs.len() > 16
+            || pcs
+                .iter()
+                .enumerate()
+                .any(|(i, pc)| pc & 1 != 0 || pcs[..i].contains(pc))
+        {
+            return Err(ProberError::Protocol(
+                "Expected 1..16 distinct halfword-aligned breakpoint addresses".into(),
+            ));
+        }
+        let mut addresses = [0; 16];
+        addresses[..pcs.len()].copy_from_slice(pcs);
+        Ok(Self::InstallGroup {
+            addresses,
+            count: pcs.len() as u8,
+        })
+    }
     fn fields(self) -> (u8, u16, u32) {
         match self {
             Self::Snapshot => (1, 0, 0),
@@ -97,6 +140,7 @@ impl ArmNativeOp {
             Self::Inventory => (6, 0, 0),
             Self::Install { address, .. } => (7, 0, address),
             Self::Remove { point_id } => (8, 0, point_id),
+            Self::InstallGroup { count, .. } => (GROUP, 0, count.into()),
         }
     }
 }
@@ -126,6 +170,16 @@ impl ArmNativeReceipt {
         } else {
             0
         }
+    }
+    pub fn fpb_full(&self, caps: ArmNativeCapabilities) -> bool {
+        caps.supports_fpb_full()
+            && self.action == 7
+            && self.status == FirmwareStatus::ResourceConflict
+            && self.cleanup == FirmwareStatus::Ok
+            && self.detail == 0xff00
+    }
+    pub fn wait_event(&self) -> bool {
+        self.action == 5 && self.core.is_some_and(|c| c.reset_sticky || c.lockup)
     }
     pub fn point_slot(&self) -> Option<u8> {
         (matches!(self.action, 7 | 8) && matches!(self.detail & 255, 1..=4))
@@ -164,9 +218,10 @@ fn receipt(
     let word = |offset| u32::from_le_bytes(response[offset..offset + 4].try_into().unwrap());
     let action = response[2];
     let flags = response[5];
-    if expected.map_or(!matches!(action, 2..=4 | 7..=8 | STEP_REGS), |code| {
-        action != code
-    }) || flags & !0x0f != 0
+    if expected.map_or(
+        !matches!(action, 2..=4 | 7..=8 | STEP_REGS | GROUP),
+        |code| action != code,
+    ) || flags & !0x0f != 0
         || (flags & 8 != 0 && flags & 4 == 0)
         || word(6) != token
     {
@@ -237,7 +292,8 @@ fn parse_stop(
     // and no new stop. Never hide a transport, capture or cleanup failure.
     let expired = action == 5
         && r.status == FirmwareStatus::Timeout
-        && wait_after.is_some_and(|after| r.stop_id.is_none() || r.stop_id == Some(after))
+        && (r.wait_event()
+            || wait_after.is_some_and(|after| r.stop_id.is_none() || r.stop_id == Some(after)))
         && !r.command_attempted
         && !r.command_accepted
         && r.core
@@ -438,7 +494,10 @@ impl ArmNativeState {
             || base >> 52 != 0
             || !matches!(
                 op,
-                ArmNativeOp::Inventory | ArmNativeOp::Install { .. } | ArmNativeOp::Remove { .. }
+                ArmNativeOp::Inventory
+                    | ArmNativeOp::Install { .. }
+                    | ArmNativeOp::Remove { .. }
+                    | ArmNativeOp::InstallGroup { .. }
             )
         {
             return Err(ProberError::InvalidArgument {
@@ -521,7 +580,20 @@ impl ArmNativeState {
                 reason: "unsupported Cortex-M native action or wait window".into(),
             });
         }
-        let token = if matches!(action, 2..=4 | 7..=8) {
+        let token = if let ArmNativeOp::InstallGroup { addresses, count } = op {
+            if !caps.supports_group(clock_hz, base.is_some(), count) {
+                return Err(ProberError::InvalidState {
+                    reason: "Group unavailable for route, count or clock".into(),
+                });
+            }
+            ArmNativeOp::group(&addresses[..usize::from(count)])?;
+            let last = self
+                .token
+                .checked_add(argument)
+                .ok_or_else(|| ProberError::Protocol("Cortex-M token range exhausted".into()))?;
+            self.token = last;
+            last - argument + 1
+        } else if matches!(action, 2..=4 | 7..=8) {
             self.next_native_token()?
         } else {
             0
@@ -537,8 +609,42 @@ impl ArmNativeState {
             payload.extend_from_slice(&[kind as u8, 0]);
             payload.extend_from_slice(&size.to_le_bytes());
         }
-        let result =
-            exchange(&payload).and_then(|response| receipt(&response, Some(action), token));
+        if let ArmNativeOp::InstallGroup { addresses, count } = op {
+            for addr in &addresses[..usize::from(count)] {
+                payload.extend_from_slice(&addr.to_le_bytes());
+            }
+        }
+        let decode = |response: Vec<u8>| {
+            let r = receipt(&response, Some(action), token)?;
+            if action == GROUP
+                && (r.detail > argument
+                    || (r.status == FirmwareStatus::Ok
+                        && !r
+                            .core
+                            .is_some_and(|c| c.halted && !c.reset_sticky && !c.lockup)))
+            {
+                return Err(ProberError::Protocol("Unconfirmed group receipt".into()));
+            }
+            Ok(r)
+        };
+        let mut result = exchange(&payload).and_then(decode);
+        // A lost group receipt may leave several comparators owned. Only
+        // query the original token, before another mutation can evict it.
+        if action == GROUP
+            && caps.actions & (1 << 9) != 0
+            && matches!(&result,Err(e) if !matches!(e,ProberError::FirmwareError{..}))
+        {
+            let query = if let Some(base) = base {
+                let mut bytes = header(APV2, 9, 0, 0, token, 0);
+                bytes.extend_from_slice(&base.to_le_bytes());
+                bytes
+            } else {
+                header(9, ap, 0, 0, token, 0)
+            };
+            if let Ok(recovered) = exchange(&query).and_then(decode) {
+                result = Ok(recovered);
+            }
+        }
         match result {
             Err(error) if token != 0 && !matches!(error, ProberError::FirmwareError { .. }) => {
                 Err(ProberError::ArmNativeUnknown {
@@ -680,7 +786,7 @@ impl ArmRun {
                 FirmwareStatus::Ok | FirmwareStatus::Timeout
             )
             || !observation.core.is_some_and(|c| {
-                c.halted == (observation.status == FirmwareStatus::Ok)
+                (observation.wait_event() || c.halted == (observation.status == FirmwareStatus::Ok))
                     && c.halted == observation.stop_id.is_some()
             })
         {
@@ -709,7 +815,9 @@ impl Session {
             |bytes| Ok(self.transport.exchange(TUNNEL_ARM, bytes)?),
         )?;
         if let Some(ref snapshot) = stop {
-            self.state = if snapshot.core.halted {
+            self.state = if snapshot.core.reset_sticky || snapshot.core.lockup {
+                probex_proto::TargetState::Uncertain
+            } else if snapshot.core.halted {
                 probex_proto::TargetState::Halted
             } else {
                 probex_proto::TargetState::Running
@@ -1019,6 +1127,115 @@ mod extensions {
         assert_eq!(result.cleanup_status, Some(FirmwareStatus::IoFault));
         assert_eq!(result.items[0].status, Some(FirmwareStatus::Unavailable));
         assert_eq!(result.items[2].status, Some(FirmwareStatus::Cancelled));
+    }
+    #[test]
+    fn group_routes_and_reserves_entire_range_even_for_short_prefix() {
+        for pcs in [&[][..], &[1], &[2, 2], &[4; 17]] {
+            assert!(ArmNativeOp::group(pcs).is_err());
+        }
+        let op = ArmNativeOp::group(&[0x1000, 0x2002]).unwrap();
+        assert!(state(0x1ffe)
+            .command(10000000, 3, op, |_| panic!())
+            .is_err());
+        for base in [None, Some(BASE)] {
+            let mut s = state(0x1dffe);
+            assert!(s.routed_command(10000, 3, base, op, |_| panic!()).is_err());
+            let r = s
+                .routed_command(10000000, 3, base, op, |p| {
+                    assert_eq!(
+                        &p[..3],
+                        if base.is_some() {
+                            &[14, 11, 16]
+                        } else {
+                            &[14, 16, 3]
+                        }
+                    );
+                    assert_eq!(&p[13..17], &2u32.to_le_bytes());
+                    if let Some(b) = base {
+                        assert_eq!(&p[17..25], &b.to_le_bytes());
+                    }
+                    assert_eq!(&p[p.len() - 8..], &[0, 16, 0, 0, 2, 32, 0, 0]);
+                    let mut r = vec![0; 34];
+                    r[0] = 14;
+                    r[2] = 16;
+                    r[5] = 4;
+                    r[6] = 1;
+                    r[20] = 2;
+                    r[30] = 1;
+                    Ok(r)
+                })
+                .unwrap();
+            assert_eq!((r.token, r.detail), (1, 1));
+            assert!(matches!(
+                s.routed_command(10000000, 3, base, op, |_| {
+                    let mut r = vec![0; 34];
+                    r[0] = 14;
+                    r[2] = 16;
+                    r[5] = 4;
+                    r[6] = 3;
+                    r[20] = 2;
+                    r[30] = 3;
+                    Ok(r)
+                }),
+                Err(ProberError::ArmNativeUnknown { token: 3, .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn group_timeout_requests_result_once_on_same_route() {
+        for base in [None, Some(BASE)] {
+            let mut calls = 0;
+            let mut s = state(0x1dffe);
+            let op = ArmNativeOp::group(&[2, 4]).unwrap();
+            let r = s
+                .routed_command(10000000, 3, base, op, |p| {
+                    calls += 1;
+                    if let Some(base) = base {
+                        assert_eq!(&p[17..25], &base.to_le_bytes());
+                    }
+                    assert_eq!(
+                        p[if base.is_some() { 2 } else { 1 }],
+                        if calls == 1 { 16 } else { 9 }
+                    );
+                    if calls == 1 {
+                        return Ok(vec![]);
+                    }
+                    let mut r = vec![0; 34];
+                    r[0] = 14;
+                    r[2] = 16;
+                    r[5] = 4;
+                    r[6] = 1;
+                    r[20] = 2;
+                    r[30] = 2;
+                    Ok(r)
+                })
+                .unwrap();
+            assert_eq!((calls, r.token, r.detail), (2, 1, 2));
+        }
+    }
+
+    #[test]
+    fn full_only_on_precise_clean_receipt_and_event_on_reset_or_lockup() {
+        let mut b = vec![0; 34];
+        b[0] = 14;
+        b[2] = 7;
+        b[3] = 7;
+        b[31] = 255;
+        let caps = state(0x1dffe).capabilities(|_| panic!()).unwrap().unwrap();
+        let r = receipt(&b, Some(7), 0).unwrap();
+        assert!(r.fpb_full(caps));
+        assert!(!r.fpb_full(state(0x1ffe).capabilities(|_| panic!()).unwrap().unwrap()));
+        b[4] = 5;
+        assert!(!receipt(&b, Some(7), 0).unwrap().fpb_full(caps));
+        for bit in [19, 25] {
+            b[2] = 5;
+            b[3] = 5;
+            b[4] = 0;
+            b[5] = 4;
+            b[18..22].copy_from_slice(&(1u32 << bit).to_le_bytes());
+            assert!(receipt(&b, Some(5), 0).unwrap().wait_event());
+        }
     }
     #[test]
     fn point_token_and_match_bitmap() {

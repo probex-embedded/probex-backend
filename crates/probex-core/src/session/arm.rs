@@ -924,6 +924,34 @@ impl Session {
             .map(Some)
     }
 
+    /// None is a preflight decline. Once dispatched, an error may mean a partial write.
+    pub fn arm_apv2_mem_write(
+        &mut self,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+    ) -> Result<Option<()>, ProberError> {
+        if matches!(
+            self.arm_native.link,
+            Some(probex_proto::NativeDebugTransport::ArmJtag)
+        ) {
+            return Ok(None);
+        }
+        let Some(caps) = self.arm_dfp_capabilities()? else {
+            return Ok(None);
+        };
+        caps.write_swd_block(
+            &mut self.arm_block_flags,
+            self.transport.max_payload(),
+            clock,
+            base,
+            address,
+            data,
+            |frame| Ok(self.transport.exchange(TUNNEL_ARM, frame)?),
+        )
+    }
+
     fn arm_read_words(
         &mut self,
         clock_hz: u32,
@@ -1678,11 +1706,185 @@ fn strict_arm_decoder_keeps_absolute_time_across_wire_index_rollover() {
     assert_eq!(decoder.completed, 65537);
 }
 
+impl ArmDfpCapabilities {
+    /// Sequential exchange for bridges without a queued transport. Session
+    /// uses the same frame encoder with its pipelined reader.
+    pub fn read_swd_block(
+        self,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        words: u32,
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        if base & 4095 != 0
+            || base >> 52 != 0
+            || address & 3 != 0
+            || clock == 0
+            || words == 0
+            || u64::from(address) + 4 * u64::from(words) > 1 << 32
+        {
+            return Err(ProberError::Protocol("Invalid APv2 block read".into()));
+        }
+        if !self.has_swd_apv2_read() || limit < 20 {
+            return Ok(None);
+        }
+        let mut data = Vec::new();
+        for (frame, expected) in arm_mem_frames(
+            clock,
+            MemRoute::V2(base),
+            address,
+            words,
+            (limit.min(8180) - 12) / 4,
+            None,
+        ) {
+            let reply = exchange(&frame)?;
+            check_arm_basic(ARM_OP_MEM_READ, &reply, expected, "APv2 block read failed")?;
+            if reply.len() != expected || reply[0] != ARM_OP_MEM_READ {
+                return Err(ProberError::Protocol("Invalid APv2 read receipt".into()));
+            }
+            data.extend_from_slice(&reply[2..]);
+        }
+        Ok(Some(data))
+    }
+
+    /// Shared by Session and the Tauri/WASM bridge. Cache only a verified
+    /// descriptor or an explicit legacy rejection, scoped to one session.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_swd_block(
+        self,
+        flags: &mut Option<u16>,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<()>, ProberError> {
+        let len = u32::try_from(data.len())
+            .ok()
+            .filter(|n| *n != 0 && n % 4 == 0 && address.checked_add(n - 1).is_some());
+        let Some(len) =
+            len.filter(|_| base & 4095 == 0 && base >> 52 == 0 && address & 3 == 0 && clock != 0)
+        else {
+            return Err(ProberError::Protocol(
+                "Invalid APv2 write range or route".into(),
+            ));
+        };
+        let max_words = limit.min(8180).saturating_sub(20) / 4;
+        if max_words == 0 || !self.has_swd_apv2_read() {
+            return Ok(None);
+        }
+        if flags.is_none() {
+            let reply = exchange(&[0x0a, 2])?;
+            let bits = match reply.as_slice() {
+                [0x0a, status]
+                    if *status == FirmwareStatus::LengthMismatch as u8
+                        || *status == FirmwareStatus::UnsupportedOpcode as u8 =>
+                {
+                    0
+                }
+                [0x0a, 0, 2, count, lo, hi, rest @ ..]
+                    if reply.len() == 14
+                        && *count != 0
+                        && Self::from_wire(
+                            *count,
+                            u32::from_le_bytes(rest[4..].try_into().unwrap()),
+                            u16::from_le_bytes([rest[0], rest[1]]),
+                            u16::from_le_bytes([rest[2], rest[3]]),
+                        ) == self =>
+                {
+                    u16::from_le_bytes([*lo, *hi])
+                }
+                _ => {
+                    check_arm_basic(0x0a, &reply, 14, "DFP block query failed")?;
+                    return Err(ProberError::Protocol("Invalid DFP block descriptor".into()));
+                }
+            };
+            *flags = Some(bits);
+        }
+        if flags.unwrap_or_default() & 2 == 0 {
+            return Ok(None);
+        }
+        // Fence each mutation. Never queue a later write past a failed frame.
+        for (frame, _) in arm_mem_frames(
+            clock,
+            MemRoute::V2(base),
+            address,
+            len / 4,
+            max_words,
+            Some(data),
+        ) {
+            let reply = exchange(&frame)?;
+            check_arm_basic(ARM_OP_MEM_WRITE, &reply, 2, "APv2 block write failed")?;
+            if reply != [ARM_OP_MEM_WRITE, 0] {
+                return Err(ProberError::Protocol(
+                    "Invalid APv2 block write receipt".into(),
+                ));
+            }
+        }
+        Ok(Some(()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{TransportError, TunnelTransport};
 
+    #[test]
+    fn swd_block_write_is_negotiated_once_and_never_replayed() {
+        let caps = ArmDfpCapabilities::from_wire(16, 20000, 0x8000, 0);
+        let base = 0x1234_0000_4000u64;
+        let desc = vec![10, 0, 2, 16, 3, 0, 0, 128, 0, 0, 32, 78, 0, 0];
+        let mut flags = None;
+        let mut trace = vec![];
+        let data = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        assert_eq!(
+            caps.write_swd_block(&mut flags, 28, 1000000, base, 0x20000000, &data, |f| {
+                trace.push(f.to_vec());
+                Ok(if f == [10, 2] {
+                    desc.clone()
+                } else {
+                    vec![4, 0]
+                })
+            })
+            .unwrap(),
+            Some(())
+        );
+        assert_eq!(trace.len(), 3);
+        assert_eq!(&trace[1][11..13], &[0, 1]);
+        assert_eq!(&trace[1][13..21], &base.to_le_bytes());
+        assert_eq!(&trace[1][21..], &data[..8]);
+        assert_eq!(&trace[2][5..9], &0x20000008u32.to_le_bytes());
+        for bad in [vec![], vec![4, 1], vec![4, 0, 1], vec![3, 0]] {
+            let mut calls = 0;
+            assert!(caps
+                .write_swd_block(&mut flags, 28, 1000000, base, 0, &data, |p| {
+                    calls += 1;
+                    assert_eq!(p[0], 4);
+                    Ok(bad.clone())
+                })
+                .is_err());
+            assert_eq!(calls, 1);
+        }
+        for status in [1, 9] {
+            let mut flags = None;
+            assert_eq!(
+                caps.write_swd_block(&mut flags, 28, 1, base, 0, &data, |p| {
+                    assert_eq!(p, [10, 2]);
+                    Ok(vec![10, status])
+                })
+                .unwrap(),
+                None
+            );
+            assert_eq!(flags, Some(0));
+        }
+        assert!(caps
+            .write_swd_block(&mut None, 28, 1, base, 0, &data, |_| Ok(vec![10, 0, 2]))
+            .is_err());
+    }
     struct ArmMockTransport {
         queued_calls: usize,
         stream_frames: Vec<Vec<u8>>,
@@ -2281,6 +2483,11 @@ mod tests {
         }));
         s.init().unwrap();
         s.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        assert_eq!(
+            s.arm_apv2_mem_write(4_000_000, 0x2000, 0x20000000, &[0; 8])
+                .unwrap(),
+            None
+        );
         // No capability query on a cold cache, even before a dual-link
         // probe advertises bit 15. A sent block read would return 0xab.
         assert_eq!(
