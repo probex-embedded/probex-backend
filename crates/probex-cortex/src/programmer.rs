@@ -352,6 +352,40 @@ pub struct Layout {
     sp: u32,
 }
 
+const MCX_BLOCK: u32 = 4096;
+
+// Only the two tested position-independent MCXN947 binaries accept
+// multi-page ProgramPage calls. Preserve the advertised erase/page geometry.
+fn mcx_bulk(l: &Loader) -> bool {
+    #[cfg(feature = "bundled-catalog")]
+    {
+        use sha2::{Digest, Sha256};
+        if l.page != 512 || l.erased != 255 || l.pinned.is_some() || l.fixed.is_some() {
+            return false;
+        }
+        let expected = match (
+            l.flash.start,
+            l.program_page,
+            l.external_flash,
+            l.code.len(),
+        ) {
+            (0, 0x184, false, 1224) => {
+                "fa300380b1e60d7932dcb6a743fbd96f10764abe071447925ad3d49e3243ac3f"
+            }
+            (0x80000000, 0x18c, true, 2020) => {
+                "2c64abecdf81fe913a3dbce3885e443c7a148c3fdda499f4ad6ec9938d76d286"
+            }
+            _ => return false,
+        };
+        format!("{:x}", Sha256::digest(&l.code)) == expected
+    }
+    #[cfg(not(feature = "bundled-catalog"))]
+    {
+        let _ = l;
+        false
+    }
+}
+
 impl Layout {
     pub fn new(loader: &Loader, ram: Range, stack_bytes: u32) -> Result<Self, String> {
         loader.validate()?;
@@ -421,7 +455,14 @@ impl Layout {
             .ok_or("Stack overflow")?
             .next_multiple_of(8);
         let buffer = stack.next_multiple_of(16);
-        let trap = (buffer + u64::from(loader.page) + 4).next_multiple_of(loader.code_align) - 4;
+        let trap_for =
+            |bytes: u32| (buffer + u64::from(bytes) + 4).next_multiple_of(loader.code_align) - 4;
+        let large = trap_for(2 * MCX_BLOCK);
+        let trap = if large + 4 + loader.code.len() as u64 <= ram.end() && mcx_bulk(loader) {
+            large
+        } else {
+            trap_for(loader.page)
+        };
         let end = trap + 4 + loader.code.len() as u64;
         if end > ram.end() || end > u64::from(u32::MAX) {
             return Err("Selected work RAM cannot fit the stack, page buffer and loader".into());
@@ -466,6 +507,35 @@ fn verify_span(contents: &[(Range, Cow<'_, [u8]>)]) -> usize {
         end = sector.end();
     }
     (end - u64::from(first.start)) as usize
+}
+
+// Never program a blank ECC page as part of a larger transfer.
+fn mcx_chunks<'a>(
+    mut address: u32,
+    mut data: &'a [u8],
+    loader: &Loader,
+) -> impl Iterator<Item = (u32, &'a [u8])> {
+    let page = loader.page as usize;
+    let erased = loader.erased;
+    std::iter::from_fn(move || {
+        while !data.is_empty() {
+            let len = data.len().min(MCX_BLOCK as usize);
+            let n = data[..len]
+                .chunks(page)
+                .take_while(|p| p.iter().any(|&b| b != erased))
+                .map(|p| p.len())
+                .sum::<usize>();
+            let size = if n == 0 { page.min(len) } else { n };
+            let (bytes, rest) = data.split_at(size);
+            data = rest;
+            let start = address;
+            address = address.wrapping_add(size as u32);
+            if n > 0 {
+                return Some((start, bytes));
+            }
+        }
+        None
+    })
 }
 
 fn page_chunks<'a>(
@@ -2750,6 +2820,20 @@ impl<'a> Arm<'a> {
         ms: u32,
         reset: Option<&std::cell::Cell<bool>>,
     ) -> Result<u32, String> {
+        self.call_prefetch(loader, layout, entry, args, ms, reset, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call_prefetch(
+        &mut self,
+        loader: &Loader,
+        layout: &Layout,
+        entry: u32,
+        args: [u32; 3],
+        ms: u32,
+        reset: Option<&std::cell::Cell<bool>>,
+        next: Option<(u32, &[u8])>,
+    ) -> Result<u32, String> {
         let code = layout.code + 4;
         self.write(DFSR, &0x1fu32.to_le_bytes())?;
         self.regs(&[
@@ -2793,11 +2877,22 @@ impl<'a> Arm<'a> {
             flag.set(true);
             return Err("Reset on debug FLM resume".into());
         }
+        if next.is_some() && reset_seen {
+            return Err("Reset before FLM buffer prefetch".into());
+        }
+        // While the target owns the current buffer only touch its peer.
+        // A failed upload must not tear down the FLM while it still runs.
+        let upload = next
+            .map(|(address, data)| self.write_loader_ram(address, data))
+            .transpose();
         loop {
             let dhcsr = self.word(DHCSR)?;
             if let Some(flag) = reset.filter(|_| dhcsr & (1 << 25) != 0) {
                 flag.set(true);
                 return Err("Reset during debug FLM call".into());
+            }
+            if next.is_some() && dhcsr & (1 << 25) != 0 {
+                return Err("Reset during pipelined FLM call".into());
             }
             if dhcsr & (1 << 19) != 0 {
                 if reset.is_some() {
@@ -2824,6 +2919,7 @@ impl<'a> Arm<'a> {
                 let regs = self.regs(&[Reg::Read(0), Reg::Read(15)])?;
                 let pc = regs[1] & !1;
                 if (pc == layout.code || pc == layout.code + 2) && self.word(DFSR)? & 2 != 0 {
+                    upload?;
                     return Ok(regs[0]);
                 }
                 return Err(format!("Flashloader stopped at unexpected PC {pc:#010x}"));
@@ -2964,6 +3060,16 @@ impl<'a> Arm<'a> {
         let backup = self.backup_work_ram(layout.ram)?;
         self.begin_flash_mutation();
         let result = (|| {
+            // Application stack limits can be above the borrowed FLM stack.
+            // Only touch successfully saved nonzero MSP limits. The common
+            // cleanup below restores them even on loader failure.
+            for op in &saved_limits {
+                if let Reg::Write(selector @ (0x1c | 0x1e), value) = *op {
+                    if value != 0 {
+                        self.regs(&[Reg::Write(selector, 0)])?;
+                    }
+                }
+            }
             if psoc6_vectors.is_some_and(|vtor| vtor != 0) {
                 // The loader owns the application's SRAM vector table. Route
                 // its NMI through the boot ROM vector while it is active.
@@ -3125,6 +3231,11 @@ impl<'a> Arm<'a> {
                 Ok(())
             })?;
         }
+        let bulk = mcx_bulk(loader)
+            && !cache_maintenance
+            && layout.code.saturating_sub(layout.buffer) >= 2 * MCX_BLOCK;
+        let mut skip_erase = vec![false; sectors.len()];
+        let mut unchanged = vec![false; sectors.len()];
         let mut contents = Vec::with_capacity(sectors.len());
         let mut prepare = |arm: &mut Self| -> Result<(), String> {
             for (i, sector) in sectors.iter().enumerate() {
@@ -3180,6 +3291,19 @@ impl<'a> Arm<'a> {
                 }
                 contents.push((*sector, Cow::Owned(data)));
             }
+            // Inspect the mapped NOR only in the initialized read phase.
+            // Explicit sector erase still performs the requested operation.
+            if bulk && loader.external_flash {
+                for (i, (sector, desired)) in contents.iter().enumerate() {
+                    if image::overlapping(segments, *sector).is_empty() {
+                        continue;
+                    }
+                    arm.check_cancel()?;
+                    let old = arm.read(sector.start, sector.size as usize)?;
+                    unchanged[i] = old.as_slice() == desired.as_ref();
+                    skip_erase[i] = unchanged[i] || old.iter().all(|&v| v == loader.erased);
+                }
+            }
             Ok(())
         };
         if loader.external_flash {
@@ -3199,6 +3323,9 @@ impl<'a> Arm<'a> {
             for (i, sector) in sectors.iter().enumerate() {
                 arm.check_cancel()?;
                 report(Progress::Stage("Erase", i, sectors.len()));
+                if skip_erase[i] {
+                    continue;
+                }
                 arm.checked_call(
                     loader,
                     layout,
@@ -3211,6 +3338,50 @@ impl<'a> Arm<'a> {
         })?;
         self.hook_with_args(script, "DfpFlashEraseDone", globals, report, flash_args(1))?;
         self.phase_with_diagnostics(loader, layout, cpu, 2, stm32f1, |arm| {
+            if bulk {
+                let mut chunks = contents
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, (sector, data))| {
+                        mcx_chunks(sector.start, data, loader)
+                            .map(move |(addr, bytes)| (i, addr, bytes))
+                    })
+                    .filter(|(i, _, _)| !unchanged[*i])
+                    .peekable();
+                let mut slot = 0;
+                let mut first_upload = true;
+                let mut previous = None;
+                while let Some((i, address, bytes)) = chunks.next() {
+                    arm.check_cancel()?;
+                    if previous != Some(i) {
+                        report(Progress::Stage("Program", i, contents.len()));
+                        previous = Some(i);
+                    }
+                    let buf = layout.buffer + slot * MCX_BLOCK;
+                    if first_upload {
+                        arm.write_loader_ram(buf, bytes)?;
+                        first_upload = false;
+                    }
+                    slot ^= 1;
+                    let next = chunks
+                        .peek()
+                        .map(|(_, _, data)| (layout.buffer + slot * MCX_BLOCK, *data));
+                    let rc = arm.call_prefetch(
+                        loader,
+                        layout,
+                        loader.program_page,
+                        [address, bytes.len() as u32, buf],
+                        loader.program_ms,
+                        None,
+                        next,
+                    )?;
+                    if rc != 0 {
+                        return Err(format!("ProgramPage at {address:#010x} returned {rc:#x}"));
+                    }
+                    report(Progress::TransferredBytes(bytes.len()));
+                }
+                return Ok(());
+            }
             for (i, (sector, data)) in contents.iter().enumerate() {
                 arm.check_cancel()?;
                 report(Progress::Stage("Program", i, contents.len()));
@@ -3243,13 +3414,22 @@ impl<'a> Arm<'a> {
             flash_args(2),
         )?;
         self.hook_with_args(script, "DfpFlashVerify", globals, report, flash_args(3))?;
+        // Erased internal ECC lines may fault on direct reads. Use the
+        // original FLM Verify for erase-only and sparse images.
+        let verify_entry = loader.verify.filter(|_| {
+            !bulk
+                || contents.iter().any(|(_, data)| {
+                    data.chunks_exact(loader.page as usize)
+                        .any(|p| p.iter().all(|&b| b == loader.erased))
+                })
+        });
         let mut verify = |arm: &mut Self| {
             let mut readback = Vec::new();
             let mut cursor = 0;
             for (i, (sector, data)) in contents.iter().enumerate() {
                 arm.check_cancel()?;
                 report(Progress::Stage("Verify", i, contents.len()));
-                if let Some(entry) = loader.verify {
+                if let Some(entry) = verify_entry {
                     for (address, bytes) in page_chunks(loader, *sector, data) {
                         arm.check_cancel()?;
                         if cache_maintenance {
@@ -3299,7 +3479,7 @@ impl<'a> Arm<'a> {
             }
             Ok(())
         };
-        if loader.verify.is_some() || loader.external_flash {
+        if verify_entry.is_some() || loader.external_flash {
             self.phase_with_diagnostics(loader, layout, cpu, 3, stm32f1, verify)?;
         } else {
             verify(self)?;
@@ -6327,6 +6507,66 @@ mod tests {
                 .find(|bank| bank.name.starts_with(board))
                 .unwrap();
             assert_eq!(flash_transaction_limit(bank), size);
+        }
+    }
+}
+
+#[cfg(all(test, feature = "bundled-catalog"))]
+mod mcx_tests {
+    use super::*;
+    use crate::catalog::Catalog;
+    fn loaders() -> Vec<Loader> {
+        let catalog = Catalog::bundled_shared();
+        let device = catalog
+            .devices
+            .iter()
+            .find(|d| d.name == "MCXN947" && d.banks.len() >= 2)
+            .unwrap();
+        let loaders: Vec<_> = device
+            .banks
+            .iter()
+            .filter(|b| matches!(b.start, 0 | 0x80000000))
+            .map(|b| {
+                let loader = catalog.loader(b).unwrap();
+                let ram = b.ram.unwrap();
+                let layout = Layout::new(&loader, ram, 1024).unwrap();
+                assert!(ram.contains(layout.ram));
+                assert!(layout.buffer + 2 * MCX_BLOCK <= layout.code);
+                loader
+            })
+            .collect();
+        assert_eq!(loaders.len(), 2);
+        loaders
+    }
+    #[test]
+    fn qualified_images_and_small_work_ram() {
+        for mut loader in loaders() {
+            assert!(mcx_bulk(&loader));
+            let small = Layout::new(&loader, Range::new(0x20000000, 4096).unwrap(), 1024).unwrap();
+            assert!(small.code - small.buffer < 2 * MCX_BLOCK);
+            loader.code[0] ^= 1;
+            assert!(!mcx_bulk(&loader));
+        }
+    }
+    #[test]
+    fn sparse_pages_keep_addresses_and_blank_gaps() {
+        for loader in loaders() {
+            let mut data = vec![0x55; 8192];
+            assert_eq!(
+                mcx_chunks(0, &data, &loader)
+                    .map(|(a, d)| (a, d.len()))
+                    .collect::<Vec<_>>(),
+                [(0, 4096), (4096, 4096)]
+            );
+            data[..512].fill(255);
+            data[1536..2560].fill(255);
+            data[7680..].fill(255);
+            let chunks = mcx_chunks(0x1000, &data, &loader)
+                .map(|(a, d)| (a, d.len()))
+                .collect::<Vec<_>>();
+            assert_eq!(chunks, [(0x1200, 1024), (0x1a00, 4096), (0x2a00, 1024)]);
+            data.fill(255);
+            assert_eq!(mcx_chunks(0, &data, &loader).count(), 0);
         }
     }
 }

@@ -218,6 +218,26 @@ pub(super) fn normalize_work_ram(devices: &mut [Device]) {
                 blocks.push((start, region.end()));
             }
         }
+        // Two 4 KiB staging buffers plus FLM, trap and stack. Keep the
+        // normal SRAM intersection below, even for these bundled profiles.
+        if device.name == "MCXN947" && device.ap == 0 {
+            for bank in &mut device.banks {
+                if matches!(bank.loader.as_str(),
+                    "mcux-devices-mcx/d71e5c924c4d1f3e907409ec42da2bfaca58ff2f/MCXN9XX_2048.FLM" |
+                    "mcux-devices-mcx/351b9c0282b7b8eeb486f791256637240ae0c9da/MCXN9XX_W25Q64.FLM")
+                    && bank.ram
+                        == Some(super::Range {
+                            start: 0x20000000,
+                            size: 4096,
+                        })
+                {
+                    bank.ram = Some(super::Range {
+                        start: 0x20000000,
+                        size: 12288,
+                    });
+                }
+            }
+        }
         for work in device.banks.iter_mut().filter_map(|bank| bank.ram.as_mut()) {
             let overlap = blocks.iter().filter_map(|&(start, end)| {
                 let start = start.max(u64::from(work.start));
