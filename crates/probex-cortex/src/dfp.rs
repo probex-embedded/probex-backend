@@ -313,13 +313,9 @@ impl Sequences<'_, '_> {
         }
         let has = |name: &str| self.entries.get(name).is_some_and(|n| enabled(*n));
         let disabled = |name: &str| self.entries.get(name).is_some_and(|n| !enabled(*n));
-        let reset = self.reset.unwrap_or_else(|| {
-            if disabled("ResetSystem") && has("ResetProcessor") {
-                "ResetProcessor"
-            } else {
-                "ResetSystem"
-            }
-        });
+        // A processor reset may release an inactive peer. Never infer
+        // permission to do so from a disabled system reset.
+        let reset = self.reset.unwrap_or("ResetSystem");
         let reset_hooks = ["ResetCatchSet", reset, "ResetCatchClear"];
         for &(hook, names) in HOOKS
             .iter()
@@ -917,11 +913,8 @@ mod tests {
             .unwrap();
         assert_eq!(target.writes, [vec![9, 0, 3, 0, 0x1000, 1]]);
         target.writes.clear();
-        script.program.run("ResetTarget", &mut target).unwrap();
-        assert_eq!(
-            target.writes,
-            [vec![9, 0, 3, 0, 0x1000, 1], vec![9, 0, 5, 0, 0x2000, 0]]
-        );
+        assert_ne!(script.program.run("ResetTarget", &mut target).unwrap(), 0);
+        assert!(target.writes.is_empty());
     }
 
     #[test]

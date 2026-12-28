@@ -2702,7 +2702,11 @@ fn pack_descriptors_from_reader<R: Read + Seek>(reader: R) -> Result<Vec<PackDes
     Ok(result)
 }
 
-pub fn export_dfp(path: &Path, device: &str, processor: Option<&str>) -> Result<String, String> {
+#[path = "secondary.rs"]
+mod secondary;
+pub use secondary::SecondaryStart;
+
+fn descriptions(path: &Path) -> Result<Vec<PackDescriptor>, String> {
     let entries = if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("pack") || ext.eq_ignore_ascii_case("zip"))
@@ -2711,6 +2715,11 @@ pub fn export_dfp(path: &Path, device: &str, processor: Option<&str>) -> Result<
     } else {
         vec![(String::new(), None, read_file(path, MAX_DESCRIPTION)?)]
     };
+    Ok(entries)
+}
+
+pub fn export_dfp(path: &Path, device: &str, processor: Option<&str>) -> Result<String, String> {
+    let entries = descriptions(path)?;
     for (_, _, xml) in entries {
         let doc = parse_xml(&xml)?;
         if let Some(source) = export_pdsc(&doc, device, processor)? {

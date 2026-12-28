@@ -316,3 +316,37 @@ Do not silently restart a previous recording on reconnect.
 Apply the same checks to UI controls, command handlers and raw frame paths.
 The typed session checks local ownership only. Raw tunnel clients and other
 processes still require firmware-side pin arbitration.
+
+## Explicit secondary startup
+
+Enable the `probex-cortex` feature `catalog`. Resolve the exact part and
+processor from a trusted PDSC or pack. Loading a plan has no target I/O.
+Only offer the action if the application has identified the board, checked
+the image and obtained exclusive control of secondary boot with the primary.
+Use a dedicated controller attachment (AP0, DP0) outside a download or
+existing debug view. Keep ordinary attach and core selection independent.
+
+```rust
+let plan = probex_cortex::SecondaryStart::load(pack_path, part, processor)?;
+arm.start_secondary(&plan, confirmed_vector_base, report)?;
+let peer = plan.peer_ap();
+```
+
+The vector base must already be configured, nonzero and aligned to at
+least 128 bytes. The scripts compare the configured base and check the
+initial stack pointer and Thumb reset vector. The caller remains responsible
+for image integrity, required alignment, memory permissions and boot policy.
+
+| Pack | Processor | Release operation |
+|---|---|---|
+| Renesas RA_DFP, dual-core RA8P1 | CPU1 (AP2) | Check CPU0 active, CPU1 inactive, CPUWAIT clear and INITVTOR. Issue one 16-bit activation request and poll ACT with a bound. |
+| NXP MCXN947_DFP | cm33_core1 (AP1) | Check held reset and CPBOOT. Invoke the selected DFP ResetProcessor and verify CPUCTRL. |
+
+Both profiles require the described APv1 topology, MEM-AP register access
+and authorized Secure access on the controller. Unrecognized routes and
+older probes lacking these capabilities cannot start a peer. Normal APv2
+and legacy debug paths remain available. The operation scopes CSW ownership
+and never writes a boot vector. Success confirms release at the controller.
+Verify the application independently before assuming it has initialized.
+After a timeout, cancellation or communication error, inspect the target
+state before any further action. A release can already have taken effect.

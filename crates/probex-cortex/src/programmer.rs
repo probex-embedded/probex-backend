@@ -3306,6 +3306,50 @@ impl<'a> Arm<'a> {
         Ok(())
     }
 
+    /// Explicitly release a provisioned secondary on a dedicated controller
+    /// attachment. The caller confirms the image address and must serialize
+    /// boot control with the primary. Never retry after an uncertain release.
+    #[cfg(feature = "catalog")]
+    pub fn start_secondary(
+        &mut self,
+        plan: &crate::SecondaryStart,
+        vector: u32,
+        report: &mut dyn FnMut(Progress),
+    ) -> Result<(), String> {
+        self.require_dap()?;
+        self.check_cancel()?;
+        if vector == 0
+            || vector & 127 != 0
+            || self.ap_port() != ApPort::V1(plan.controller)
+            || self.dfp_ports.default != 0
+            || self.dfp_ports.active != Some(0)
+            || !(self.swj_used || self.jtag_started)
+            || self.reset_asserted
+            || self.download.is_some()
+            || self.ap_view_saved.is_some()
+        {
+            return Err(
+                "Secondary start requires a confirmed vector and an idle controller attachment"
+                    .into(),
+            );
+        }
+        self.with_debug_port(|arm| {
+            if arm.ap_view_saved.is_none() {
+                return Err("Secondary start requires MEM-AP register access".into());
+            }
+            arm.configure_debug_request(crate::debug_view::Request::Explicit(
+                CortexSecurityState::Secure,
+            ))?;
+            arm.hook_with_args(
+                Some(&plan.script),
+                "StartSecondary",
+                &mut None,
+                report,
+                [vector.into(), 0, 0, 0],
+            )
+        })
+    }
+
     pub fn hook(
         &mut self,
         script: Option<&Script>,
@@ -3834,12 +3878,11 @@ impl<'a> Arm<'a> {
 
     /// Select a CoreSight AP for subsequent engine-native operations.
     pub fn select_ap(&mut self, ap: u8) -> Result<(), String> {
-        self.ap = ap;
-        self.dfp_ports.active = Some(u32::from(ap));
-        if self.dfp_ports.apv2.is_some() {
-            return Ok(());
+        // APSEL does not change the active DP. Publish only after its ACK.
+        if self.dfp_ports.apv2.is_none() {
+            self.transfer(false, false, 0x08, u32::from(ap) << 24)?;
         }
-        self.transfer(false, false, 0x08, u32::from(ap) << 24)?;
+        self.ap = ap;
         Ok(())
     }
 
@@ -4041,6 +4084,35 @@ mod tests {
             assert!(arm.check_identity(&loader, 0x6fa0_0477).is_err());
         }
         assert_eq!(wire.calls, ["arm_jtag_attach", "release_transport"]);
+    }
+
+    #[test]
+    fn passive_attach_and_ap_selection_leave_the_debug_port_alone() {
+        let mut wire = MockCortexWire::default();
+        {
+            let mut arm = Arm::from_session(&mut wire, 1_000_000, ArmLink::Swd, 0, None);
+            arm.attach(None, &mut None, &mut |_| {}).unwrap();
+            arm.select_ap(2).unwrap();
+            assert_eq!(arm.dfp_ports.active, Some(0));
+            arm.select_ap(0).unwrap();
+        }
+        assert_eq!(
+            wire.calls,
+            [
+                "arm_swd_probe",
+                "arm_dap_power_up",
+                "arm_dap_transfer",
+                "arm_dap_transfer",
+                "release_transport"
+            ]
+        );
+        let mut wire = MockCortexWire {
+            fail_at: Some("arm_dap_transfer"),
+            ..Default::default()
+        };
+        let mut arm = Arm::from_session(&mut wire, 1_000_000, ArmLink::Swd, 0, None);
+        assert!(arm.select_ap(2).is_err());
+        assert_eq!(arm.active_ap(), 0);
     }
 
     #[test]
