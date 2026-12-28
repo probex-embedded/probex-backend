@@ -754,6 +754,7 @@ pub struct Arm<'a> {
     #[cfg(feature = "bundled-catalog")]
     secure_patch: bool,
     bus: Option<crate::flm::BusSession>,
+    dap_uncertain: bool,
     ap_view_saved: Option<SavedView>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
 }
@@ -838,6 +839,42 @@ impl<'a> Arm<'a> {
         }
     }
 
+    /// Pair one completed setup with one teardown for the entire download,
+    /// including cancellation and multi-region failures. Never run target
+    /// scripts on an indeterminate AP. Transport release belongs to disconnect.
+    fn with_flash_session<T>(
+        &mut self,
+        script: Option<&Script>,
+        globals: &mut Option<BTreeMap<String, i64>>,
+        report: &mut dyn FnMut(Progress),
+        run: impl FnOnce(
+            &mut Self,
+            &mut Option<BTreeMap<String, i64>>,
+            &mut dyn FnMut(Progress),
+        ) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.dap_uncertain {
+            return Err("Reattach before flash setup".into());
+        }
+        self.check_cancel()?;
+        self.dfp_algorithm = None;
+        let result = self
+            .hook(script, "HandleBeforeFlashProg", globals, report)
+            .and_then(|()| {
+                let outcome = self
+                    .check_cancel()
+                    .and_then(|()| run(self, globals, report));
+                let teardown = if self.dap_uncertain {
+                    Err("DAP state unknown; target teardown skipped, reattach required".into())
+                } else {
+                    self.hook(script, "HandleAfterFlashProg", globals, report)
+                };
+                combine(outcome, teardown, "HandleAfterFlashProg")
+            });
+        self.dfp_algorithm = None;
+        result
+    }
+
     fn program_flm_on_core(
         &mut self,
         loader: &Loader,
@@ -873,27 +910,26 @@ impl<'a> Arm<'a> {
             }
         }
         self.hook(script, "AfterHalt", globals, report)?;
-        self.hook(script, "HandleBeforeFlashProg", globals, report)?;
-        let mut program = |arm: &mut Self| {
-            arm.program_flm_work(
-                loader,
-                plan,
-                image,
-                settings,
-                FlashHooks {
-                    script,
-                    globals,
-                    report,
-                },
-            )
-        };
-        let outcome = if loader.session.is_some() {
-            self.with_peer(program)
-        } else {
-            program(self)
-        };
-        let after = self.hook(script, "HandleAfterFlashProg", globals, report);
-        combine(outcome, after, "HandleAfterFlashProg")
+        self.with_flash_session(script, globals, report, |arm, globals, report| {
+            let mut program = |arm: &mut Self| {
+                arm.program_flm_work(
+                    loader,
+                    plan,
+                    image,
+                    settings,
+                    FlashHooks {
+                        script,
+                        globals,
+                        report,
+                    },
+                )
+            };
+            if loader.session.is_some() {
+                arm.with_peer(program)
+            } else {
+                program(arm)
+            }
+        })
     }
 
     fn check_device_id(&mut self, plan: &FlashPlan) -> Result<(), String> {
@@ -974,10 +1010,7 @@ impl<'a> Arm<'a> {
         }
         self.halt()?;
         self.hook(script, "AfterHalt", globals, report)?;
-        self.hook(script, "HandleBeforeFlashProg", globals, report)?;
-        let outcome = read(self);
-        let after = self.hook(script, "HandleAfterFlashProg", globals, report);
-        combine(outcome, after, "HandleAfterFlashProg")
+        self.with_flash_session(script, globals, report, |arm, _, _| read(arm))
     }
 
     pub fn read_attached_flm(
@@ -1000,34 +1033,31 @@ impl<'a> Arm<'a> {
             self.check_core(flm_core(loader, &settings.core))?;
             self.halt()?;
             self.hook(script, "AfterHalt", globals, report)?;
-            self.hook(script, "HandleBeforeFlashProg", globals, report)?;
-            let outcome = (|| {
+            self.with_flash_session(script, globals, report, |arm, globals, report| {
                 if script.is_some_and(|script| script.has("PrepareFlashWorkArea")) {
                     let ram = layout.ram;
-                    let prepared = self.hook_with_args(
+                    let prepared = arm.hook_with_args(
                         script,
                         "PrepareFlashWorkArea",
                         globals,
                         report,
                         [u64::from(ram.start), u64::from(ram.size), 0, 0],
                     );
-                    let released = self.hook(script, "FinishFlashWorkArea", globals, report);
+                    let released = arm.hook(script, "FinishFlashWorkArea", globals, report);
                     combine(
                         prepared,
                         released,
                         "Releasing Flashloader RAM initialization resources",
                     )?;
                 }
-                self.with_flash_work_area(loader, &layout, &settings.core, |arm| {
+                arm.with_flash_work_area(loader, &layout, &settings.core, |arm| {
                     arm.upload_loader(loader, &layout)?;
                     arm.phase(loader, &layout, settings.cpu_hz, 3, |arm| {
                         let mut reader = |address: u32, size: usize| arm.read(address, size);
                         read(&mut reader)
                     })
                 })
-            })();
-            let after = self.hook(script, "HandleAfterFlashProg", globals, report);
-            combine(outcome, after, "HandleAfterFlashProg")
+            })
         } else {
             self.read_with_flash_hooks(script, globals, report, |arm| {
                 let mut reader = |address: u32, size: usize| arm.read(address, size);
@@ -1361,6 +1391,7 @@ impl<'a> Arm<'a> {
             #[cfg(feature = "bundled-catalog")]
             secure_patch: false,
             bus: None,
+            dap_uncertain: false,
             ap_view_saved: None,
             ap_view_applied: None,
         }
@@ -1392,6 +1423,7 @@ impl<'a> Arm<'a> {
             #[cfg(feature = "bundled-catalog")]
             secure_patch: false,
             bus: None,
+            dap_uncertain: false,
             ap_view_saved: None,
             ap_view_applied: None,
         }
@@ -1646,7 +1678,11 @@ impl<'a> Arm<'a> {
         report: &mut dyn FnMut(Progress),
         result: Result<(), String>,
     ) -> Result<(), String> {
-        let disconnect = self.hook(script, "OnDisconnectTarget", globals, report);
+        let disconnect = if self.dap_uncertain {
+            Ok(())
+        } else {
+            self.hook(script, "OnDisconnectTarget", globals, report)
+        };
         let restore_view = self.restore_security_view();
         let release = if self.reset_asserted {
             self.reset(ArmNresetOp::Release).map(|_| ())
@@ -1707,15 +1743,26 @@ impl<'a> Arm<'a> {
         Ok(caps)
     }
 
+    // A new owner must establish a fresh route after a lost receipt.
+    // Reset-pin release and transport release remain available.
+    fn require_dap(&self) -> Result<(), String> {
+        if self.dap_uncertain {
+            return Err("DAP outcome unknown; reattach before further AP access".into());
+        }
+        Ok(())
+    }
+
     fn dfp_batch(&mut self, ops: &[ArmDapBatchOp]) -> Result<Vec<ArmDapBatchItem>, String> {
         if ops.is_empty() {
             return Ok(Vec::new());
         }
+        self.require_dap()?;
         let caps = self.dfp_capabilities()?;
         let transport = self.link.batch_transport();
         let report = self
             .wire
             .arm_execute_dap_batch_report(caps, transport, self.clock, ops)
+            .inspect_err(|_| self.dap_uncertain = true)
             .map_err(error)?;
         let reply = report.result;
         if let Some(failed) = reply.failure {
@@ -1772,27 +1819,18 @@ impl<'a> Arm<'a> {
                 }
             }
             if let Some(diag) = report.diagnostic {
-                // The probe has handled this transfer. Do not issue a second abort.
-                return Err(format!("{message} {diag}"));
+                message.push_str(&format!(" {diag}"));
             }
-            // Older probes can return a terminal WAIT with an AP transfer
-            // still pending. There is no abort receipt in the v1 protocol.
-            // DP ABORT is idempotent on an idle port. Never retry the AP op,
-            // infer WAIT from BUSY alone, or interfere with raw DFP scripts.
-            if matches!(self.link, ArmLink::Swd)
-                && failed.status == probex_core::FirmwareStatus::Busy
-                && failed.ack == 2
-                && matches!(
-                    ops.get(failed.index),
-                    Some(
-                        ArmDapBatchOp::Register { ap: Some(_), .. }
-                            | ArmDapBatchOp::AccessPortV2 { .. }
-                            | ArmDapBatchOp::MemAp { .. }
-                            | ArmDapBatchOp::ExtendedMemAp { .. }
-                    )
-                )
-            {
-                return combine(Err(message), self.abort_pending_ap(), "SWD DAPABORT failed");
+            let recovery = failed
+                .recovery(transport, ops, report.diagnostic.as_ref())
+                .finish(|value| {
+                    self.wire
+                        .arm_dap_transfer(self.clock, false, false, 0, false, false, value)
+                        .map(|r| r.ack)
+                });
+            self.dap_uncertain = !matches!(recovery, Ok(true));
+            if let Err(e) = recovery {
+                message.push_str(&format!(". SWD DAPABORT failed: {e}"));
             }
             return Err(message);
         }
@@ -1883,6 +1921,7 @@ impl<'a> Arm<'a> {
         &mut self,
         action: Apv2Action,
     ) -> Result<Option<probex_core::wire::Apv2Stop>, String> {
+        self.require_dap()?;
         let Some(base) = self.dfp_ports.apv2 else {
             return Ok(None);
         };
@@ -1908,6 +1947,7 @@ impl<'a> Arm<'a> {
     }
 
     pub fn halt(&mut self) -> Result<(), String> {
+        self.require_dap()?;
         if self.dfp_ports.apv2.is_some() {
             if self.apv2_core(Apv2Action::Halt)?.is_some() {
                 return Ok(());
@@ -1982,6 +2022,7 @@ impl<'a> Arm<'a> {
     }
 
     pub fn regs(&mut self, ops: &[Reg]) -> Result<Vec<u32>, String> {
+        self.require_dap()?;
         const DCRSR: u32 = DHCSR + 4;
         const DCRDR: u32 = DHCSR + 8;
         fn append(
@@ -2094,6 +2135,7 @@ impl<'a> Arm<'a> {
     }
 
     fn read(&mut self, address: u32, bytes: usize) -> Result<Vec<u8>, String> {
+        self.require_dap()?;
         if let Some(ap) = self.dfp_ports.apv2 {
             let mut data = vec![0; bytes];
             self.core_apv2_transfer(ap, address, &mut data, true)?;
@@ -2155,6 +2197,7 @@ impl<'a> Arm<'a> {
     }
 
     fn write_chunks(&mut self, address: u32, bytes: &[u8], loader_ram: bool) -> Result<(), String> {
+        self.require_dap()?;
         if let Some(ap) = self.dfp_ports.apv2 {
             let mut data = bytes.to_vec();
             return self.core_apv2_transfer(ap, address, &mut data, false);
@@ -2181,8 +2224,11 @@ impl<'a> Arm<'a> {
                     )
                 {
                     if let Err(cleanup) = self.recover_loader_ap() {
+                        self.dap_uncertain = true;
                         return Err(format!("{failure}. SWD AP recovery failed: {cleanup}"));
                     }
+                } else if loader_ram {
+                    self.dap_uncertain = true;
                 }
                 return Err(error(failure));
             }
@@ -2251,6 +2297,7 @@ impl<'a> Arm<'a> {
         bytes: &mut [u8],
         read: bool,
     ) -> Result<(), String> {
+        self.require_dap()?;
         if bytes.is_empty() {
             return Ok(());
         }
@@ -2270,9 +2317,11 @@ impl<'a> Arm<'a> {
             if let Some(data) = self
                 .wire
                 .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
+                .inspect_err(|_| self.dap_uncertain = true)
                 .map_err(error)?
             {
                 if data.len() != bytes.len() {
+                    self.dap_uncertain = true;
                     return Err("Short APv2 SRAM read".into());
                 }
                 bytes.copy_from_slice(&data);
@@ -2513,6 +2562,9 @@ impl<'a> Arm<'a> {
     fn restore_security_view(&mut self) -> Result<(), String> {
         self.ap_view_applied = None;
         if let Some(saved) = self.ap_view_saved.take() {
+            if self.dap_uncertain {
+                return Err("AP state unknown; CSW not restored, reattach required".into());
+            }
             saved.restore(&mut |op| self.view_register(op))?;
         }
         Ok(())
@@ -3185,6 +3237,7 @@ impl<'a> Arm<'a> {
         report: &mut dyn FnMut(Progress),
         inputs: DfpHookArgs<'_>,
     ) -> Result<(), String> {
+        self.require_dap()?;
         let Some(script) = script.filter(|script| script.has(name)) else {
             return Ok(());
         };
@@ -3199,20 +3252,8 @@ impl<'a> Arm<'a> {
         self.select_dfp_port(self.dfp_ports.default)
     }
 
-    fn abort_pending_ap(&mut self) -> Result<(), String> {
-        // DAPABORT plus the four sticky clear bits. Send directly so a
-        // rejected cleanup cannot recursively trigger another abort.
-        let reply = self
-            .wire
-            .arm_dap_transfer(self.clock, false, false, 0, false, false, 0x1f)
-            .map_err(error)?;
-        if reply.ack != 1 {
-            return Err(format!("DP ABORT ACK {}", reply.ack));
-        }
-        Ok(())
-    }
-
     fn transfer(&mut self, ap: bool, read: bool, address: u8, value: u32) -> Result<u32, String> {
+        self.require_dap()?;
         let result = self
             .wire
             .arm_dap_transfer(self.clock, ap, read, address, false, false, value)
@@ -3408,6 +3449,7 @@ impl<'a> Arm<'a> {
         bytes: &mut [u8],
         read: bool,
     ) -> Result<(), String> {
+        self.require_dap()?;
         if let Some(ap) = self.dfp_ports.apv2 {
             return self.core_apv2_transfer(ap, address, bytes, read);
         }
@@ -3607,6 +3649,7 @@ impl<'a> Arm<'a> {
     }
 
     pub fn resume(&mut self) -> Result<(), String> {
+        self.require_dap()?;
         if self.dfp_ports.apv2.is_some() {
             if self.apv2_core(Apv2Action::Resume)?.is_some() {
                 return Ok(());
@@ -4494,8 +4537,12 @@ mod tests {
             };
             let commands = dap.commands.clone();
             let mut arm = test_arm(dap);
-            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xfbfb, 0));
             let err = arm.view_register(port.idr().unwrap()).unwrap_err();
+            assert!(arm
+                .view_register(port.idr().unwrap())
+                .unwrap_err()
+                .contains("reattach"));
             for detail in ["RDBUFF after IDR", "WAIT retries 7", "DAPABORT Busy"] {
                 assert!(err.contains(detail), "{err}");
             }
@@ -4515,7 +4562,7 @@ mod tests {
                 };
                 let commands = dap.commands.clone();
                 let mut arm = test_arm(dap);
-                arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+                arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xfbdb, 0));
                 let err = SavedView::capture(port, &mut |op| arm.view_register(op)).unwrap_err();
                 assert!(err.contains("reported ACK"), "{err}");
                 assert_eq!(err.contains("DAPABORT failed"), abort_ack == 2);
@@ -4537,7 +4584,7 @@ mod tests {
             let commands = dap.commands.clone();
             let mut arm = test_arm(dap);
             arm.swj_used = true;
-            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xfbdb, 0));
             arm.ap_view_saved = Some(SavedView {
                 port,
                 original: 0x4000_0042,
@@ -4932,6 +4979,55 @@ mod tests {
             "../../../fixtures/examples/cortex-m-attach.hpscript"
         ))
         .unwrap();
+    }
+
+    #[test]
+    fn flash_setup_owns_one_teardown_even_on_cancellation() {
+        for (setup_fails, cancelled, lost, expected) in [
+            (true, false, false, 1),
+            (false, true, false, 2),
+            (false, false, true, 1),
+            (false, false, false, 2),
+        ] {
+            let script=Script::parse(if setup_fails {
+                "int HandleBeforeFlashProg(void) { return -1; } int HandleAfterFlashProg(void) { return 0; }"
+            } else {
+                "int HandleBeforeFlashProg(void) { return 0; } int HandleAfterFlashProg(void) { return 0; }"
+            }).unwrap();
+            let mut arm = test_arm(Dap::default());
+            let calls = std::cell::Cell::new(0);
+            arm.set_cancel_check(move || {
+                calls.set(calls.get() + 1);
+                if cancelled && calls.get() > 1 {
+                    Err("cancelled".into())
+                } else {
+                    Ok(())
+                }
+            });
+            let mut hooks = Vec::new();
+            let mut ran = false;
+            let result: Result<(), String> = arm.with_flash_session(
+                Some(&script),
+                &mut None,
+                &mut |e| {
+                    if let Progress::Message(message) = e {
+                        hooks.push(message);
+                    }
+                },
+                |arm, _, _| {
+                    ran = true;
+                    arm.dap_uncertain = lost;
+                    Err("programming failed".into())
+                },
+            );
+            let err = result.unwrap_err();
+            assert_eq!(ran, !setup_fails && !cancelled);
+            assert_eq!(hooks.len(), expected, "{hooks:?} {err}");
+            if lost {
+                assert!(err.contains("programming failed") && err.contains("teardown skipped"));
+                assert!(arm.halt().unwrap_err().contains("reattach"));
+            }
+        }
     }
 
     #[test]

@@ -163,12 +163,9 @@ pub fn program_attached(
     arm.check_core(&settings.core)?;
     arm.halt()?;
     arm.hook(script, "AfterHalt", globals, report)?;
-    arm.dfp_algorithm = None;
-    arm.hook(script, "HandleBeforeFlashProg", globals, report)?;
-    let outcome = execute(arm, flash, image, sectors, settings, globals, report);
-    let after = arm.hook(script, "HandleAfterFlashProg", globals, report);
-    arm.dfp_algorithm = None;
-    combine(outcome, after, "HandleAfterFlashProg")
+    arm.with_flash_session(script, globals, report, |arm, globals, report| {
+        execute(arm, flash, image, sectors, settings, globals, report)
+    })
 }
 
 pub(super) fn execute(

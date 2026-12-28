@@ -109,7 +109,7 @@ impl MemAp {
         Ok(true)
     }
 
-    fn csw(self, write: Option<u32>) -> Result<ArmDapBatchOp, String> {
+    pub fn csw(self, write: Option<u32>) -> Result<ArmDapBatchOp, String> {
         self.register(0, write)
     }
 
@@ -162,6 +162,10 @@ pub struct SavedView {
 type Access<'a> = dyn FnMut(ArmDapBatchOp) -> Result<u32, String> + 'a;
 
 impl SavedView {
+    pub fn original_csw(&self) -> u32 {
+        self.original
+    }
+
     /// Snapshot even for unbanked reads: the probe may adjust Size and AddrInc.
     pub fn capture(port: MemAp, io: &mut Access<'_>) -> Result<Self, String> {
         let idr = io(port.idr()?)?;
