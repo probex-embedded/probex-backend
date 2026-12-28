@@ -19,7 +19,7 @@ pub use super::dfp_files::Inputs as DfpInputs;
 use super::{
     flm::Loader,
     image::{self, Segment},
-    types::{ApViewControl, Bank, DfpFlashRegion, FlashOwnership, SecurityView},
+    types::{Bank, DfpFlashRegion, FlashOwnership, SecurityView},
     Range,
 };
 
@@ -46,10 +46,7 @@ pub use displace::FlashStepCache;
 mod flash_session;
 pub use dfp_flash::{prepare_sequence, program_sequence, program_sequence_with_cancel};
 
-const AP_CSW: u8 = 0x00;
-const AP_IDR: u8 = 0xfc;
-const ADIV6_AP_CSW: u64 = 0xd00;
-const ADIV6_AP_IDR: u64 = 0xdfc;
+use crate::debug_view::{register_result, MemAp as ApPort, SavedView};
 const DHCSR: u32 = 0xe000_edf0;
 const S_RESET_ST: u32 = 1 << 25;
 const S_HALT: u32 = 1 << 17;
@@ -166,6 +163,35 @@ impl CortexSecurityState {
         } else {
             self.security_view()
         }
+    }
+
+    /// The validated APv2 debug route requests Secure transactions. A
+    /// legacy APSEL alone carries no view preference.
+    pub fn debug_default(core: &str, secure_route: bool) -> Option<Self> {
+        (secure_route && core_is_armv8m(core)).then_some(Self::Secure)
+    }
+
+    pub fn authorize_debug(self, status: u32) -> Result<(), String> {
+        let state = self;
+        // Armv8-M D1.2.21: decode SID[5:4] and NSID[1:0] as fields.
+        let (name, field) = match state {
+            CortexSecurityState::Secure => ("Secure", (status >> 4) & 3),
+            CortexSecurityState::NonSecure => ("Non-secure", status & 3),
+            CortexSecurityState::Disabled => return Ok(()),
+        };
+        if field != 3 {
+            let reason = match field {
+                2 => "disabled",
+                0 if state == CortexSecurityState::Secure => {
+                    "not implemented or not visible through this AP"
+                }
+                _ => "unconfirmed (reserved encoding)",
+            };
+            return Err(format!(
+                "{name} invasive debug is {reason} (DAUTHSTATUS={status:#010x})"
+            ));
+        }
+        Ok(())
     }
 
     pub const fn label(self) -> &'static str {
@@ -627,10 +653,6 @@ fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn state_label(state: Option<CortexSecurityState>) -> &'static str {
-    state.map_or("default", CortexSecurityState::label)
-}
-
 // PSoC 6 uses the CM0+ ROM service even when the debugger targets CM4.
 fn flm_core<'a>(loader: &Loader, target: &'a str) -> &'a str {
     if loader.fixed.is_some() {
@@ -732,8 +754,7 @@ pub struct Arm<'a> {
     #[cfg(feature = "bundled-catalog")]
     secure_patch: bool,
     bus: Option<crate::flm::BusSession>,
-    ap_view_saved: Option<(ApPort, u32)>,
-    ap_view_control: Option<ApViewControl>,
+    ap_view_saved: Option<SavedView>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
 }
 
@@ -748,12 +769,6 @@ impl Drop for Arm<'_> {
             let _ = self.wire.release_transport();
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ApPort {
-    V1(u8),
-    V2(u64),
 }
 
 #[derive(Default)]
@@ -1347,7 +1362,6 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             ap_view_saved: None,
-            ap_view_control: None,
             ap_view_applied: None,
         }
     }
@@ -1379,7 +1393,6 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             ap_view_saved: None,
-            ap_view_control: None,
             ap_view_applied: None,
         }
     }
@@ -2281,55 +2294,14 @@ impl<'a> Arm<'a> {
         self.dfp_ports.apv2.map_or(ApPort::V1(self.ap), ApPort::V2)
     }
 
-    fn ap_register(
-        &mut self,
-        port: ApPort,
-        offset_v1: u8,
-        offset_v2: u64,
-        write: Option<u32>,
-    ) -> Result<u32, String> {
-        let read = write.is_none();
-        let value = write.unwrap_or(0);
-        let op = match port {
-            ApPort::V1(ap) => ArmDapBatchOp::Register {
-                ap: Some(ap),
-                read,
-                offset: offset_v1,
-                value,
-                ignore_fault: false,
-            },
-            ApPort::V2(base) => {
-                if base & 0xfff != 0 {
-                    return Err("APv2 base address must be 4 KiB aligned".into());
-                }
-                let address = base
-                    .checked_add(offset_v2)
-                    .ok_or("APv2 register address overflow")?;
-                ArmDapBatchOp::AccessPortV2 {
-                    read,
-                    address,
-                    value,
-                }
-            }
-        };
+    fn view_register(&mut self, op: ArmDapBatchOp) -> Result<u32, String> {
         let caps = self.dfp_capabilities()?;
-        let transport = self.link.batch_transport();
-        if !caps.supports(transport, op) {
-            return Err(match port {
-                ApPort::V1(_) => {
-                    "Debugger firmware cannot access AP registers through DFP batches".into()
-                }
-                ApPort::V2(_) => "Debugger firmware cannot access APv2 registers".into(),
-            });
+        if !caps.supports(self.link.batch_transport(), op) {
+            return Err("Debugger firmware cannot access the selected AP register".into());
         }
-        let items = self.dfp_batch(&[op])?;
-        let item = items
-            .first()
-            .ok_or("AP register access returned no result")?;
-        Ok(item.value as u32)
+        register_result(&self.dfp_batch(&[op])?)
     }
 
-    /// Map the selected security state onto the AP's transaction view.
     /// The original CSW is restored when the session disconnects or on failure.
     /// Validate the requested debug domain on entry and after a reset.
     /// Reset can invalidate CSW without changing the selected AP. Preserve
@@ -2341,11 +2313,40 @@ impl<'a> Arm<'a> {
         core: &str,
         op: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.with_debug_view(Some(CortexSecurityState::Secure), core, op)
+    }
+
+    /// Older probes may provide extended memory transfers without exposing
+    /// AP registers. Only an inferred view can be omitted in that case.
+    pub fn default_debug_view(
+        &mut self,
+        state: Option<CortexSecurityState>,
+    ) -> Result<Option<CortexSecurityState>, String> {
+        if state.is_some() {
+            if let ApPort::V2(base) = self.ap_port() {
+                let transport = self.link.batch_transport();
+                if !self
+                    .dfp_capabilities()?
+                    .supports(transport, ApPort::V2(base).idr()?)
+                {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(state)
+    }
+
+    pub fn with_debug_view<T>(
+        &mut self,
+        state: Option<CortexSecurityState>,
+        core: &str,
+        op: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
         if self.ap_view_saved.is_some() {
             return Err("Nested debug view".into());
         }
         let result = self
-            .configure_debug_view(Some(CortexSecurityState::Secure), core)
+            .configure_debug_view(state, core)
             .and_then(|_| op(self));
         match (result, self.restore_security_view()) {
             (Err(e), Err(cleanup)) => Err(format!("{e}. {cleanup}")),
@@ -2380,106 +2381,46 @@ impl<'a> Arm<'a> {
         if self.ap_view_applied == Some((port, view)) && self.ap_view_saved.is_some() {
             return Ok(());
         }
-        let current = if let Some((saved_port, _)) = self.ap_view_saved {
-            if saved_port != port {
-                return Err("Cannot switch AP ports while a security view is active".into());
+        if let Some(saved) = self.ap_view_saved.take() {
+            let result = if saved.port != port {
+                Err("Cannot switch AP ports while a security view is active".into())
+            } else {
+                saved.refresh(view, &mut |op| self.view_register(op))
+            };
+            self.ap_view_saved = Some(saved);
+            if result.is_err() {
+                return combine(result, self.restore_security_view(), "Restoring AP CSW");
             }
-            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?
         } else {
-            let idr = self
-                .ap_register(port, AP_IDR, ADIV6_AP_IDR, None)
-                .map_err(|error| {
-                    format!("Cannot read AP IDR for security view mapping: {error}")
-                })?;
-            let control = ApViewControl::from_idr(idr)
-                .map_err(|error| format!("Cannot select AP security view: {error}"))?;
-            let csw = self
-                .ap_register(port, AP_CSW, ADIV6_AP_CSW, None)
-                .map_err(|error| {
-                    format!("Cannot read AP CSW for security view mapping: {error}")
-                })?;
-            self.ap_view_saved = Some((port, csw));
-            self.ap_view_control = Some(control);
-            csw
-        };
-        let control = self
-            .ap_view_control
-            .ok_or("AP security view mapping is unavailable")?;
-        let desired = control.select(current, view);
-        let setup = (|| {
-            if desired != current {
-                self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(desired))
-                    .map_err(|err| {
-                        format!(
-                            "Cannot switch the AP to the {} view: {err}",
-                            state_label(state)
-                        )
-                    })?;
-            }
-            let readback = self
-                .ap_register(port, AP_CSW, ADIV6_AP_CSW, None)
-                .map_err(|err| format!("Cannot verify the AP security view: {err}"))?;
-            if control.select(readback, view) != readback {
-                return Err(format!(
-                    "AP did not accept the {} view (CSW={readback:#010x})",
-                    state_label(state)
-                ));
-            }
-            Ok(())
-        })();
-        if setup.is_err() {
-            return combine(setup, self.restore_security_view(), "Restoring AP CSW");
+            self.ap_view_saved = Some(SavedView::select(port, view, &mut |op| {
+                self.view_register(op)
+            })?);
         }
         self.ap_view_applied = Some((port, view));
         Ok(())
     }
 
     fn restore_security_view(&mut self) -> Result<(), String> {
-        let Some((port, csw)) = self.ap_view_saved.take() else {
-            self.ap_view_applied = None;
-            self.ap_view_control = None;
-            return Ok(());
-        };
         self.ap_view_applied = None;
-        let control = self
-            .ap_view_control
-            .take()
-            .ok_or("Missing AP security view mapping")?;
-        // Re-select through a completed read first. A failed view switch may
-        // have lost its reply, so neither a blind write nor a retry is safe.
-        let current = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
-        if current != csw {
-            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(csw))
-                .map_err(|error| format!("Cannot restore AP CSW: {error}"))?;
-            let actual = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
-            if (actual ^ csw) & (control.non_secure_mask() | 0x37) != 0 {
-                return Err(format!(
-                    "AP CSW restore mismatch: saved {csw:#010x}, got {actual:#010x}"
-                ));
-            }
+        if let Some(saved) = self.ap_view_saved.take() {
+            saved.restore(&mut |op| self.view_register(op))?;
         }
         Ok(())
     }
 
-    /// Re-select the active AP transaction view if the target reset its CSW
-    /// during a Flashloader run. Keep the saved original CSW for disconnect.
     fn refresh_security_view(&mut self) -> Result<(), String> {
-        let Some((port, view)) = self.ap_view_applied else {
-            return Ok(());
-        };
-        let Some((saved_port, original)) = self.ap_view_saved else {
-            return Ok(());
-        };
-        if saved_port != port {
-            return Err("AP port changed while a security view is active".into());
-        }
-        let control = self
-            .ap_view_control
-            .ok_or("AP security view mapping is unavailable")?;
-        let desired = control.select(original, view);
-        let current = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
-        if current != desired {
-            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(desired))?;
+        if let Some((port, view)) = self.ap_view_applied {
+            let saved = self
+                .ap_view_saved
+                .take()
+                .ok_or("Missing AP view snapshot")?;
+            let result = if saved.port != port {
+                Err("AP port changed while a security view is active".into())
+            } else {
+                saved.refresh(view, &mut |op| self.view_register(op))
+            };
+            self.ap_view_saved = Some(saved);
+            result?;
         }
         Ok(())
     }
@@ -2496,25 +2437,7 @@ impl<'a> Arm<'a> {
         let status = self
             .word(DAUTHSTATUS)
             .map_err(|error| format!("Cannot read DAUTHSTATUS for secure debug access: {error}"))?;
-        // Armv8-M D1.2.21: decode SID[5:4] and NSID[1:0] as fields.
-        let (name, field) = match state {
-            CortexSecurityState::Secure => ("Secure", (status >> 4) & 3),
-            CortexSecurityState::NonSecure => ("Non-secure", status & 3),
-            CortexSecurityState::Disabled => return Ok(()),
-        };
-        if field != 3 {
-            let reason = match field {
-                2 => "disabled",
-                0 if state == CortexSecurityState::Secure => {
-                    "not implemented or not visible through this AP"
-                }
-                _ => "unconfirmed (reserved encoding)",
-            };
-            return Err(format!(
-                "{name} invasive debug is {reason} (DAUTHSTATUS={status:#010x})"
-            ));
-        }
-        Ok(())
+        state.authorize_debug(status)
     }
 
     fn call(
@@ -3925,7 +3848,7 @@ mod tests {
                         6 => assert_eq!(&request[11..15], &[if read { 3 } else { 1 }, 0, 0, 0]),
                         8 => {
                             assert_eq!(request[11], u8::from(read));
-                            assert_eq!(request[15..23], (APV2_BASE + ADIV6_AP_CSW).to_le_bytes());
+                            assert_eq!(request[15..23], (APV2_BASE + 0xd00).to_le_bytes());
                         }
                         _ => panic!("unexpected CSW operation"),
                     }
@@ -4437,8 +4360,11 @@ mod tests {
                 let log = dap.commands.clone();
                 let mut arm = test_arm(dap);
                 arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
-                arm.ap_view_saved = Some((port, 0x52));
-                arm.ap_view_control = Some(ApViewControl::HnonsecBit30);
+                arm.ap_view_saved = Some(SavedView {
+                    port,
+                    original: 0x52,
+                    control: crate::ApViewControl::HnonsecBit30,
+                });
                 let result = arm.restore_security_view();
                 assert_eq!(result.is_ok(), actual == 0x52, "{result:?}");
                 arm.restore_security_view().unwrap();

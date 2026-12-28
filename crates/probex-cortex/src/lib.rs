@@ -6,6 +6,7 @@
 
 pub mod bundled_assets;
 pub mod debug_mcu;
+pub mod debug_view;
 pub mod gdb_flash;
 pub mod image;
 pub mod programmer;
@@ -19,7 +20,6 @@ pub use programmer::{DfpQuery, Progress, QueryKind};
 pub use types::{
     is_cortex_m, number, read_file, ApViewControl, FlashOwnership, Range, SecurityView,
 };
-#[cfg(feature = "catalog")]
 pub mod apv2;
 #[cfg(feature = "catalog")]
 pub mod catalog;

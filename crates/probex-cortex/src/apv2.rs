@@ -2,15 +2,20 @@
 //! Resolve logical debug selectors independently of loader availability.
 //! Only bundled descriptions may authorize identity reads and peer control.
 
+use crate::programmer::CortexSecurityState;
+#[cfg(feature = "catalog")]
 use crate::{dfp::parse_u64, number};
+#[cfg(feature = "catalog")]
 use std::sync::OnceLock;
 
+#[cfg(feature = "catalog")]
 pub(crate) const BOARD_XML: &str = include_str!("../../../tools/rp2350-rom/ProbeX.Pico2.pdsc");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Route {
     pub base: u64,
     guard: Option<Guard>,
+    debug_state: Option<CortexSecurityState>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,11 +25,21 @@ struct Guard {
 }
 
 impl Route {
+    #[cfg(feature = "catalog")]
     pub(crate) fn direct(dp: u32, base: u64) -> Result<Self, String> {
         if dp != 0 || base & 0xfff != 0 || base >> 52 != 0 {
             return Err("Expected a direct 4 KiB-aligned APv2 on DP 0 (52-bit address)".into());
         }
-        Ok(Self { base, guard: None })
+        Ok(Self {
+            base,
+            guard: None,
+            debug_state: None,
+        })
+    }
+
+    /// Default for a validated debug route, independent of Flash bank ownership.
+    pub fn debug_state(self) -> Option<CortexSecurityState> {
+        self.debug_state
     }
 
     pub fn validate(self, swd: bool, secure: bool) -> Result<Self, String> {
@@ -54,6 +69,7 @@ impl Route {
     }
 }
 
+#[cfg(feature = "catalog")]
 struct Board {
     name: String,
     ports: Vec<(u8, Route)>,
@@ -61,6 +77,7 @@ struct Board {
     loader: [u8; 2],
 }
 
+#[cfg(feature = "catalog")]
 impl Board {
     fn parse(xml: &str) -> Result<Self, String> {
         let doc = roxmltree::Document::parse(xml).map_err(|e| e.to_string())?;
@@ -103,6 +120,17 @@ impl Board {
             {
                 return Err("Ambiguous APv2 route".into());
             }
+            // A board-only selector cannot choose between different processors.
+            let mut cores = device
+                .ancestors()
+                .flat_map(|n| n.children())
+                .filter(|n| n.has_tag_name("processor"))
+                .map(|n| n.attribute("Dcore"));
+            if let Some(Some(core)) = cores.next() {
+                if cores.all(|other| other == Some(core)) {
+                    route.debug_state = CortexSecurityState::debug_default(core, true);
+                }
+            }
             route.guard = Some(Guard {
                 dp,
                 checks: [
@@ -136,6 +164,7 @@ impl Board {
     }
 }
 
+#[cfg(feature = "catalog")]
 fn board() -> &'static Board {
     static BOARD: OnceLock<Board> = OnceLock::new();
     BOARD.get_or_init(|| Board::parse(BOARD_XML).expect("bundled debug descriptor"))
@@ -161,6 +190,7 @@ pub(crate) fn loader_bus() -> crate::flm::BusSession {
 }
 
 /// Lookup for clients that only have a board selector. Never infer a board from DPIDR.
+#[cfg(feature = "catalog")]
 pub fn lookup(name: &str, ap: u8) -> Result<Option<Route>, String> {
     if board().name.eq_ignore_ascii_case(name.trim()) {
         return board().select(ap).map(Some);
@@ -181,24 +211,28 @@ pub fn lookup(name: &str, ap: u8) -> Result<Option<Route>, String> {
     Ok(None)
 }
 
+#[cfg(feature = "catalog")]
 #[derive(Clone, Debug)]
 pub enum Mapping {
     Board,
     Direct(Result<Route, String>),
 }
 
+#[cfg(feature = "catalog")]
 impl crate::Device {
     pub fn debug_route(&self, ap: u8) -> Result<Option<Route>, String> {
-        match &self.apv2 {
-            None => Ok(None),
-            Some(Mapping::Board) => board().select(ap).map(Some),
-            Some(Mapping::Direct(r)) if ap == self.ap => r.clone().map(Some),
-            Some(_) => Err("AP does not match the selected DFP processor".into()),
-        }
+        let mut route = match &self.apv2 {
+            None => return Ok(None),
+            Some(Mapping::Board) => board().select(ap)?,
+            Some(Mapping::Direct(r)) if ap == self.ap => r.clone()?,
+            Some(_) => return Err("AP does not match the selected DFP processor".into()),
+        };
+        route.debug_state = CortexSecurityState::debug_default(&self.core, true);
+        Ok(Some(route))
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "catalog"))]
 mod tests {
     use super::*;
 
