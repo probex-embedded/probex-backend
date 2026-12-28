@@ -1757,6 +1757,25 @@ impl<'a> Arm<'a> {
                     message.push_str(" No specific wire ACK can be inferred.");
                 }
             }
+            // Older probes can return a terminal WAIT with an AP transfer
+            // still pending. There is no abort receipt in the v1 protocol.
+            // DP ABORT is idempotent on an idle port. Never retry the AP op,
+            // infer WAIT from BUSY alone, or interfere with raw DFP scripts.
+            if matches!(self.link, ArmLink::Swd)
+                && failed.status == probex_core::FirmwareStatus::Busy
+                && failed.ack == 2
+                && matches!(
+                    ops.get(failed.index),
+                    Some(
+                        ArmDapBatchOp::Register { ap: Some(_), .. }
+                            | ArmDapBatchOp::AccessPortV2 { .. }
+                            | ArmDapBatchOp::MemAp { .. }
+                            | ArmDapBatchOp::ExtendedMemAp { .. }
+                    )
+                )
+            {
+                return combine(Err(message), self.abort_pending_ap(), "SWD DAPABORT failed");
+            }
             return Err(message);
         }
         if reply.completed.len() != ops.len() {
@@ -3162,6 +3181,19 @@ impl<'a> Arm<'a> {
         self.select_dfp_port(self.dfp_ports.default)
     }
 
+    fn abort_pending_ap(&mut self) -> Result<(), String> {
+        // DAPABORT plus the four sticky clear bits. Send directly so a
+        // rejected cleanup cannot recursively trigger another abort.
+        let reply = self
+            .wire
+            .arm_dap_transfer(self.clock, false, false, 0, false, false, 0x1f)
+            .map_err(error)?;
+        if reply.ack != 1 {
+            return Err(format!("DP ABORT ACK {}", reply.ack));
+        }
+        Ok(())
+    }
+
     fn transfer(&mut self, ap: bool, read: bool, address: u8, value: u32) -> Result<u32, String> {
         let result = self
             .wire
@@ -3858,6 +3890,7 @@ mod tests {
     #[derive(Default)]
     struct Dap {
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
+        batch_rejection: Option<(u8, u8)>,
         dp_script: std::collections::VecDeque<(u8, u32, u8)>,
         csw_script: std::collections::VecDeque<(bool, u32)>,
         apv2_swd_flags: Option<u16>,
@@ -3914,6 +3947,11 @@ mod tests {
                             response.extend((start + i * 4).to_le_bytes());
                         }
                     }
+                }
+                (3, 0x0b) if self.batch_rejection.is_some() => {
+                    let (status, ack) = self.batch_rejection.take().unwrap();
+                    response[1] = status;
+                    response.extend([0, 0, 0, 0, ack, 0, 0, 0]);
                 }
                 (3, 0x0b) if !self.csw_script.is_empty() => {
                     let (read, value) = self.csw_script.pop_front().unwrap();
@@ -4419,6 +4457,89 @@ mod tests {
             arm.link = link;
             assert!(arm.write_chunks(0x2000_0000, &[0; 4], loader).is_err());
             assert_eq!(*calls.lock().unwrap(), [4]);
+        }
+    }
+
+    #[test]
+    fn terminal_swd_wait_aborts_without_replaying_the_ap_operation() {
+        for port in [ApPort::V1(0), ApPort::V2(APV2_BASE)] {
+            for (status, ack, abort_ack) in [(4, 2, 1), (4, 2, 2), (4, 0, 0), (8, 7, 0), (8, 2, 0)]
+            {
+                let dap = Dap {
+                    batch_rejection: Some((status, ack)),
+                    dp_script: [(0, 0x1f, abort_ack)].into(),
+                    ..Default::default()
+                };
+                let commands = dap.commands.clone();
+                let mut arm = test_arm(dap);
+                arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+                let err = SavedView::capture(port, &mut |op| arm.view_register(op)).unwrap_err();
+                assert!(err.contains("reported ACK"), "{err}");
+                assert_eq!(err.contains("DAPABORT failed"), abort_ack == 2);
+                let expected: &[u8] = if abort_ack != 0 { &[11, 2] } else { &[11] };
+                assert_eq!(*commands.lock().unwrap(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn wait_cleanup_precedes_view_restore_and_preserves_original_error() {
+        for port in [ApPort::V1(0), ApPort::V2(APV2_BASE)] {
+            let dap = Dap {
+                batch_rejection: Some((4, 2)),
+                dp_script: [(0, 0x1f, 1)].into(),
+                csw_script: [(true, 0x42), (false, 0x4000_0042), (true, 0x4000_0042)].into(),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.swj_used = true;
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+            arm.ap_view_saved = Some(SavedView {
+                port,
+                original: 0x4000_0042,
+                owns_view: true,
+                control: Some(crate::ApViewControl::HnonsecBit30),
+            });
+            let failure = arm.view_register(port.idr().unwrap()).map(|_| ());
+            let err = arm
+                .disconnect(None, &mut None, &mut |_| {}, failure)
+                .unwrap_err();
+            assert!(err.contains("reported ACK 0x02"), "{err}");
+            assert!(!err.contains("Restoring"), "{err}");
+            drop(arm);
+            assert_eq!(*commands.lock().unwrap(), [11, 2, 11, 11, 11]);
+        }
+    }
+
+    #[test]
+    fn wait_does_not_inject_swd_commands_into_jtag_or_raw_sequences() {
+        for (link, op) in [
+            (
+                ArmLink::Jtag { bypass_ir_bits: 0 },
+                ApPort::V1(0).idr().unwrap(),
+            ),
+            (
+                ArmLink::Swd,
+                ArmDapBatchOp::Transfer {
+                    ap: true,
+                    read: true,
+                    offset: 0,
+                    value: 0,
+                },
+            ),
+        ] {
+            let dap = Dap {
+                batch_rejection: Some((4, 2)),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.link = link;
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0xffff));
+            let err = arm.dfp_batch(&[op]).unwrap_err();
+            assert!(err.contains("reported ACK 0x02"), "{err}");
+            assert_eq!(*commands.lock().unwrap(), [11]);
         }
     }
 
