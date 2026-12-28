@@ -951,7 +951,7 @@ fn swd_check_respects_wire_limits_and_validates_every_reply() {
 
 #[path = "arm_diagnostic.rs"]
 mod diagnostic;
-pub use diagnostic::{ArmDapCleanup, ArmDapDiagnostic, ArmDapReport, ArmDapStage};
+pub use diagnostic::{ArmDapCleanup, ArmDapDiagnostic, ArmDapRecovery, ArmDapReport, ArmDapStage};
 
 fn decode_receipt(
     response: &[u8],

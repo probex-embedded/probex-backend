@@ -116,6 +116,14 @@ pub trait CortexWire {
         line_reset: bool,
         write_data: u32,
     ) -> Result<ArmDapTransferResult, ProberError>;
+    /// Complete a caller-owned SWD AP transaction. A confirmed WAIT has
+    /// ACK 2 and no valid data. Raw DP reads retain their normal error API.
+    fn arm_swd_posted_result(
+        &mut self,
+        clock_hz: u32,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        self.arm_dap_transfer(clock_hz, false, true, 12, false, false, 0)
+    }
     fn arm_dap_power_up(&mut self, clock_hz: u32) -> Result<ArmPowerUpResult, ProberError>;
     fn arm_validate_dap_batch(
         &self,
@@ -298,6 +306,12 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
         )
     }
 
+    fn arm_swd_posted_result(
+        &mut self,
+        clock_hz: u32,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        (**self).arm_swd_posted_result(clock_hz)
+    }
     fn arm_dap_power_up(&mut self, clock_hz: u32) -> Result<ArmPowerUpResult, ProberError> {
         (**self).arm_dap_power_up(clock_hz)
     }
@@ -512,6 +526,12 @@ impl CortexWire for Session {
         )
     }
 
+    fn arm_swd_posted_result(
+        &mut self,
+        clock_hz: u32,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        self.swd_posted_result(clock_hz)
+    }
     fn arm_dap_power_up(&mut self, clock_hz: u32) -> Result<ArmPowerUpResult, ProberError> {
         Session::arm_dap_power_up(self, clock_hz)
     }

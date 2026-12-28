@@ -1215,6 +1215,16 @@ mod tests {
             bytes: vec![1, 2, 3, 4],
         });
         batch::prepare(&bindings, &segments, &[], &settings).unwrap();
+        let mut mixed: Vec<Binding> =
+            serde_json::from_value(serde_json::to_value(&bindings).unwrap()).unwrap();
+        let FlashMethod::Flm(loader, _) = &mut mixed[1].method else {
+            unreachable!()
+        };
+        loader.session = Some(crate::apv2::loader_bus());
+        assert!(batch::prepare(&mixed, &segments, &[], &settings)
+            .err()
+            .unwrap()
+            .contains("different executor"));
         // The first four bytes have one owner, but their erase sector
         // extends into the second algorithm's window.
         let mut overlap: Vec<Binding> =

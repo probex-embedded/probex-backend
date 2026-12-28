@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Require the primary to have provisioned CPBOOT. Delegate both CPUCTRL
+// writes to the selected processor's official ResetProcessor sequence.
+int StartSecondary(void) {
+    U64 vector = PROBEX_DFP_HookValue(0);
+    if ((PROBEX_MEM_ReadU32(0x40000800) & 0x20) == 0) return -2;
+    if (PROBEX_MEM_ReadU32(0x40000804) != vector) return -4;
+    if (CheckBootVector(vector) != 0) return -5;
+    if (DfpResetProcessor() != 0) return -7;
+    if ((PROBEX_MEM_ReadU32(0x40000800) & 0x28) != 8) return -6;
+    return 0;
+}

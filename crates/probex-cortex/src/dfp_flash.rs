@@ -161,14 +161,11 @@ pub fn program_attached(
     let script = settings.script.as_ref();
     arm.apply_security_view(settings.security_state, &settings.core)?;
     arm.check_core(&settings.core)?;
-    arm.halt()?;
+    arm.halt_for_download()?;
     arm.hook(script, "AfterHalt", globals, report)?;
-    arm.dfp_algorithm = None;
-    arm.hook(script, "HandleBeforeFlashProg", globals, report)?;
-    let outcome = execute(arm, flash, image, sectors, settings, globals, report);
-    let after = arm.hook(script, "HandleAfterFlashProg", globals, report);
-    arm.dfp_algorithm = None;
-    combine(outcome, after, "HandleAfterFlashProg")
+    arm.with_flash_session(script, globals, report, |arm, globals, report| {
+        execute(arm, flash, image, sectors, settings, globals, report)
+    })
 }
 
 pub(super) fn execute(
@@ -229,6 +226,8 @@ pub(super) fn execute(
         payload.push(contents);
     }
 
+    arm.check_cancel()?;
+    arm.begin_flash_mutation();
     for (mode, setup, operation, done, stage) in [
         (
             1,

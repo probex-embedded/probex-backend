@@ -137,9 +137,10 @@ pub use arm::{
     arm_core_reg_name, resolve_arm_core_reg_selector, ArmCaptureEvent, ArmCaptureRtt,
     ArmCaptureWithRtt, ArmCoreRegBatchResult, ArmCoreRegItemResult, ArmCoreRegOp, ArmCoreStatus,
     ArmDapBatchFailure, ArmDapBatchItem, ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport,
-    ArmDapCleanup, ArmDapDiagnostic, ArmDapReport, ArmDapStage, ArmDapTransferResult,
-    ArmDfpCapabilities, ArmNresetOp, ArmPeriodicDumpResult, ArmPeriodicRegion, ArmPeriodicSample,
-    ArmPowerUpResult, ArmRttReply, ArmRttTransfer, ArmSwdProbeResult, ArmSwjPinCapabilities,
+    ArmDapCleanup, ArmDapDiagnostic, ArmDapRecovery, ArmDapReport, ArmDapStage,
+    ArmDapTransferResult, ArmDfpCapabilities, ArmNresetOp, ArmPeriodicDumpResult,
+    ArmPeriodicRegion, ArmPeriodicSample, ArmPowerUpResult, ArmRttReply, ArmRttTransfer,
+    ArmSwdProbeResult, ArmSwjPinCapabilities,
 };
 pub use arm::{ArmDapBatchExecution, ArmDapBatchExecutionFailure, SwdCheck};
 pub use arm_native::{
