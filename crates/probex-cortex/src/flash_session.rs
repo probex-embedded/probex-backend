@@ -3,7 +3,7 @@
 use super::*;
 use crate::flm::BusSession;
 const HALTED: u32 = 1 << 17;
-const FOREIGN_EVENTS: u32 = 0x1e; // BKPT, DWTTRAP, VCATCH, EXTERNAL
+pub(super) const FOREIGN_EVENTS: u32 = 0x1e; // BKPT, DWTTRAP, VCATCH, EXTERNAL
 impl Arm<'_> {
     /// Restore the route on a short-lived debug adapter. The owning session
     /// must already have validated this bus during attach.
@@ -84,7 +84,31 @@ impl Arm<'_> {
         if !self.executor(b)? || self.peer_word(b.core_id)? != b.ids[1] {
             return Err("Expected loader executor and peer".into());
         }
-        let Some(previous) = self.on_peer(|peer| peer.stop_running())? else {
+        self.with_stopped_peer(ApPort::V2(b.peer_port), op)
+    }
+
+    fn visit_peer<T>(
+        &mut self,
+        port: ApPort,
+        op: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        match port {
+            ApPort::V2(_) => self.on_peer(op),
+            ApPort::V1(peer) => {
+                let executor = std::mem::replace(&mut self.ap, peer);
+                let result = op(self);
+                self.ap = executor;
+                result
+            }
+        }
+    }
+
+    fn with_stopped_peer(
+        &mut self,
+        port: ApPort,
+        op: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let Some(previous) = self.visit_peer(port, |peer| peer.stop_running())? else {
             return op(self);
         };
         let result = op(self);
@@ -98,7 +122,7 @@ impl Arm<'_> {
         }
         combine(
             result,
-            self.on_peer(|peer| peer.restore_running(previous)),
+            self.visit_peer(port, |peer| peer.restore_running(previous)),
             "Restoring peer",
         )
     }
@@ -132,20 +156,71 @@ enum Phase {
 }
 
 impl Arm<'_> {
+    // PSoC 6 ROM services use a separate system AP. Only an enabled
+    // CM4 has a live debug interface. A retained core might wake up.
+    pub(super) fn with_rom_peer(
+        &mut self,
+        fixed: crate::flm::FixedLayout,
+        op: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if self.ap_port() != ApPort::V1(fixed.program_ap)
+            || self.memory_ap != Some(fixed.memory_ap)
+            || fixed.secondary_ap == fixed.program_ap
+            || fixed.secondary_ap == fixed.memory_ap
+        {
+            return Err("Invalid ROM service AP route".into());
+        }
+        let mode = self.word(PSOC6_CM4_POWER)?;
+        let status = self.word(PSOC6_CM4_STATUS)?;
+        if !cm4_enabled(mode, status)? {
+            return op(self);
+        }
+        let port = ApPort::V1(fixed.secondary_ap);
+        let caps = match self.dfp_caps {
+            Some(c) => Some(c),
+            None => self.wire.arm_dfp_capabilities().map_err(error)?,
+        };
+        self.dfp_caps = caps;
+        let saved = match caps {
+            Some(c) if port.can_snapshot(c, self.link.batch_transport(), self.clock)? => {
+                Some(SavedView::capture(port, &mut |req| {
+                    self.view_register(req)
+                })?)
+            }
+            _ => None,
+        };
+        let result = self.track_peer(|arm| {
+            arm.visit_peer(port, |peer| peer.check_core("Cortex-M4"))?;
+            arm.with_stopped_peer(port, op)
+        });
+        combine(
+            result,
+            saved.map_or(Ok(()), |v| self.restore_port(v)),
+            "Restoring peer CSW",
+        )
+    }
+
     // An attached debugger owns the executor and the connection. Track
     // mutation for its peer, without acquiring a right to reattach or resume.
     pub(super) fn with_download_peer(
         &mut self,
         program: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.track_peer(|arm| arm.with_peer(program))
+    }
+
+    fn track_peer(
+        &mut self,
+        program: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.download.is_some() {
-            return self.with_peer(program);
+            return program(self);
         }
         self.download = Some(Download {
             running: None,
             phase: Phase::Attached,
         });
-        let result = self.with_peer(program);
+        let result = program(self);
         self.download = None;
         result
     }

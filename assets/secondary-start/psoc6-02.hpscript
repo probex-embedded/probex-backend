@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// CY8C62xA CPUSS v2. Only the owner of the prepared image may power CM4.
+// Neither a system reset nor a write to the boot address is a start request.
+int StartSecondary(void) {
+    U64 vector = PROBEX_DFP_HookValue(0);
+    if (PROBEX_MEM_ReadU32(0x16000000) != 0xE4531200ULL) return -1;
+    if ((vector & 1023) != 0 || PROBEX_MEM_ReadU32(0x40200200) != vector) return -4;
+    if (CheckBootVector(vector) != 0) return -5;
+    U64 mode = PROBEX_MEM_ReadU32(0x40201200);
+    if ((mode & 0xFFFFFFFEULL) != 0xFA050000ULL) return -2;
+    if ((PROBEX_MEM_ReadU32(0x40200004) & 16) == 0) return -3;
+    PROBEX_MEM_WriteU32(0x40201200, 0x05FA0003);
+    for (int i = 0; i < 50; i++) {
+        if ((PROBEX_MEM_ReadU32(0x40200004) & 16) != 0) {
+            if (PROBEX_MEM_ReadU32(0x40201200) == 0xFA050003ULL) return 0;
+        }
+        PROBEX_DFP_DelayUs(100);
+    }
+    return -6;
+}

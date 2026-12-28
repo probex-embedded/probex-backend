@@ -323,7 +323,8 @@ Enable the `probex-cortex` feature `catalog`. Resolve the exact part and
 processor from a trusted PDSC or pack. Loading a plan has no target I/O.
 Only offer the action if the application has identified the board, checked
 the image and obtained exclusive control of secondary boot with the primary.
-Use a dedicated controller attachment (AP0, DP0) outside a download or
+Use a dedicated DP0 attachment with `plan.controller_ap()` and
+`plan.memory_ap()` outside a download or
 existing debug view. Keep ordinary attach and core selection independent.
 
 ```rust
@@ -341,12 +342,20 @@ for image integrity, required alignment, memory permissions and boot policy.
 |---|---|---|
 | Renesas RA_DFP, dual-core RA8P1 | CPU1 (AP2) | Check CPU0 active, CPU1 inactive, CPUWAIT clear and INITVTOR. Issue one 16-bit activation request and poll ACT with a bound. |
 | NXP MCXN947_DFP | cm33_core1 (AP1) | Check held reset and CPBOOT. Invoke the selected DFP ResetProcessor and verify CPUCTRL. |
+| Infineon CAT1A_DFP or PSoC6_DFP, CY8C62xA | Cortex-M4 (AP2) | Use Cortex-M0+ on AP1 and system memory on AP0. Check silicon identity, 1 KiB aligned vector and settled off or reset state. Request power once and verify completion. |
 
-Both profiles require the described APv1 topology, MEM-AP register access
-and authorized Secure access on the controller. Unrecognized routes and
+All profiles require the described APv1 topology and MEM-AP register access. RA8P1
+and MCXN947 also require authorized Secure access on AP0. Unrecognized routes and
 older probes lacking these capabilities cannot start a peer. Normal APv2
 and legacy debug paths remain available. The operation scopes CSW ownership
 and never writes a boot vector. Success confirms release at the controller.
 Verify the application independently before assuming it has initialized.
 After a timeout, cancellation or communication error, inspect the target
 state before any further action. A release can already have taken effect.
+
+For the built-in PSoC 6 ROM loader, download through AP1 with AP0 memory
+access. Leave an off or reset M4 alone. Reject retention and uncertain
+power states. For an enabled M4 use the common peer halt policy, including
+on legacy firmware with classic AP access. Resume only an owned stop on
+success or failure before mutation. After a failed mutation leave the peer
+halted for inspection. A controller reset can change both cores independently.

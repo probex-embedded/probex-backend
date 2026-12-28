@@ -8,12 +8,16 @@ use std::path::Path;
 pub struct SecondaryStart {
     pub(crate) script: Script,
     pub(crate) controller: u8,
+    pub(crate) memory_ap: Option<u8>,
     peer: u8,
 }
 
 struct Profile {
     vendor: &'static str,
-    pack: &'static str,
+    packs: &'static [&'static str],
+    subfamily: Option<&'static str>,
+    controller_ap: u8,
+    memory_ap: Option<u8>,
     family: &'static str,
     controller: &'static str,
     processor: &'static str,
@@ -24,8 +28,24 @@ struct Profile {
 
 const PROFILES: &[Profile] = &[
     Profile {
+        vendor: "Infineon",
+        packs: &["CAT1A_DFP", "PSoC6_DFP"],
+        family: "PSOC 62",
+        subfamily: Some("CY8C62xA"),
+        controller: "Cortex-M0p",
+        controller_ap: 1,
+        memory_ap: Some(0),
+        processor: "Cortex-M4",
+        peer: 2,
+        use_reset: false,
+        source: include_str!("../../../assets/secondary-start/psoc6-02.hpscript"),
+    },
+    Profile {
         vendor: "Renesas",
-        pack: "RA_DFP",
+        packs: &["RA_DFP"],
+        subfamily: None,
+        controller_ap: 0,
+        memory_ap: None,
         family: "RA8P1 Series",
         controller: "CPU0",
         processor: "CPU1",
@@ -35,7 +55,10 @@ const PROFILES: &[Profile] = &[
     },
     Profile {
         vendor: "NXP",
-        pack: "MCXN947_DFP",
+        packs: &["MCXN947_DFP"],
+        subfamily: None,
+        controller_ap: 0,
+        memory_ap: None,
         family: "MCXN947",
         controller: "cm33_core0",
         processor: "cm33_core1",
@@ -54,6 +77,16 @@ impl SecondaryStart {
             }
         }
         Err(format!("No secondary start for {device}/{processor}"))
+    }
+
+    /// AP for the dedicated controller attachment.
+    pub fn controller_ap(&self) -> u8 {
+        self.controller
+    }
+
+    /// Separate system memory AP, if required by the profile.
+    pub fn memory_ap(&self) -> Option<u8> {
+        self.memory_ap
     }
 
     pub fn peer_ap(&self) -> u8 {
@@ -81,31 +114,47 @@ impl SecondaryStart {
             .collect();
         let Some(profile) = PROFILES.iter().find(|p| {
             field("vendor") == Some(p.vendor)
-                && field("name") == Some(p.pack)
+                && field("name").is_some_and(|name| p.packs.contains(&name))
+                && p.subfamily.is_none_or(|value| {
+                    levels
+                        .iter()
+                        .any(|n| n.attribute("DsubFamily") == Some(value))
+                })
                 && p.processor == processor
-                && levels
-                    .iter()
-                    .any(|n| n.has_tag_name("family") && n.attribute("Dfamily") == Some(p.family))
+                && levels.iter().any(|n| {
+                    n.has_tag_name("family")
+                        && n.attribute("Dfamily")
+                            .is_some_and(|f| f.eq_ignore_ascii_case(p.family))
+                })
         }) else {
             return Ok(None);
         };
-        // Both supplied profiles issue direct DP0 APv1 accesses. Reject a
+        // The supplied profiles issue direct DP0 APv1 accesses. Reject a
         // changed topology rather than guessing an AP from a processor name.
-        for (name, ap) in [(profile.controller, 0), (processor, profile.peer)] {
+        for (name, ap) in [
+            (profile.controller, profile.controller_ap),
+            (processor, profile.peer),
+        ] {
             let nodes = || levels.iter().flat_map(|n| n.children());
             if !nodes().any(|n| n.has_tag_name("processor") && n.attribute("Pname") == Some(name)) {
                 return Err(format!("Missing processor {name}"));
             }
-            let debug = nodes()
-                .find(|n| n.has_tag_name("debug") && n.attribute("Pname") == Some(name))
-                .ok_or("Missing processor debug route")?;
+            // A more specific SVD-only debug element inherits the family AP.
+            let mut routes = nodes().filter(|n| {
+                n.has_tag_name("debug")
+                    && (n.attribute("Pname").is_none() || n.attribute("Pname") == Some(name))
+            });
+            let explicit = routes
+                .clone()
+                .any(|n| n.attribute("Pname") == Some(name) && n.has_attribute("__ap"));
+            let changed = routes.any(|n| {
+                n.has_attribute("__apid")
+                    || n.attribute("__dp").is_some_and(|dp| dp != "0")
+                    || n.attribute("__ap")
+                        .is_some_and(|v| v.parse::<u8>().ok() != Some(ap))
+            });
             let route = dfp::describe(&levels, Some(name));
-            if debug.attribute("__dp") != Some("0")
-                || debug.has_attribute("__apid")
-                || route.apv2.is_some()
-                || route.selector != Some(ap.into())
-                || debug.attribute("__ap").and_then(|s| s.parse::<u8>().ok()) != Some(ap)
-            {
+            if !explicit || changed || route.apv2.is_some() || route.selector != Some(ap.into()) {
                 return Err(format!("Unsupported start route for {name}"));
             }
         }
@@ -123,7 +172,8 @@ impl SecondaryStart {
         source.push_str(profile.source);
         Ok(Some(Self {
             script: Script::parse(&source)?,
-            controller: 0,
+            controller: profile.controller_ap,
+            memory_ap: profile.memory_ap,
             peer: profile.peer,
         }))
     }
@@ -140,6 +190,7 @@ mod tests {
         wait: bool,
         timeout: bool,
         invalid: bool,
+        wrong_device: bool,
         writes: Vec<(i64, i64)>,
     }
     impl Host for Target {
@@ -149,7 +200,19 @@ mod tests {
                 "PROBEX_DFP_Connection" => Ok(1),
                 "PROBEX_DFP_HookValue" => Ok(0x20001000),
                 "PROBEX_DFP_DelayUs" => Ok(0),
+                "PROBEX_MEM_WriteU32" => {
+                    assert_eq!(a, &[0x40201200, 0x05fa0003]);
+                    self.writes.push((a[0], a[1]));
+                    if !self.timeout {
+                        self.control = 0xfa050003;
+                    }
+                    Ok(0)
+                }
                 "PROBEX_MEM_ReadU32" => match a[0] {
+                    0x16000000 => Ok(if self.wrong_device { 0 } else { 0xe4531200 }),
+                    0x40200200 => Ok(self.vector.into()),
+                    0x40201200 => Ok(self.control.into()),
+                    0x40200004 => Ok(if self.wait { 0 } else { 16 }),
                     0x4000f044 | 0x40000804 => Ok(self.vector.into()),
                     0x40000800 => Ok(self.control.into()),
                     0x20001000 => Ok(0x20002000),
@@ -190,6 +253,57 @@ mod tests {
         <family Dfamily="RA8P1 Series"><processor Pname="CPU0"/><processor Pname="CPU1"/>
         <debug Pname="CPU0" __dp="0" __ap="0"/><debug Pname="CPU1" __dp="0" __ap="2"/>
         <device Dname="dual"/></family></devices></package>"#;
+
+    const PSOC: &str = r#"<package><vendor>Infineon</vendor><name>CAT1A_DFP</name><devices>
+      <family Dfamily="PSOC 62"><processor Pname="Cortex-M0p"/><processor Pname="Cortex-M4"/>
+        <debug Pname="Cortex-M0p" __ap="1"/><debug Pname="Cortex-M4" __ap="2"/>
+        <subFamily DsubFamily="CY8C62xA"><debug Pname="Cortex-M4" svd="SVD/psoc6_02.svd"/>
+        <device Dname="dual"/></subFamily></family></devices></package>"#;
+
+    #[test]
+    fn psoc6_inherits_ap_routes_and_only_releases_a_prepared_peer() {
+        let load = |xml: &str| {
+            SecondaryStart::resolve(&Document::parse(xml).unwrap(), "dual", "Cortex-M4")
+        };
+        let plan = load(PSOC).unwrap().unwrap();
+        assert_eq!(
+            (plan.controller_ap(), plan.memory_ap(), plan.peer_ap()),
+            (1, Some(0), 2)
+        );
+        assert!(load(&PSOC.replace("CY8C62xA", "CY8C62x8"))
+            .unwrap()
+            .is_none());
+        assert!(load(&PSOC.replace("svd=", r#"__ap="3" svd="#)).is_err());
+        assert!(load(&PSOC.replace("CAT1A_DFP", "PSoC6_DFP"))
+            .unwrap()
+            .is_some());
+        for mode in [0xfa050000, 0xfa050001, 0xfa050002, 0xfa050003, 0] {
+            let mut t = Target {
+                vector: 0x20001000,
+                control: mode,
+                ..Default::default()
+            };
+            let eligible = matches!(mode, 0xfa050000 | 0xfa050001);
+            assert_eq!(run(&plan, &mut t) == 0, eligible);
+            assert_ne!(run(&plan, &mut t), 0);
+            assert_eq!(t.writes.len(), usize::from(eligible));
+        }
+        let mut t = Target {
+            vector: 0x20001000,
+            control: 0xfa050001,
+            wrong_device: true,
+            ..Default::default()
+        };
+        assert_ne!(run(&plan, &mut t), 0);
+        t.wrong_device = false;
+        t.wait = true;
+        assert_ne!(run(&plan, &mut t), 0);
+        assert!(t.writes.is_empty());
+        t.wait = false;
+        t.timeout = true;
+        assert_ne!(run(&plan, &mut t), 0);
+        assert_eq!(t.writes.len(), 1);
+    }
 
     #[test]
     fn wrong_route_invalid_vector_and_old_probe_do_not_issue_start_writes() {

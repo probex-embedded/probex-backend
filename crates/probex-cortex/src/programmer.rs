@@ -96,6 +96,19 @@ fn f103_step_never_replays_a_retired_instruction_or_another_stop() {
 
 pub const FP_CTRL: u32 = 0xe000_2000;
 const FP_COMP0: u32 = FP_CTRL + 8;
+// CPUSS v2 on the fixed CY8C6xxA ROM loader profile.
+const PSOC6_CM4_POWER: u32 = 0x4020_1200;
+const PSOC6_CM4_STATUS: u32 = 0x4020_0004;
+fn cm4_enabled(mode: u32, status: u32) -> Result<bool, String> {
+    if mode & !3 != 0xfa05_0000 || status & (1 << 4) == 0 {
+        return Err("CM4 power state is not settled".into());
+    }
+    match mode & 3 {
+        0 | 1 => Ok(false),
+        2 => Err("CM4 retained; cannot guarantee exclusive Flash access".into()),
+        _ => Ok(true),
+    }
+}
 const PSOC6_CM0_BOOT_VECTOR: u32 = 0x4020_1120;
 const PSOC6_SROM_NMI_HANDLER: u32 = 0x0000_000d;
 pub const MAX_WORK_BYTES: u64 = 64 * 1024 * 1024;
@@ -827,17 +840,22 @@ impl<'a> Arm<'a> {
         self.ap = fixed.secondary_ap;
         result?;
 
+        // Wait for the application to enable CM4. Poll only the system AP
+        // while the core is inaccessible. A lost halt receipt is terminal.
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
-            match self.check_core(&settings.core).and_then(|()| self.halt()) {
-                Ok(()) => return Ok(()),
-                Err(error) if Instant::now() >= deadline => {
-                    return Err(format!(
-                        "Reattaching PSoC 6 CM4 after Flash programming: {error}"
-                    ));
-                }
-                Err(_) => thread::sleep(Duration::from_millis(20)),
+            self.check_cancel()?;
+            let mode = self.word(PSOC6_CM4_POWER)?;
+            let status = self.word(PSOC6_CM4_STATUS)?;
+            if cm4_enabled(mode, status) == Ok(true) {
+                self.check_core("Cortex-M4")?;
+                self.check_reset_idle()?;
+                return self.halt();
             }
+            if Instant::now() >= deadline {
+                return Err(format!("CM4 not released after programming (power {mode:#010x}, status {status:#010x})"));
+            }
+            thread::sleep(Duration::from_millis(20));
         }
     }
 
@@ -1216,6 +1234,9 @@ impl<'a> Arm<'a> {
         self.write_word(DFSR, 0x1f)?;
         let mut status = self.request_reset(Some(&loader), timeout, ResetGoal::Release)?;
         if status & S_HALT != 0 {
+            if self.word(DFSR)? & flash_session::FOREIGN_EVENTS != 0 {
+                return Err("External debug stop after reset; leaving core halted".into());
+            }
             self.resume()?;
             status = self.word(DHCSR)?;
         }
@@ -2883,6 +2904,20 @@ impl<'a> Arm<'a> {
         target_core: &str,
         execute: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
+        let work = |arm: &mut Self| arm.run_flash_work_area(loader, layout, target_core, execute);
+        match loader.fixed {
+            Some(fixed) => self.with_rom_peer(fixed, work),
+            None => work(self),
+        }
+    }
+
+    fn run_flash_work_area(
+        &mut self,
+        loader: &Loader,
+        layout: &Layout,
+        target_core: &str,
+        execute: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
         let core = flm_core(loader, target_core);
         let invalidate_cache = core_has_cache(core);
         let registers: Vec<_> = (0..=18).chain(std::iter::once(20)).map(Reg::Read).collect();
@@ -2923,38 +2958,7 @@ impl<'a> Arm<'a> {
             None
         };
         self.require_dap()?;
-        let resume_secondary = if let Some(fixed) = loader.fixed {
-            let halted = self
-                .wire
-                .arm_core_status(self.clock, fixed.secondary_ap)
-                .map_err(|e| self.wire_error(e))?
-                .halted;
-            if !halted {
-                self.wire
-                    .arm_core_halt(self.clock, fixed.secondary_ap)
-                    .map_err(|e| self.wire_error(e))?;
-            }
-            !halted
-        } else {
-            false
-        };
-        let backup = match self.backup_work_ram(layout.ram) {
-            Ok(backup) => backup,
-            Err(reason) => {
-                let secondary = loader.fixed.filter(|_| resume_secondary).map(|fixed| {
-                    self.require_dap()?;
-                    self.wire
-                        .arm_core_resume(self.clock, fixed.secondary_ap)
-                        .map(|_| ())
-                        .map_err(|e| self.wire_error(e))
-                });
-                return combine(
-                    Err(reason),
-                    secondary.unwrap_or(Ok(())),
-                    "Resuming PSoC 6 CM4",
-                );
-            }
-        };
+        let backup = self.backup_work_ram(layout.ram)?;
         self.begin_flash_mutation();
         let result = (|| {
             if psoc6_vectors.is_some_and(|vtor| vtor != 0) {
@@ -3006,11 +3010,6 @@ impl<'a> Arm<'a> {
                 // hold dirty lines over the restored work RAM. Clean/invalidate
                 // both caches so the restored application sees the new image.
                 let _ = self.cache_clean_invalidate();
-            }
-            if let Some(fixed) = loader.fixed.filter(|_| resume_secondary) {
-                self.wire
-                    .arm_core_resume(self.clock, fixed.secondary_ap)
-                    .map_err(|e| self.wire_error(e))?;
             }
             Ok(())
         })();
@@ -3321,6 +3320,7 @@ impl<'a> Arm<'a> {
         if vector == 0
             || vector & 127 != 0
             || self.ap_port() != ApPort::V1(plan.controller)
+            || self.memory_ap != plan.memory_ap
             || self.dfp_ports.default != 0
             || self.dfp_ports.active != Some(0)
             || !(self.swj_used || self.jtag_started)
@@ -3333,13 +3333,7 @@ impl<'a> Arm<'a> {
                     .into(),
             );
         }
-        self.with_debug_port(|arm| {
-            if arm.ap_view_saved.is_none() {
-                return Err("Secondary start requires MEM-AP register access".into());
-            }
-            arm.configure_debug_request(crate::debug_view::Request::Explicit(
-                CortexSecurityState::Secure,
-            ))?;
+        let mut run = |arm: &mut Self| {
             arm.hook_with_args(
                 Some(&plan.script),
                 "StartSecondary",
@@ -3347,6 +3341,26 @@ impl<'a> Arm<'a> {
                 report,
                 [vector.into(), 0, 0, 0],
             )
+        };
+        if let Some(memory) = plan.memory_ap {
+            // A separate system AP has no CPU authentication registers.
+            let port = ApPort::V1(memory);
+            let caps = self.dfp_capabilities()?;
+            if !port.can_snapshot(caps, self.link.batch_transport(), self.clock)? {
+                return Err("Secondary start requires system AP register access".into());
+            }
+            let saved = SavedView::capture(port, &mut |op| self.view_register(op))?;
+            let result = run(self);
+            return combine(result, self.restore_port(saved), "Restoring system AP CSW");
+        }
+        self.with_debug_port(|arm| {
+            if arm.ap_view_saved.is_none() {
+                return Err("Secondary start requires MEM-AP register access".into());
+            }
+            arm.configure_debug_request(crate::debug_view::Request::Explicit(
+                CortexSecurityState::Secure,
+            ))?;
+            run(arm)
         })
     }
 
@@ -3948,6 +3962,59 @@ mod tests {
 
     #[cfg(feature = "bundled-catalog")]
     #[test]
+    fn psoc6_peer_ownership_survives_legacy_firmware_and_failed_programming() {
+        let fixed = Loader::psoc6().fixed.unwrap();
+        for (mode, status, mutation, fail, writes) in [
+            (0, 0, false, false, 0),
+            (1, 0, false, false, 0),
+            (2, 0, false, false, 0),
+            (3, S_HALT | 3, false, false, 0),
+            (3, 1, false, true, 2),
+            (3, 1, true, true, 1),
+            (3, 1, true, false, 2),
+        ] {
+            let dap = Dap {
+                cm4_power: Some(0xfa050000 | mode),
+                download_status: Some(status),
+                ..Default::default()
+            };
+            let log = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.ap = 1;
+            arm.memory_ap = Some(0);
+            let mut entered = false;
+            let result = arm.with_rom_peer(fixed, |arm| {
+                entered = true;
+                assert_eq!(arm.active_ap(), 1);
+                if mutation {
+                    arm.begin_flash_mutation();
+                }
+                if fail {
+                    Err("injected".into())
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(entered, mode != 2);
+            assert_eq!(result.is_err(), fail || mode == 2, "{result:?}");
+            assert_eq!(arm.active_ap(), 1);
+            assert!(arm.download.is_none());
+            let ops = log.lock().unwrap();
+            assert_eq!(
+                ops.iter().filter(|&&x| x == 4).count(),
+                writes,
+                "{mode} {ops:?}"
+            );
+            if mode != 3 {
+                assert_eq!(*ops, [3, 3]);
+            }
+        }
+        assert!(cm4_enabled(0xfa050003, 0).is_err());
+        assert!(cm4_enabled(3, 16).is_err());
+    }
+
+    #[cfg(feature = "bundled-catalog")]
+    #[test]
     fn psoc6_cm4_download_uses_only_cm0_registers() {
         let loader = Loader::psoc6();
         let core = flm_core(&loader, "Cortex-M4");
@@ -3990,12 +4057,17 @@ mod tests {
     #[cfg(feature = "bundled-catalog")]
     #[test]
     fn psoc6_run_checks_release_without_halting_or_replaying_the_write() {
-        for (sample, expected) in [(0, None), (1 << 19, Some("did not resume"))] {
+        for (sample, expected) in [
+            (0, None),
+            (1 << 19, Some("did not resume")),
+            (S_HALT, Some("External debug stop")),
+        ] {
             let dap = Dap {
                 psoc6_status: Some(
                     vec![S_RESET_ST, 0, 0, S_RESET_ST, S_RESET_ST, sample, 0].into_iter(),
                 ),
                 lost_reset_ack: true,
+                stop_reason: 2,
                 ..Dap::default()
             };
             let commands = dap.commands.clone();
@@ -4189,6 +4261,7 @@ mod tests {
     #[derive(Default)]
     struct Dap {
         download_status: Option<u32>,
+        cm4_power: Option<u32>,
         stop_reason: u32,
         stale_reason: u32,
         reset_after_halt: bool,
@@ -4317,6 +4390,9 @@ mod tests {
                     let address = u32::from_le_bytes(request[5..9].try_into().unwrap());
                     if request[0] == 3 {
                         let word = match address {
+                            PSOC6_CM4_POWER => self.cm4_power.unwrap(),
+                            PSOC6_CM4_STATUS => 16,
+                            CPUID => 0x410fc241,
                             DHCSR => self.download_status.unwrap(),
                             DFSR if self.download_status.unwrap() & S_HALT == 0 => {
                                 self.stale_reason
@@ -4345,7 +4421,8 @@ mod tests {
                 (3, 3) if self.psoc6_status.is_some() => {
                     let word = match u32::from_le_bytes(request[5..9].try_into().unwrap()) {
                         DHCSR => self.psoc6_status.as_mut().unwrap().next().unwrap(),
-                        PSOC6_CM0_BOOT_VECTOR | DFSR => 0,
+                        PSOC6_CM0_BOOT_VECTOR => 0,
+                        DFSR => self.stop_reason,
                         0x1600_0000 => 0xe453_1200,
                         other => panic!("unexpected read {other:#x}"),
                     };
