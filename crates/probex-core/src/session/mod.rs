@@ -603,8 +603,21 @@ impl Session {
 
     /// Read the fixed-width debug transport descriptors and exact clock bitmaps.
     pub fn enumerate_jtag(&mut self) -> Result<JtagFrequencySupport, ProberError> {
-        const RECORD_SIZE: usize = 24;
         let response = self.transport.exchange(TUNNEL_CONTROL, &[0x20])?;
+        let support = Self::decode_transport_list(&response)?;
+        self.clock_profile = support
+            .arm_swd
+            .as_ref()
+            .zip(support.wch_rvswd.as_ref())
+            .and_then(|(swd, rv)| {
+                crate::SharedProfile::from_clocks(&swd.frequencies_hz, &rv.clocks_hz)
+            });
+        Ok(support)
+    }
+
+    /// Decode the logical control reply including opcode and status.
+    pub fn decode_transport_list(response: &[u8]) -> Result<JtagFrequencySupport, ProberError> {
+        const RECORD_SIZE: usize = 24;
         if response.len() < 6
             || response[0..2] != [0x20, 0]
             || response[3..6] != [0; 3]
@@ -681,12 +694,6 @@ impl Session {
                 _ => available_transports.push(kind),
             }
         }
-        self.clock_profile = arm_swd
-            .as_ref()
-            .zip(wch_rvswd.as_ref())
-            .and_then(|(swd, rv)| {
-                crate::SharedProfile::from_clocks(&swd.frequencies_hz, &rv.clocks_hz)
-            });
         Ok(JtagFrequencySupport {
             maximum_hz,
             frequency_bitmap,

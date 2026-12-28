@@ -722,16 +722,16 @@ fn secure_debug_audit(
     }
 }
 
-fn combine(
-    result: Result<(), String>,
+fn combine<T>(
+    result: Result<T, String>,
     cleanup: Result<(), String>,
     stage: &str,
-) -> Result<(), String> {
+) -> Result<T, String> {
     match (result, cleanup) {
         (Err(e), Err(other)) => Err(format!("{e}\n{stage}: {other}")),
         (Err(e), _) => Err(e),
         (_, Err(e)) => Err(format!("{stage}: {e}")),
-        _ => Ok(()),
+        (Ok(value), Ok(())) => Ok(value),
     }
 }
 
@@ -1469,6 +1469,9 @@ impl<'a> Arm<'a> {
             self.hook(script, "DfpDebugPortStart", globals, report)?;
         } else if custom_setup || matches!(self.link, ArmLink::Swd) {
             self.power_up()?;
+        }
+        if self.debug_connection {
+            self.capture_debug_port()?;
         }
         self.hook(script, "SetupTarget", globals, report)?;
         Ok(dpidr)
@@ -2302,6 +2305,46 @@ impl<'a> Arm<'a> {
         register_result(&self.dfp_batch(&[op])?)
     }
 
+    /// Claim transfer fields before the first identity, auth or payload read.
+    /// A legacy probe may support memory access without register operations.
+    pub fn capture_debug_port(&mut self) -> Result<(), String> {
+        let port = self.ap_port();
+        if let Some(saved) = &self.ap_view_saved {
+            return if saved.port == port {
+                Ok(())
+            } else {
+                Err("Cannot reuse a snapshot on another AP".into())
+            };
+        }
+        let caps = match self.dfp_caps {
+            Some(c) => c,
+            None => match self.wire.arm_dfp_capabilities().map_err(error)? {
+                None => return Ok(()),
+                Some(c) => {
+                    self.dfp_caps = Some(c);
+                    c
+                }
+            },
+        };
+        if port.can_snapshot(caps, self.link.batch_transport(), self.clock)? {
+            self.ap_view_saved = Some(SavedView::capture(port, &mut |op| self.view_register(op))?);
+        }
+        Ok(())
+    }
+
+    /// Scope ownership around route verification as well as actual transfers.
+    pub fn with_debug_port<T>(
+        &mut self,
+        op: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.ap_view_saved.is_some() {
+            return Err("Nested debug view".into());
+        }
+        self.capture_debug_port()?;
+        let result = op(self);
+        combine(result, self.restore_security_view(), "Restoring AP CSW")
+    }
+
     /// The original CSW is restored when the session disconnects or on failure.
     /// Validate the requested debug domain on entry and after a reset.
     /// Reset can invalidate CSW without changing the selected AP. Preserve
@@ -2342,17 +2385,45 @@ impl<'a> Arm<'a> {
         core: &str,
         op: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
-        if self.ap_view_saved.is_some() {
-            return Err("Nested debug view".into());
+        self.with_debug_port(|arm| {
+            arm.configure_debug_view(state, core)?;
+            op(arm)
+        })
+    }
+
+    pub fn configure_debug_request(
+        &mut self,
+        request: crate::debug_view::Request,
+    ) -> Result<(), String> {
+        use crate::debug_view::{resolve, Request};
+        self.capture_debug_port()?;
+        if self.ap_view_saved.is_none() {
+            return match request {
+                Request::Explicit(_) => {
+                    Err("Firmware cannot access the selected AP register".into())
+                }
+                _ => Ok(()),
+            };
         }
-        let result = self
-            .configure_debug_view(state, core)
-            .and_then(|_| op(self));
-        match (result, self.restore_security_view()) {
-            (Err(e), Err(cleanup)) => Err(format!("{e}. {cleanup}")),
-            (_, Err(e)) => Err(e),
-            (result, _) => result,
+        self.ap_view_applied = None;
+        let view = resolve(request, |addr| self.word(addr))?;
+        if view.is_none()
+            && self
+                .ap_view_saved
+                .as_ref()
+                .is_some_and(|saved| saved.owns_view)
+        {
+            return Err("Core security capability changed during debugging".into());
         }
+        if let Some(view) = view {
+            let mut saved = self.ap_view_saved.take().ok_or("Missing AP snapshot")?;
+            let result = saved.refresh(view, &mut |op| self.view_register(op));
+            let port = saved.port;
+            self.ap_view_saved = Some(saved);
+            result?;
+            self.ap_view_applied = Some((port, view));
+        }
+        Ok(())
     }
 
     pub fn configure_debug_view(
@@ -2360,9 +2431,11 @@ impl<'a> Arm<'a> {
         state: Option<CortexSecurityState>,
         core: &str,
     ) -> Result<(), String> {
-        self.check_debug_authentication(state)?;
-        self.ap_view_applied = None;
-        self.apply_security_view(state, core)
+        use crate::debug_view::Request;
+        let request = state
+            .filter(|s| s.security_view_for_core(core).is_some())
+            .map_or(Request::Preserve, Request::Explicit);
+        self.configure_debug_request(request)
     }
 
     fn apply_security_view(
@@ -2381,7 +2454,7 @@ impl<'a> Arm<'a> {
         if self.ap_view_applied == Some((port, view)) && self.ap_view_saved.is_some() {
             return Ok(());
         }
-        if let Some(saved) = self.ap_view_saved.take() {
+        if let Some(mut saved) = self.ap_view_saved.take() {
             let result = if saved.port != port {
                 Err("Cannot switch AP ports while a security view is active".into())
             } else {
@@ -2410,7 +2483,7 @@ impl<'a> Arm<'a> {
 
     fn refresh_security_view(&mut self) -> Result<(), String> {
         if let Some((port, view)) = self.ap_view_applied {
-            let saved = self
+            let mut saved = self
                 .ap_view_saved
                 .take()
                 .ok_or("Missing AP view snapshot")?;
@@ -4363,7 +4436,8 @@ mod tests {
                 arm.ap_view_saved = Some(SavedView {
                     port,
                     original: 0x52,
-                    control: crate::ApViewControl::HnonsecBit30,
+                    owns_view: true,
+                    control: Some(crate::ApViewControl::HnonsecBit30),
                 });
                 let result = arm.restore_security_view();
                 assert_eq!(result.is_ok(), actual == 0x52, "{result:?}");

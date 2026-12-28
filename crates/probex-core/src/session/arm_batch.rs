@@ -361,6 +361,15 @@ impl ArmDfpCapabilities {
         flags & op.capability() != 0 && (!op.ignores_fault() || flags & (1 << 7) != 0)
     }
 
+    /// Use the same wire-time estimate as batch splitting, without sending
+    /// an operation or increasing a user-selected clock.
+    pub fn minimum_swd_hz(self, op: ArmDapBatchOp) -> Result<u64, String> {
+        if self.max_batch_us == 0 {
+            return Err("Missing DAP batch time budget".into());
+        }
+        Ok((swd_clocks(op) * 1_000_000).div_ceil(u64::from(self.max_batch_us)))
+    }
+
     pub fn has_completed_register_access(self, transport: ArmDapBatchTransport) -> bool {
         self.flags(transport) & (1 << 6) != 0
     }

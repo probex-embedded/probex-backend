@@ -49,16 +49,21 @@ impl Route {
         Ok(self)
     }
 
+    pub fn verify_dp(self, dp: Option<u32>) -> Result<(), &'static str> {
+        if self.guard.is_some_and(|guard| dp != Some(guard.dp)) {
+            return Err("APv2 DPIDR mismatch");
+        }
+        Ok(())
+    }
+
     pub fn verify<E>(
         self,
         dp: Option<u32>,
         mut read: impl FnMut(u32) -> Result<u32, E>,
         error: impl Fn(&str) -> E,
     ) -> Result<(), E> {
+        self.verify_dp(dp).map_err(&error)?;
         if let Some(guard) = self.guard {
-            if dp != Some(guard.dp) {
-                return Err(error("APv2 DPIDR mismatch"));
-            }
             for [address, mask, expected] in guard.checks {
                 if read(address)? & mask != expected {
                     return Err(error("Unexpected APv2 device or core"));
