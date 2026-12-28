@@ -809,22 +809,24 @@ impl Session {
 
     /// Clear sticky DP errors (`ABORT`), select DP bank 0, and request+poll debug/system power.
     pub fn arm_dap_power_up(&mut self, clock_hz: u32) -> Result<ArmPowerUpResult, ProberError> {
-        self.arm_dap_transfer(clock_hz, false, false, DP_ABORT, false, false, 0x1E)?;
-        self.arm_dap_transfer(clock_hz, false, false, DP_SELECT, false, false, 0x00)?;
-        self.arm_dap_transfer(
-            clock_hz,
-            false,
-            false,
-            DP_CTRL_STAT,
-            false,
-            false,
-            0x5000_0000,
-        )?;
+        let mut transfer = |read, register, value| {
+            let result =
+                self.arm_dap_transfer(clock_hz, false, read, register, false, false, value)?;
+            if result.ack != 1 {
+                return Err(ProberError::Protocol(format!(
+                    "DAP power-up register {register:#x} ACK {:#x}",
+                    result.ack
+                )));
+            }
+            Ok(result.data)
+        };
+        transfer(false, DP_ABORT, 0x1e)?;
+        transfer(false, DP_SELECT, 0)?;
+        transfer(false, DP_CTRL_STAT, 0x5000_0000)?;
         let deadline = Instant::now() + Duration::from_millis(200);
         loop {
-            let res =
-                self.arm_dap_transfer(clock_hz, false, true, DP_CTRL_STAT, false, false, 0)?;
-            let last = res.data.unwrap_or(0);
+            let last = transfer(true, DP_CTRL_STAT, 0)?
+                .ok_or_else(|| ProberError::Protocol("Missing DP CTRL/STAT".into()))?;
             let debug_powered = last & (1 << 29) != 0;
             let system_powered = last & (1 << 31) != 0;
             if debug_powered && system_powered {
@@ -1837,6 +1839,21 @@ mod tests {
         }
         v.extend(bytes);
         v
+    }
+
+    #[test]
+    fn power_up_stops_at_first_non_ok_ack_even_with_power_bits_set() {
+        for step in 0..4 {
+            for ack in [0, 2, 4, 7] {
+                let mut frames = vec![vec![ARM_OP_TRANSFER_SWD, 0, 1, 0, 0, 0]; step];
+                frames.push(vec![ARM_OP_TRANSFER_SWD, 0, ack, 0, 0, 0, 0, 0, 0, 0xa0]);
+                let mut session = swo_session(frames);
+                assert!(matches!(
+                    session.arm_dap_power_up(1_000_000),
+                    Err(ProberError::Protocol(_))
+                ));
+            }
+        }
     }
 
     #[test]
