@@ -4,6 +4,9 @@
 use super::{arm::check_arm_basic, FirmwareStatus, ProberError, Session};
 use crate::{protocol::TUNNEL_ARM, swo_baud};
 
+mod concurrent;
+pub use concurrent::{SwoDriver, SwoSource};
+const MAX_READ: u32 = 4096;
 mod target;
 use target::Target;
 pub use target::{SwoPreview, SwoTargetReport};
@@ -226,7 +229,7 @@ impl Session {
             || (op == 4 && body[3] != 2)
             || (op == 5 && body[3] != 0)
             || (op != 2 && !data.is_empty())
-            || data.len() > 4096
+            || data.len() > MAX_READ as usize
             || capacity == 0
             || u64::from(remaining) + data.len() as u64 > u64::from(capacity)
         {

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// SWO overlay for MCXN947 core 0. The normal DFP attach script stays intact.
+const U64 __traceout = 0ULL;
+const U64 __traceclockin = 0ULL;
+const U64 __traceclockout = 0ULL;
+U64 DFP_TraceStart(U64 __dp, U64 __ap, U64 __apid, U64 __errorcontrol) {
+    if ((__traceout & 1) == 0) return 0;
+    if (__dp != 0 || __ap != 0 || __traceclockin > 150000000ULL) return 1;
+    U64 ratio = __traceclockin / __traceclockout;
+    U64 div = 1;
+    while (div <= 256 && (__traceclockin > 96000000ULL * div || ratio % div != 0 || ratio / div > 8192)) {
+        div = div + 1;
+    }
+    if (div > 256) return 1;
+    PROBEX_SWO_Prescaler(div);
+    // Identity, disconnected clock source and disabled divider.
+    PROBEX_SWO_Require(0xe000efb8, 0x30, 0x30, 0x30);
+    PROBEX_SWO_Require(0x50000ffc, 0x0fffff00, 0x520900, 0x520900);
+    PROBEX_SWO_Require(0x50000268, 7, 3, 7);
+    PROBEX_SWO_Require(0x50000308, 0x40000000, 0x40000000, 0x40000000);
+    PROBEX_SWO_SetAlias(0x50000200, 0x2000, 0x50000220, 0x50000240);
+    // P0_2 must already be on ALT1.
+    PROBEX_SWO_Require(0x50116088, 0xf00, 0x100, 0x100);
+    PROBEX_SWO_Edit(0x50000308, 0x600000ff, div - 1);
+    PROBEX_SWO_Edit(0x50000268, 7, 0);
+    PROBEX_SWO_Stable(0x50000308, 0xe00000ff, div - 1);
+    PROBEX_SWO_Stable(0x50000268, 7, 0);
+    PROBEX_SWO_AfterTpiu();
+    PROBEX_SWO_Require(0xe0044000, 0xff, 0, 0);
+    PROBEX_SWO_Edit(0xe0044000, 1, 1);
+    return 0;
+}

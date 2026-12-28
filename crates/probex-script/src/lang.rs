@@ -1267,6 +1267,27 @@ impl Program {
     pub fn run<H: Host + ?Sized>(&self, name: &str, h: &mut H) -> R<i64> {
         self.run_with_state(name, &[], h, &mut None)
     }
+    /// Bind the CMSIS debug-description inputs before any global initializer runs.
+    /// This is local to a freshly parsed script. Attach and flash keep their defaults.
+    pub fn bind_swo(&mut self, input_hz: u32, output_hz: u32) -> R<()> {
+        for (name, value) in [
+            ("__traceout", 1),
+            ("__traceclockin", input_hz),
+            ("__traceclockout", output_hz),
+        ] {
+            let d = self
+                .globals
+                .iter_mut()
+                .find(|d| d.name == name)
+                .ok_or_else(|| format!("Missing DFP variable {name}"))?;
+            if !d.read_only || d.ty != IntType::U64 {
+                return Err(format!("Invalid DFP variable {name}"));
+            }
+            d.value = Expr::N(value.into());
+        }
+        Ok(())
+    }
+
     pub fn run_with_state<H: Host + ?Sized>(
         &self,
         name: &str,

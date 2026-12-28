@@ -36,6 +36,10 @@ pub fn api_signature(name: &str) -> Option<ApiSignature> {
     const HALF: ApiArgument = Integer(IntType::U16);
     const WIDE: ApiArgument = Integer(IntType::U64);
     let (parameters, result): (&'static [ApiArgument], IntType) = match name {
+        "PROBEX_SWO_Prescaler" => (&[WORD], IntType::U64),
+        "PROBEX_SWO_AfterTpiu" => (&[], IntType::U64),
+        "PROBEX_SWO_Edit" | "PROBEX_SWO_Stable" => (&[WORD, WORD, WORD], IntType::U64),
+        "PROBEX_SWO_Require" | "PROBEX_SWO_SetAlias" => (&[WORD, WORD, WORD, WORD], IntType::U64),
         "PROBEX_MEM_ReadU8" => (&[WORD], IntType::U8),
         "PROBEX_MEM_ReadU16" => (&[WORD], IntType::U16),
         "PROBEX_MEM_ReadU32" | "PROBEX_DMI_Read" | "PROBEX_ReadRegister" => (&[WORD], IntType::U32),

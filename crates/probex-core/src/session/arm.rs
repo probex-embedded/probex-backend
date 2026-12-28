@@ -880,7 +880,7 @@ impl Session {
         Ok(response[2] != 0)
     }
 
-    fn arm_mem_max_words_per_frame(&self) -> usize {
+    pub(super) fn arm_mem_max_words_per_frame(&self) -> usize {
         let max_body = self.transport.max_payload().min(8180);
         ((max_body.saturating_sub(12)) / 4).clamp(1, ARM_DAP_MEMORY_MAX_WORDS)
     }
