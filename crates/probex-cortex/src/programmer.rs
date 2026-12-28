@@ -755,6 +755,7 @@ pub struct Arm<'a> {
     secure_patch: bool,
     bus: Option<crate::flm::BusSession>,
     dap_uncertain: bool,
+    download: Option<flash_session::Download>,
     ap_view_saved: Option<SavedView>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
 }
@@ -891,13 +892,14 @@ impl<'a> Arm<'a> {
         } = hooks;
         self.bus = None;
         if let Some(bus) = loader.session {
+            self.capture_debug_port()?;
             self.select_bus(dpidr, bus)?;
         }
         self.apply_security_view(settings.security_state, &settings.core)?;
         self.check_identity(loader, dpidr)?;
         self.check_core(flm_core(loader, &settings.core))?;
         self.check_device_id(plan)?;
-        self.halt()?;
+        self.halt_for_download()?;
         if loader.fixed.is_some() {
             report(Progress::Message(
                 "Stopping PSoC 6 at its boot entry for Flash programming".into(),
@@ -1392,6 +1394,7 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             dap_uncertain: false,
+            download: None,
             ap_view_saved: None,
             ap_view_applied: None,
         }
@@ -1424,6 +1427,7 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             dap_uncertain: false,
+            download: None,
             ap_view_saved: None,
             ap_view_applied: None,
         }
@@ -1502,7 +1506,7 @@ impl<'a> Arm<'a> {
         } else if custom_setup || matches!(self.link, ArmLink::Swd) {
             self.power_up()?;
         }
-        if self.debug_connection {
+        if self.debug_connection || (self.download.is_some() && self.memory_ap.is_none()) {
             self.capture_debug_port()?;
         }
         self.hook(script, "SetupTarget", globals, report)?;
@@ -2317,8 +2321,7 @@ impl<'a> Arm<'a> {
             if let Some(data) = self
                 .wire
                 .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
-                .inspect_err(|_| self.dap_uncertain = true)
-                .map_err(error)?
+                .map_err(|failure| self.block_read_failed(failure))?
             {
                 if data.len() != bytes.len() {
                     self.dap_uncertain = true;
@@ -2529,34 +2532,21 @@ impl<'a> Arm<'a> {
         state: Option<CortexSecurityState>,
         core: &str,
     ) -> Result<(), String> {
-        let port = if let Some(bus) = self.bus.filter(|b| b.ap == self.ap) {
-            ApPort::V2(bus.security_port)
-        } else {
-            self.ap_port()
+        use crate::debug_view::Request;
+        let preferred = CortexSecurityState::debug_default(core, self.bus.is_some());
+        let request = match state {
+            Some(state) if state.security_view_for_core(core).is_some() => Request::Explicit(state),
+            None if preferred.is_some() => Request::PreferredSecure,
+            _ => Request::Preserve,
         };
-        let Some(view) = state.and_then(|state| state.security_view_for_core(core)) else {
-            return Ok(());
-        };
-        if self.ap_view_applied == Some((port, view)) && self.ap_view_saved.is_some() {
-            return Ok(());
-        }
-        if let Some(mut saved) = self.ap_view_saved.take() {
-            let result = if saved.port != port {
-                Err("Cannot switch AP ports while a security view is active".into())
+        if request == Request::Preserve {
+            return if self.memory_ap.is_some() {
+                Ok(())
             } else {
-                saved.refresh(view, &mut |op| self.view_register(op))
+                self.capture_debug_port()
             };
-            self.ap_view_saved = Some(saved);
-            if result.is_err() {
-                return combine(result, self.restore_security_view(), "Restoring AP CSW");
-            }
-        } else {
-            self.ap_view_saved = Some(SavedView::select(port, view, &mut |op| {
-                self.view_register(op)
-            })?);
         }
-        self.ap_view_applied = Some((port, view));
-        Ok(())
+        self.configure_debug_request(request)
     }
 
     fn restore_security_view(&mut self) -> Result<(), String> {
@@ -2587,6 +2577,7 @@ impl<'a> Arm<'a> {
         Ok(())
     }
 
+    #[cfg(feature = "bundled-catalog")]
     fn check_debug_authentication(
         &mut self,
         state: Option<CortexSecurityState>,
@@ -2833,7 +2824,7 @@ impl<'a> Arm<'a> {
         } else {
             false
         };
-        let backup = match self.read(layout.ram.start, layout.ram.size as usize) {
+        let backup = match self.backup_work_ram(layout.ram) {
             Ok(backup) => backup,
             Err(reason) => {
                 let secondary = loader.fixed.filter(|_| resume_secondary).map(|fixed| {
@@ -2849,6 +2840,7 @@ impl<'a> Arm<'a> {
                 );
             }
         };
+        self.begin_flash_mutation();
         let result = (|| {
             if psoc6_vectors.is_some_and(|vtor| vtor != 0) {
                 // The loader owns the application's SRAM vector table. Route
@@ -3950,6 +3942,7 @@ mod tests {
 
     #[derive(Default)]
     struct Dap {
+        download_status: Option<u32>,
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
         batch_diag: Option<[u8; 12]>,
@@ -4028,6 +4021,17 @@ mod tests {
                             assert_eq!(request[11], u8::from(read));
                             assert_eq!(request[15..23], (APV2_BASE + 0xd00).to_le_bytes());
                         }
+                        9 => {
+                            assert!(read);
+                            assert_eq!(request[15..23], APV2_BASE.to_le_bytes());
+                            let address: u64 = match value {
+                                0x411f_d210 => CPUID.into(),
+                                0x210 => 0xe000_ed44,
+                                0x33 => 0xe000_efb8,
+                                _ => panic!("unexpected view read"),
+                            };
+                            assert_eq!(request[23..31], address.to_le_bytes());
+                        }
                         _ => panic!("unexpected CSW operation"),
                     }
                     if !read {
@@ -4050,6 +4054,30 @@ mod tests {
                         assert_eq!(op[6..14], APV2_BASE.to_le_bytes());
                         response.extend([0; 4]);
                         response.extend([0xab; 8]);
+                    }
+                }
+                (3, 0x0e) if self.download_status.is_some() => {
+                    response[1] = probex_core::FirmwareStatus::UnsupportedOpcode as u8;
+                }
+                (3, 3 | 4) if self.download_status.is_some() => {
+                    let address = u32::from_le_bytes(request[5..9].try_into().unwrap());
+                    if request[0] == 3 {
+                        let word = match address {
+                            DHCSR => self.download_status.unwrap(),
+                            DFSR => 0,
+                            _ => panic!("unexpected core read"),
+                        };
+                        response.extend(word.to_le_bytes());
+                    } else {
+                        assert_eq!(address, DHCSR);
+                        self.download_status = Some(
+                            match u32::from_le_bytes(request[13..].try_into().unwrap()) {
+                                0xa05f_0003 => 0x0013_0003,
+                                0xa05f_0001 => 0x0010_0001,
+                                0xa05f_0000 => 0x0010_0000,
+                                _ => panic!("unexpected core control"),
+                            },
+                        );
                     }
                 }
                 (3, 3) if self.psoc6_status.is_some() => {
@@ -4902,6 +4930,127 @@ mod tests {
             assert_eq!(bytes, [0x55; 8]);
         }
         assert_eq!(wire.calls, ["arm_execute_dap_batch"]);
+    }
+
+    fn download_bus() -> crate::flm::BusSession {
+        crate::flm::BusSession {
+            dp: 0x4ba0_1477,
+            ap: 0,
+            peer: 1,
+            security_port: APV2_BASE,
+            peer_port: APV2_BASE + 0x1000,
+            signature: [0, u32::MAX, 1],
+            core_id: 4,
+            ids: [0, 1],
+        }
+    }
+
+    #[test]
+    fn download_uses_authenticated_route_unless_explicitly_overridden() {
+        for state in [None, Some(CortexSecurityState::NonSecure)] {
+            let original = 0x4380_0042;
+            let secure = 0x0380_0042;
+            let mut dap = Dap::default();
+            dap.csw_script.extend([
+                (true, 0x411f_d210),
+                (true, 0x210),
+                (true, 0x33),
+                (true, original),
+            ]);
+            if state.is_none() {
+                dap.csw_script.extend([
+                    (false, secure),
+                    (true, secure),
+                    (true, secure),
+                    (false, original),
+                    (true, original),
+                ]);
+            } else {
+                dap.csw_script.push_back((true, original));
+            }
+            let expected = dap.csw_script.len();
+            let log = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.bind_debug_bus(download_bus()).unwrap();
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 100_000, 0xffff, 0));
+            arm.ap_view_saved = Some(SavedView {
+                port: ApPort::V2(APV2_BASE),
+                original,
+                owns_view: false,
+                control: Some(crate::ApViewControl::HnonsecBit30),
+            });
+            arm.apply_security_view(state, "Cortex-M33").unwrap();
+            arm.restore_security_view().unwrap();
+            assert_eq!(log.lock().unwrap().len(), expected);
+        }
+    }
+
+    #[test]
+    fn download_legacy_probe_preserves_default_but_cannot_grant_explicit_view() {
+        for routed in [false, true] {
+            let dap = Dap::default();
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            if routed {
+                arm.bind_debug_bus(download_bus()).unwrap();
+            }
+            arm.apply_security_view(None, "Cortex-M33").unwrap();
+            assert!(arm
+                .apply_security_view(Some(CortexSecurityState::Secure), "Cortex-M33")
+                .is_err());
+            assert!(arm.ap_view_saved.is_none());
+            assert!(commands.lock().unwrap().iter().all(|op| *op == 10));
+        }
+    }
+
+    #[test]
+    fn download_backup_fault_checks_dp_once_without_replaying_or_trusting_a_short_reply() {
+        for status in [0, probex_core::FirmwareStatus::IoFault as u8] {
+            let dap = Dap {
+                apv2_swd_flags: Some(0x8800),
+                apv2_error: Some(status),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.download = Some(Default::default());
+            arm.bind_debug_bus(download_bus()).unwrap();
+            let err = arm
+                .backup_work_ram(Range::new(0x2000_0000, 8).unwrap())
+                .unwrap_err();
+            assert_eq!(
+                err.contains("Cannot confirm download DP"),
+                status != 0,
+                "{err}"
+            );
+            assert!(arm.word(DHCSR).is_err());
+            let expected: &[u8] = if status == 0 { &[10, 3] } else { &[10, 3, 1] };
+            assert_eq!(*commands.lock().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn download_restores_only_owned_stops_before_mutation() {
+        for initial in [0x0010_0000, 0x0010_0001, 0x0013_0003] {
+            for mutated in [false, true] {
+                let mut arm = test_arm(Dap {
+                    download_status: Some(initial),
+                    ..Default::default()
+                });
+                arm.download = Some(Default::default());
+                arm.halt_for_download().unwrap();
+                assert_eq!(arm.word(DHCSR).unwrap(), 0x0013_0003);
+                if mutated {
+                    arm.begin_flash_mutation();
+                }
+                assert_eq!(
+                    arm.finish_download(Err("cancel".into())).unwrap_err(),
+                    "cancel"
+                );
+                let expected = if mutated { 0x0013_0003 } else { initial };
+                assert_eq!(arm.word(DHCSR).unwrap(), expected);
+            }
+        }
     }
 
     #[test]

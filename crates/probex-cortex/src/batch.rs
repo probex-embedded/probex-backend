@@ -252,17 +252,19 @@ impl<'a> Prepared<'a> {
             memory_ap,
         );
         arm.set_cancel_check(cancel);
+        arm.download = Some(Default::default());
         arm.set_dfp_inputs(settings.dfp_inputs.clone());
         let mut globals = None;
         let script = settings.script.as_ref();
         let result = (|| {
             let dpidr = arm.attach(script, &mut globals, &mut report)?;
-            arm.check_debug_authentication(settings.security_state)?;
+
             if let Some(audit) = secure_debug_audit(settings.security_state, script) {
                 report(Progress::Message(audit));
             }
             self.program_attached(&mut arm, dpidr, &mut globals, &mut report)
         })();
+        let result = arm.finish_download(result);
         arm.disconnect(script, &mut globals, &mut report, result)
     }
 
@@ -309,7 +311,7 @@ impl<'a> Prepared<'a> {
                 arm.check_device_id(plan)?;
             }
         }
-        arm.halt()?;
+        arm.halt_for_download()?;
         arm.hook(script, "AfterHalt", globals, report)?;
         arm.with_flash_session(script, globals, report, |arm, globals, report| {
             self.tasks.iter().enumerate().try_for_each(|(index, task)| {
