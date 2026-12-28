@@ -32,9 +32,9 @@ pub use crate::types::read_file;
 pub use crate::types::{Bank, DfpFlashBlock, DfpFlashRegion};
 use crate::types::{FlashOwnership, Origin, Source};
 
-const MAX_DESCRIPTION: usize = 32 * 1024 * 1024;
-const MAX_LOADER: usize = 8 * 1024 * 1024;
-const MAX_NESTED_PACK: usize = 64 * 1024 * 1024;
+fn read_local(path: &Path) -> Result<Vec<u8>, String> {
+    crate::types::read_input(path, u64::MAX)
+}
 
 #[cfg(feature = "bundled-catalog")]
 const STM32U3A6_FLASH: Range = Range {
@@ -1113,7 +1113,7 @@ impl Catalog {
     /// Metadata only. Include processors even when the PDSC has no usable FLM.
     /// These records are never installed as executable pack bindings.
     pub fn pdsc_inventory(path: &Path) -> Result<Vec<Device>, String> {
-        let xml = read_file(path, MAX_DESCRIPTION)?;
+        let xml = read_local(path)?;
         parse_pdsc(&parse_xml(&xml)?, true, true)
     }
 
@@ -1162,13 +1162,13 @@ impl Catalog {
             .and_then(|ext| ext.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let read = |limit| match bytes {
+        let read = || match bytes {
             Some(data) => Ok(Cow::Borrowed(data)),
-            None => read_file(path, limit).map(Cow::Owned),
+            None => read_local(path).map(Cow::Owned),
         };
         let (devices, version) = match kind.as_str() {
             "flm" | "elf" => {
-                let loader = super::flm::Loader::parse(&read(MAX_LOADER)?)?;
+                let loader = super::flm::Loader::parse(&read()?)?;
                 // Preserve existing selection keys for standalone file and upload callers.
                 let (vendor, family, name, core, flash_regions) = if bytes.is_some() {
                     let name = path
@@ -1264,7 +1264,7 @@ impl Catalog {
                 return Ok(catalog);
             }
             "pdsc" | "xml" => {
-                let xml = read(MAX_DESCRIPTION)?;
+                let xml = read()?;
                 let doc = parse_xml(&xml)?;
                 if kind == "pdsc" || doc.root_element().has_tag_name("package") {
                     (
@@ -2430,7 +2430,7 @@ impl Catalog {
         let data = if bank.loader.is_empty() {
             match &local.bytes {
                 Some(buf) => buf.to_vec(),
-                None => read_file(&local.path, MAX_LOADER)?,
+                None => read_local(&local.path)?,
             }
         } else if let Some(descriptor) = &local.descriptor {
             let prefix = descriptor
@@ -2443,11 +2443,11 @@ impl Catalog {
                 loader: &str,
             ) -> Result<Vec<u8>, String> {
                 if let Some(nested) = nested {
-                    let bytes = pack_file(archive, "", nested, MAX_NESTED_PACK)?;
+                    let bytes = pack_file(archive, "", nested)?;
                     let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
-                    pack_file(&mut inner, prefix, loader, MAX_LOADER)
+                    pack_file(&mut inner, prefix, loader)
                 } else {
-                    pack_file(archive, prefix, loader, MAX_LOADER)
+                    pack_file(archive, prefix, loader)
                 }
             }
             if let Some(buf) = &local.bytes {
@@ -2464,7 +2464,7 @@ impl Catalog {
                 bank.loader
             ));
         } else {
-            read_file(&base.join(path), MAX_LOADER)?
+            read_local(&base.join(path))?
         };
         let mut loader = super::flm::Loader::parse(&data).map_err(|error| {
             if bank.loader.is_empty() {
@@ -2482,7 +2482,6 @@ fn pack_file(
     archive: &mut zip::ZipArchive<impl Read + Seek>,
     prefix: &str,
     file: &str,
-    limit: usize,
 ) -> Result<Vec<u8>, String> {
     if !archive_relative(Path::new(file)) {
         return Err(format!("Invalid Device Pack member path: {file}"));
@@ -2491,17 +2490,14 @@ fn pack_file(
     let entry = archive
         .by_name(&name)
         .map_err(|error| format!("{name}: {error}"))?;
-    read_limited(entry, limit)
-}
-
-fn read_limited(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+    let expected = entry.size();
     let mut data = Vec::new();
-    reader
-        .take(limit as u64 + 1)
+    entry
+        .take(expected.saturating_add(1))
         .read_to_end(&mut data)
         .map_err(show)?;
-    if data.len() > limit {
-        return Err(format!("File exceeds {limit} bytes"));
+    if data.len() as u64 != expected {
+        return Err(format!("ZIP size mismatch for {name}"));
     }
     Ok(data)
 }
@@ -2660,7 +2656,7 @@ fn read_pack_descriptor(
     let [name] = names.as_slice() else {
         return Err("Expected exactly one .pdsc in the Device Pack".into());
     };
-    let xml = pack_file(archive, "", name, MAX_DESCRIPTION)?;
+    let xml = pack_file(archive, "", name)?;
     Ok((name.clone(), xml))
 }
 
@@ -2684,19 +2680,14 @@ fn pack_descriptors_from_reader<R: Read + Seek>(reader: R) -> Result<Vec<PackDes
         .filter(|name| name.to_ascii_lowercase().ends_with(".pack"))
         .map(str::to_owned)
         .collect();
-    if names.is_empty() || names.len() > 128 {
-        return Err("Expected a CMSIS descriptor or up to 128 .pack files in the ZIP".into());
+    if names.is_empty() {
+        return Err("Expected a CMSIS descriptor or nested .pack files in the ZIP".into());
     }
-    let mut total = 0usize;
     let mut result = Vec::new();
     for nested in names {
-        let bytes = pack_file(&mut archive, "", &nested, MAX_NESTED_PACK)?;
+        let bytes = pack_file(&mut archive, "", &nested)?;
         let mut inner = zip::ZipArchive::new(Cursor::new(bytes)).map_err(show)?;
         let (descriptor, bytes) = read_pack_descriptor(&mut inner)?;
-        total += bytes.len();
-        if total > MAX_NESTED_PACK {
-            return Err("ZIP device descriptions exceed 64 MiB".into());
-        }
         result.push((descriptor, Some(nested), bytes));
     }
     Ok(result)
@@ -2713,7 +2704,7 @@ fn descriptions(path: &Path) -> Result<Vec<PackDescriptor>, String> {
     {
         pack_descriptors(path)?
     } else {
-        vec![(String::new(), None, read_file(path, MAX_DESCRIPTION)?)]
+        vec![(String::new(), None, read_local(path)?)]
     };
     Ok(entries)
 }

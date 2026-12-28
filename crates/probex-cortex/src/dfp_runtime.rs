@@ -609,14 +609,7 @@ impl Host for ScriptHost<'_, '_> {
                 if !fs::metadata(&path).map_err(error)?.is_file() {
                     return Err("DFP Flash algorithm must be a regular file".into());
                 }
-                let file = fs::File::open(path).map_err(error)?;
-                let mut bytes = Vec::new();
-                file.take(SCRATCH_CAP + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(error)?;
-                if bytes.len() as u64 > SCRATCH_CAP {
-                    return Err("DFP Flash algorithm exceeds 4 MiB".into());
-                }
+                let bytes = fs::read(path).map_err(error)?;
                 self.arm.dfp_algorithm = Some((Loader::parse(&bytes)?, ram));
                 Ok(0)
             }

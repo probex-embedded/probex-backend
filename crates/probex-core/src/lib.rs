@@ -19,7 +19,7 @@ pub mod swo_baud;
 pub mod swo_target;
 pub use session::{
     ArmStreamBlock, ArmStreamPlan, ArmStreamRate, ArmStreamReport, ItmDecoder, SwoCommand,
-    SwoPreview, SwoReply, SwoReport, SwoTargetReport,
+    SwoDriver, SwoPreview, SwoReply, SwoReport, SwoSource, SwoTargetReport,
 };
 #[path = "usb.rs"]
 pub mod transport_wire;

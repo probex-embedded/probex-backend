@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 use probex_script::Script;
 use serde::Serialize;
 
-use super::{bundle, parse_pdsc, parse_xml, read_file, show, Catalog, Device, MAX_DESCRIPTION};
+use super::{bundle, parse_pdsc, parse_xml, read_local, show, Catalog, Device};
 
 const REVIEWED: &str = include_str!("../../../tools/dfp-script-sources.tsv");
 const LICENSE_REVIEW: &str = include_str!("../../../tools/dfp-license-review.tsv");
@@ -162,7 +162,7 @@ pub fn audit_scripts(output: &Path, inputs: &[&Path]) -> Result<(), String> {
             packs.push(pack);
             continue;
         }
-        match read_file(&path, MAX_DESCRIPTION).and_then(|bytes| {
+        match read_local(&path).and_then(|bytes| {
             let doc = parse_xml(&bytes)?;
             let root = doc.root_element();
             if !root.has_tag_name("package") {

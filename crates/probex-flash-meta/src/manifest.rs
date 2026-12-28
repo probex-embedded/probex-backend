@@ -417,7 +417,7 @@ impl Manifest {
             )));
         }
         let digest = sha256_hex(image);
-        if digest != self.image_sha256 {
+        if !digest.eq_ignore_ascii_case(self.image_sha256.trim()) {
             return Err(ManifestError::new(format!(
                 "flashloader image digest {digest} does not match the manifest's {}",
                 self.image_sha256
@@ -603,6 +603,9 @@ mod tests {
         manifest
             .check_image(image)
             .expect("the shipped blob matches its recorded digest");
+        let mut formatted = manifest;
+        formatted.image_sha256 = format!(" {}\n", formatted.image_sha256.to_ascii_uppercase());
+        formatted.check_image(image).unwrap();
     }
 
     #[test]

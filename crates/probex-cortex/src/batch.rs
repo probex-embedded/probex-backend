@@ -128,7 +128,6 @@ pub fn prepare<'a>(
     flash_map::check_distinct(parts.keys().map(|&i| &regions[i]))?;
     let multi = parts.len() > 1;
     let mut tasks = Vec::new();
-    let mut total = 0u64;
     for (
         i,
         Parts {
@@ -152,15 +151,10 @@ pub fn prepare<'a>(
                     return Err("A fixed-core Flashloader requires a separate session".into());
                 }
                 let plan = plan(loader, bank, &image, &erase, &local)?;
-                total += plan.sectors.iter().map(|s| u64::from(s.size)).sum::<u64>();
                 Operation::Flm(loader, plan)
             }
             FlashMethod::Sequence(flash) => {
                 let sectors = dfp_flash::plan(flash, &image, &erase, &local)?;
-                total += sectors
-                    .iter()
-                    .map(|s| u64::from(s.region.size))
-                    .sum::<u64>();
                 Operation::Sequence(flash, sectors)
             }
         };
@@ -192,9 +186,6 @@ pub fn prepare<'a>(
                     .map(|s| s.region)
                     .try_for_each(check_sector)?,
             }
-        }
-        if multi && total > MAX_WORK_BYTES {
-            return Err("Combined Flash sectors exceed 64 MiB".into());
         }
         let work = match &operation {
             Operation::Flm(_, p) => Some(p.layout.ram),

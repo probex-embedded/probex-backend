@@ -18,7 +18,6 @@ use std::{
 // sector byte payloads + SHA-256 hex digest). ~4x smaller and much faster than
 // serializing sectors as JSON decimal arrays. Legacy JSON files remain readable.
 const BINARY_MAGIC: &[u8; 4] = b"PBFJ";
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 fn error(detail: impl std::fmt::Display) -> ProberError {
@@ -59,7 +58,11 @@ fn encode_record(record: &Record) -> Result<Vec<u8>, ProberError> {
         .sum();
     let mut body = Vec::with_capacity(8 + header_bytes.len() + payload_len);
     body.extend_from_slice(BINARY_MAGIC);
-    body.extend_from_slice(&(header_bytes.len() as u32).to_le_bytes());
+    body.extend_from_slice(
+        &u32::try_from(header_bytes.len())
+            .map_err(error)?
+            .to_le_bytes(),
+    );
     body.extend_from_slice(&header_bytes);
     for s in &record.sectors {
         body.extend_from_slice(&s.before);
@@ -85,7 +88,7 @@ fn decode_record(bytes: &[u8]) -> Result<Record, ProberError> {
             return Err(error("record checksum does not match"));
         }
         let header_len = u32::from_le_bytes(body[4..8].try_into().unwrap()) as usize;
-        if 8 + header_len > body.len() {
+        if header_len > body.len() - 8 {
             return Err(error("invalid binary recovery header length"));
         }
         let header: RecordHeader =
@@ -357,7 +360,7 @@ impl Store {
         }
     }
     fn read(path: &Path) -> Result<Option<Record>, ProberError> {
-        let file = match File::open(path) {
+        let mut file = match File::open(path) {
             Ok(file) => file,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 // Windows also reports NotFound for a path below a regular file.
@@ -379,12 +382,7 @@ impl Store {
             Err(e) => return Err(error(format!("cannot read {}: {e}", path.display()))),
         };
         let mut bytes = Vec::new();
-        file.take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(error)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(error("record exceeds 64 MiB"));
-        }
+        file.read_to_end(&mut bytes).map_err(error)?;
         let record = decode_record(&bytes)?;
         Ok(Some(record))
     }
@@ -393,9 +391,6 @@ impl Store {
             if let Some(record) = &record {
                 record.validate()?;
                 let bytes = encode_record(record)?;
-                if bytes.len() as u64 > MAX_BYTES {
-                    return Err(error("record exceeds 64 MiB; no sector was erased"));
-                }
                 let directory = self
                     .path
                     .parent()
@@ -480,9 +475,6 @@ pub fn export_flash_recovery_record(
         return Err(error("record changed; refresh recovery details"));
     }
     let bytes = encode_record(&record)?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(error("record exceeds 64 MiB"));
-    }
     let directory = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

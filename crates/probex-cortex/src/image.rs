@@ -4,9 +4,8 @@ use std::path::Path;
 
 use object::read::elf::{ElfFile32, FileHeader, ProgramHeader};
 
-use super::{types::read_file, Range};
+use super::{types::read_input, Range};
 
-const MAX_IMAGE: usize = 64 * 1024 * 1024;
 pub const EM_RISCV: u16 = object::elf::EM_RISCV;
 
 #[derive(Clone, Debug)]
@@ -37,16 +36,11 @@ pub(super) fn overlapping(segments: &[Segment], region: Range) -> &[Segment] {
 }
 
 pub fn load(path: &Path, address: u32, binary_limit: usize) -> Result<Vec<Segment>, String> {
-    load_with_limit(
-        path,
-        address,
-        object::elf::EM_ARM,
-        binary_limit.max(MAX_IMAGE),
-    )
+    load_with_limit(path, address, object::elf::EM_ARM, binary_limit)
 }
 
 pub fn load_for(path: &Path, address: u32, machine: u16) -> Result<Vec<Segment>, String> {
-    load_with_limit(path, address, machine, MAX_IMAGE)
+    load_with_limit(path, address, machine, 0)
 }
 
 fn load_with_limit(
@@ -60,18 +54,21 @@ fn load_with_limit(
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let bytes = read_file(
-        path,
-        if extension == "bin" {
-            binary_limit
-        } else {
-            MAX_IMAGE
-        },
-    )?;
+    let mut limit = u64::MAX;
+    if extension == "bin" {
+        limit = ((1u64 << 32) - u64::from(address)).min(u64::from(u32::MAX));
+        if binary_limit != 0 {
+            limit = limit.min(binary_limit as u64);
+        }
+    }
+    let bytes = read_input(path, limit)?;
     let mut pieces = Vec::new();
     match extension.as_str() {
         "bin" if !bytes.is_empty() => pieces.push(Segment {
-            region: Range::new(address, bytes.len() as u32)?,
+            region: Range::new(
+                address,
+                u32::try_from(bytes.len()).map_err(|_| "Image size overflow")?,
+            )?,
             bytes,
         }),
         "bin" => {}
@@ -157,9 +154,28 @@ fn load_with_limit(
 fn push(out: &mut Vec<Segment>, start: u32, bytes: &[u8]) -> Result<(), String> {
     if !bytes.is_empty() {
         out.push(Segment {
-            region: Range::new(start, bytes.len() as u32)?,
+            region: Range::new(
+                start,
+                u32::try_from(bytes.len()).map_err(|_| "Image size overflow")?,
+            )?,
             bytes: bytes.to_vec(),
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+
+    #[test]
+    fn binary_respects_both_bank_and_address_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.bin");
+        std::fs::write(&file, [1, 2]).unwrap();
+        assert!(load(&file, u32::MAX - 1, 2).is_ok());
+        assert!(load(&file, u32::MAX, 0).is_err());
+        assert!(load(&file, 0, 1).is_err());
+        assert!(load(dir.path(), 0, 0).unwrap_err().contains("regular file"));
+    }
 }

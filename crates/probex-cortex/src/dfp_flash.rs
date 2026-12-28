@@ -79,9 +79,6 @@ pub fn plan(
                     region: Range::new(address, block.size)?,
                     argument: block.arg,
                 });
-                if sectors.len() > 65_536 {
-                    return Err("DFP Flash operation exceeds 65536 erase sectors".into());
-                }
             }
         }
         if !flash.region.contains(piece) || covered != u64::from(piece.size) {
@@ -90,14 +87,6 @@ pub fn plan(
                 piece.start
             ));
         }
-    }
-    if sectors
-        .values()
-        .map(|sector| u64::from(sector.region.size))
-        .sum::<u64>()
-        > MAX_WORK_BYTES
-    {
-        return Err("DFP Flash sectors exceed 64 MiB".into());
     }
     Ok(sectors.into_values().collect())
 }

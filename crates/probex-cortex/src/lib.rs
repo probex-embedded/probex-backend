@@ -10,6 +10,8 @@ pub mod debug_view;
 pub mod gdb_flash;
 pub mod image;
 pub mod programmer;
+#[cfg(feature = "bundled-catalog")]
+pub mod swo;
 pub mod types;
 #[cfg(feature = "catalog")]
 pub use catalog::*;

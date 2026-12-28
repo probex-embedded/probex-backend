@@ -13,10 +13,7 @@ use probex_script::Script;
 use serde::{Deserialize, Serialize};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
-use super::{
-    pack_file, parse_pdsc, parse_xml, show, Catalog, Device, Origin, Source, MAX_DESCRIPTION,
-    MAX_LOADER,
-};
+use super::{pack_file, parse_pdsc, parse_xml, show, Catalog, Device, Origin, Source};
 
 const BUNDLE: &[u8] = include_bytes!("../../../assets/programmer-catalog.zip");
 const SCRIPT_INDEX: &str = "script-index.tsv";
@@ -157,7 +154,7 @@ fn open() -> Result<EmbeddedArchive, String> {
 
 pub(super) fn algorithm(source: Source, name: &str) -> Result<Vec<u8>, String> {
     let mut archive = open()?;
-    pack_file(&mut archive, "", &algorithm_path(source, name), MAX_LOADER)
+    pack_file(&mut archive, "", &algorithm_path(source, name))
 }
 
 // Older inventories omitted device memory when retaining the Flash loader.
@@ -221,6 +218,26 @@ pub(super) fn normalize_work_ram(devices: &mut [Device]) {
                 blocks.push((start, region.end()));
             }
         }
+        // Two 4 KiB staging buffers plus FLM, trap and stack. Keep the
+        // normal SRAM intersection below, even for these bundled profiles.
+        if device.name == "MCXN947" && device.ap == 0 {
+            for bank in &mut device.banks {
+                if matches!(bank.loader.as_str(),
+                    "mcux-devices-mcx/d71e5c924c4d1f3e907409ec42da2bfaca58ff2f/MCXN9XX_2048.FLM" |
+                    "mcux-devices-mcx/351b9c0282b7b8eeb486f791256637240ae0c9da/MCXN9XX_W25Q64.FLM")
+                    && bank.ram
+                        == Some(super::Range {
+                            start: 0x20000000,
+                            size: 4096,
+                        })
+                {
+                    bank.ram = Some(super::Range {
+                        start: 0x20000000,
+                        size: 12288,
+                    });
+                }
+            }
+        }
         for work in device.banks.iter_mut().filter_map(|bank| bank.ram.as_mut()) {
             let overlap = blocks.iter().filter_map(|&(start, end)| {
                 let start = start.max(u64::from(work.start));
@@ -266,7 +283,7 @@ fn read_devices() -> Result<Vec<Device>, String> {
     let geometry: BTreeMap<String, BankGeometry> =
         serde_json::from_str(include_str!("../../../tools/kinetis-banks.json")).map_err(show)?;
     let mut archive = open()?;
-    let data = pack_file(&mut archive, "", "devices.json", MAX_DESCRIPTION)?;
+    let data = pack_file(&mut archive, "", "devices.json")?;
     let records: Vec<Record> = serde_json::from_slice(&data).map_err(show)?;
     let mut scripts = BTreeMap::<String, Arc<str>>::new();
     let mut devices = Vec::with_capacity(records.len());
@@ -297,7 +314,7 @@ fn read_devices() -> Result<Vec<Device>, String> {
             let source = match scripts.entry(path.clone()) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    let data = pack_file(&mut archive, "", &path, MAX_DESCRIPTION)?;
+                    let data = pack_file(&mut archive, "", &path)?;
                     entry.insert(Arc::from(String::from_utf8(data).map_err(show)?))
                 }
             };
@@ -501,7 +518,7 @@ pub fn compile_bundle(staging: &Path, output: &Path) -> Result<(), String> {
         let path = staging.join(format!("{stem}.pack"));
         let input = File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let mut archive = ZipArchive::new(input).map_err(show)?;
-        let xml = pack_file(&mut archive, "", descriptor, MAX_DESCRIPTION)?;
+        let xml = pack_file(&mut archive, "", descriptor)?;
         let inventory = matches!(
             source,
             Source::Stm32F3 | Source::Stm32Expanded | Source::Nxp | Source::Inventory
@@ -516,7 +533,7 @@ pub fn compile_bundle(staging: &Path, output: &Path) -> Result<(), String> {
             for bank in &mut device.banks {
                 bank.origin = Origin::Bundled(source);
                 if algorithms.insert(bank.loader.clone()) {
-                    let data = pack_file(&mut archive, "", &bank.loader, MAX_LOADER)?;
+                    let data = pack_file(&mut archive, "", &bank.loader)?;
                     put(&mut out, &algorithm_path(source, &bank.loader), &data)?;
                 }
             }
@@ -570,7 +587,7 @@ pub fn compile_bundle(staging: &Path, output: &Path) -> Result<(), String> {
         let mut licenses = licenses;
         licenses.sort();
         for name in licenses {
-            let data = pack_file(&mut archive, "", &name, MAX_DESCRIPTION)?;
+            let data = pack_file(&mut archive, "", &name)?;
             put(&mut out, &format!("licenses/{stem}/{name}"), &data)?;
         }
     }
@@ -716,7 +733,7 @@ mod tests {
         }));
 
         let catalog = Catalog::bundled();
-        let index = pack_file(&mut archive, "", SCRIPT_INDEX, MAX_DESCRIPTION).unwrap();
+        let index = pack_file(&mut archive, "", SCRIPT_INDEX).unwrap();
         assert_eq!(
             index,
             script_index(

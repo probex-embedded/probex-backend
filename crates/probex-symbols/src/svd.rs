@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
 
 use roxmltree::{Document, Node};
 use serde::{Deserialize, Serialize};
 
 use crate::SymbolError;
-
-const MAX_SVD_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Side effect performed by hardware when a register or field is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,20 +143,7 @@ impl SvdDevice {
                 "SVD path must name a regular file".into(),
             ));
         }
-        if metadata.len() > MAX_SVD_BYTES {
-            return Err(SymbolError::SvdParse(
-                "SVD exceeds the 64 MiB input limit".into(),
-            ));
-        }
-        let mut bytes = Vec::with_capacity(metadata.len() as usize);
-        std::fs::File::open(path)?
-            .take(MAX_SVD_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX_SVD_BYTES {
-            return Err(SymbolError::SvdParse(
-                "SVD exceeds the 64 MiB input limit".into(),
-            ));
-        }
+        let bytes = std::fs::read(path)?;
         let xml = String::from_utf8(bytes)
             .map_err(|error| SymbolError::SvdParse(format!("SVD is not UTF-8: {error}")))?;
         Self::parse(&xml)
@@ -1120,7 +1104,7 @@ mod tests {
     }
 
     #[test]
-    fn load_rejects_non_regular_files_and_oversized_inputs() {
+    fn load_rejects_non_regular_files() {
         let directory = tempfile::tempdir().unwrap();
         assert!(SvdDevice::load(directory.path()).is_err());
 
@@ -1131,11 +1115,6 @@ mod tests {
                 assert!(SvdDevice::load(device_path).is_err());
             }
         }
-
-        let oversized = directory.path().join("oversized.svd");
-        let file = std::fs::File::create(&oversized).unwrap();
-        file.set_len(MAX_SVD_BYTES + 1).unwrap();
-        assert!(SvdDevice::load(&oversized).is_err());
     }
     #[test]
     fn inherited_register_rules_protect_unnamed_bits_and_field_arrays() {

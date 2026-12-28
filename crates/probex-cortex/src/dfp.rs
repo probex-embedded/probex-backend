@@ -313,6 +313,16 @@ impl Sequences<'_, '_> {
         }
         let has = |name: &str| self.entries.get(name).is_some_and(|n| enabled(*n));
         let disabled = |name: &str| self.entries.get(name).is_some_and(|n| !enabled(*n));
+        // Keep the DFP APID independent of the logical AP selector and the
+        // ADIv6 component address. The SWO host checks each resolved access.
+        if self.uses_apid && has("TraceStart") {
+            writeln!(
+                out,
+                "U64 DfpTraceStart(void) {{ return DFP_TraceStart({}ULL, {}ULL, {}ULL, 0ULL); }}",
+                self.dp, self.ap, self.apid
+            )
+            .unwrap();
+        }
         // A processor reset may release an inactive peer. Never infer
         // permission to do so from a disabled system reset.
         let reset = self.reset.unwrap_or("ResetSystem");

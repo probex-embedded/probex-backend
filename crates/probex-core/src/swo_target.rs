@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Pure STM32F103ZE SWO planning for unformatted NRZ and ITM port 0.
+//! Shared CoreSight and STM32F103ZE SWO planning for unformatted NRZ and ITM port 0.
 //!
-//! The caller must verify target identity, SWD AP0, PB3 availability, trace
+//! The caller must verify target identity, SWD AP, pin availability, trace
 //! clock and write permission. No session or hardware access occurs here.
 
 use crate::swo_baud;
@@ -147,9 +147,23 @@ pub fn plan_baud(request: swo_baud::Request) -> Result<swo_baud::Plan, String> {
 pub fn plan(request: swo_baud::Request, snapshot: Snapshot) -> Result<Plan, String> {
     let baud = plan_baud(request)?;
     let divisor = baud.divisor.ok_or("Missing SWO divisor")?;
+    let mut edits = coresight_edits(snapshot, divisor)?;
+    check_idle(DBG_CR.address, snapshot.dbg_cr)?;
+    if let Some(edit) = DBG_CR.edit(snapshot.dbg_cr, divisor - 1) {
+        edits.insert(0, edit);
+    }
+    Ok(Plan { baud, edits })
+}
+
+/// Common Cortex-M ITM0 and asynchronous TPIU fields. The caller owns
+/// the trace gate and device-specific pin/clock routing.
+pub fn coresight_edits(snapshot: Snapshot, divisor: u32) -> Result<Vec<Edit>, String> {
+    if !(1..=8192).contains(&divisor) {
+        return Err("Invalid TPIU divisor".into());
+    }
     let Snapshot {
         demcr,
-        dbg_cr,
+        dbg_cr: _,
         acpr,
         sppr,
         ffcr,
@@ -169,7 +183,6 @@ pub fn plan(request: swo_baud::Request, snapshot: Snapshot) -> Result<Plan, Stri
     }
     let mut edits = Vec::new();
     for (field, before) in [
-        (DBG_CR, dbg_cr),
         (ACPR, acpr),
         (SPPR, sppr),
         (FFCR, ffcr),
@@ -181,7 +194,7 @@ pub fn plan(request: swo_baud::Request, snapshot: Snapshot) -> Result<Plan, Stri
             edits.push(edit);
         }
     }
-    Ok(Plan { baud, edits })
+    Ok(edits)
 }
 
 /// Compute the rollback word from a fresh read of the same target. Skip
