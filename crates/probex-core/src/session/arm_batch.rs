@@ -586,6 +586,20 @@ impl Session {
         ops: &[ArmDapBatchOp],
         max_packets: Option<usize>,
     ) -> Result<Option<ArmDapBatchExecution>, ProberError> {
+        Ok(self
+            .arm_run_dap_batches_report(transport, clock_hz, ops, max_packets)?
+            .map(|r| r.result))
+    }
+
+    /// Execute an ordered sequence and retain the failure receipt for its first failing packet.
+    pub fn arm_run_dap_batches_report(
+        &mut self,
+        transport: ArmDapBatchTransport,
+        clock_hz: u32,
+        ops: &[ArmDapBatchOp],
+        max_packets: Option<usize>,
+    ) -> Result<Option<ArmDapReport<ArmDapBatchExecution>>, ProberError> {
+        let mut diagnostic = None;
         if transport == ArmDapBatchTransport::Jtag {
             self.require_swo_released()?;
         }
@@ -612,7 +626,9 @@ impl Session {
         // Validate every packet before submitting any operation.
         let payloads = chunks
             .iter()
-            .map(|chunk| self.dap_batch_payload(caps, transport, clock_hz, chunk))
+            .map(|chunk| {
+                caps.encode_batch_report(transport, clock_hz, chunk, self.transport.max_payload())
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let mut execution = ArmDapBatchExecution {
             execution_packets: 0,
@@ -633,8 +649,10 @@ impl Session {
                 &mut |reply| {
                     let index = execution.completed.len();
                     let chunk = replies.next().expect("one reply per submitted batch");
-                    match decode_receipt(&reply, chunk) {
-                        Ok(batch) => {
+                    match caps.decode_batch_report(transport, &reply, chunk) {
+                        Ok(report) => {
+                            let batch = report.result;
+                            diagnostic = report.diagnostic;
                             execution.completed.extend(batch.completed);
                             if let Some(mut failure) = batch.failure {
                                 failure.index += index;
@@ -659,13 +677,23 @@ impl Session {
                         error: error.into(),
                     });
             }
-            return Ok(Some(execution));
+            return Ok(Some(ArmDapReport {
+                result: execution,
+                diagnostic,
+            }));
         }
         for (chunk, payload) in chunks.into_iter().zip(payloads) {
             let index = execution.completed.len();
             execution.execution_packets += 1;
-            match self.exchange_dap_batch(&payload, chunk) {
-                Ok(batch) => {
+            match self
+                .transport
+                .exchange(TUNNEL_ARM, &payload)
+                .map_err(ProberError::from)
+                .and_then(|reply| caps.decode_batch_report(transport, &reply, chunk))
+            {
+                Ok(report) => {
+                    let batch = report.result;
+                    diagnostic = report.diagnostic;
                     execution.completed.extend(batch.completed);
                     if let Some(mut failure) = batch.failure {
                         failure.index += index;
@@ -680,7 +708,10 @@ impl Session {
                 }
             }
         }
-        Ok(Some(execution))
+        Ok(Some(ArmDapReport {
+            result: execution,
+            diagnostic,
+        }))
     }
 
     /// Submit exactly one wire batch. A failure receipt describes the completed prefix.
@@ -698,6 +729,28 @@ impl Session {
         }
         let payload = self.dap_batch_payload(capabilities, transport, clock_hz, ops)?;
         self.exchange_dap_batch(&payload, ops)
+    }
+
+    /// Negotiate in-band SWD diagnostics without a second wire operation.
+    pub fn arm_execute_dap_batch_report(
+        &mut self,
+        capabilities: ArmDfpCapabilities,
+        transport: ArmDapBatchTransport,
+        clock_hz: u32,
+        ops: &[ArmDapBatchOp],
+    ) -> Result<ArmDapReport<ArmDapBatchResult>, ProberError> {
+        self.require_initialized()?;
+        if transport == ArmDapBatchTransport::Jtag {
+            self.require_swo_released()?;
+        }
+        let payload = capabilities.encode_batch_report(
+            transport,
+            clock_hz,
+            ops,
+            self.transport.max_payload(),
+        )?;
+        let reply = self.transport.exchange(TUNNEL_ARM, &payload)?;
+        capabilities.decode_batch_report(transport, &reply, ops)
     }
 
     fn exchange_dap_batch(
@@ -895,6 +948,10 @@ fn swd_check_respects_wire_limits_and_validates_every_reply() {
     items[64].value += 2;
     assert!(check.report(&items, 2).is_err());
 }
+
+#[path = "arm_diagnostic.rs"]
+mod diagnostic;
+pub use diagnostic::{ArmDapCleanup, ArmDapDiagnostic, ArmDapReport, ArmDapStage};
 
 fn decode_receipt(
     response: &[u8],
