@@ -4,7 +4,7 @@ use std::path::Path;
 
 use object::read::elf::{ElfFile32, FileHeader, ProgramHeader};
 
-use super::{types::read_file, Range};
+use super::{types::read_input, Range};
 
 pub const EM_RISCV: u16 = object::elf::EM_RISCV;
 
@@ -54,11 +54,14 @@ fn load_with_limit(
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let bytes = if extension == "bin" && binary_limit != 0 {
-        read_file(path, binary_limit)?
-    } else {
-        std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?
-    };
+    let mut limit = u64::MAX;
+    if extension == "bin" {
+        limit = ((1u64 << 32) - u64::from(address)).min(u64::from(u32::MAX));
+        if binary_limit != 0 {
+            limit = limit.min(binary_limit as u64);
+        }
+    }
+    let bytes = read_input(path, limit)?;
     let mut pieces = Vec::new();
     match extension.as_str() {
         "bin" if !bytes.is_empty() => pieces.push(Segment {
@@ -159,4 +162,20 @@ fn push(out: &mut Vec<Segment>, start: u32, bytes: &[u8]) -> Result<(), String> 
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+
+    #[test]
+    fn binary_respects_both_bank_and_address_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.bin");
+        std::fs::write(&file, [1, 2]).unwrap();
+        assert!(load(&file, u32::MAX - 1, 2).is_ok());
+        assert!(load(&file, u32::MAX, 0).is_err());
+        assert!(load(&file, 0, 1).is_err());
+        assert!(load(dir.path(), 0, 0).unwrap_err().contains("regular file"));
+    }
 }

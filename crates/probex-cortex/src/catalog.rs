@@ -33,7 +33,7 @@ pub use crate::types::{Bank, DfpFlashBlock, DfpFlashRegion};
 use crate::types::{FlashOwnership, Origin, Source};
 
 fn read_local(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
+    crate::types::read_input(path, u64::MAX)
 }
 
 #[cfg(feature = "bundled-catalog")]

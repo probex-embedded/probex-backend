@@ -5,6 +5,29 @@ use serde::{Deserialize, Serialize};
 
 pub use probex_core::util::read_bounded_file as read_file;
 
+/// Bound the read by the file observed at admission, even if it later grows.
+pub(crate) fn read_input(path: &std::path::Path, limit: u64) -> Result<Vec<u8>, String> {
+    let meta = path
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{}: expected a regular file", path.display()));
+    }
+    let size = meta.len();
+    let maximum = limit.min(isize::MAX as u64);
+    if size > maximum {
+        return Err(format!("{}: File exceeds {maximum} bytes", path.display()));
+    }
+    let bytes = read_file(path, size as usize)?;
+    if bytes.len() as u64 != size {
+        return Err(format!(
+            "{}: file length changed during read",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
 /// A 32-bit target address range.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct Range {
