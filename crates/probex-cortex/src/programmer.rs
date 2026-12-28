@@ -1702,12 +1702,52 @@ impl<'a> Arm<'a> {
             .arm_execute_dap_batch(caps, transport, self.clock, ops)
             .map_err(error)?;
         if let Some(failed) = reply.failure {
-            return Err(format!(
-                "DFP batch operation {} failed: {:?}, ACK {:#04x}. {} operations completed.",
+            // A logical MEM-AP operation spans multiple wire accesses. Older
+            // probes leave failed_ack at zero even for a target FAULT.
+            let access = match ops.get(failed.index) {
+                Some(ArmDapBatchOp::ExtendedMemAp {
+                    architecture,
+                    ap,
+                    width,
+                    read,
+                    address,
+                    ..
+                }) => format!(
+                    "ADIv{architecture} AP {ap:#x}, {}{width} at {address:#x}",
+                    if *read { "read" } else { "write" }
+                ),
+                Some(ArmDapBatchOp::MemAp {
+                    ap,
+                    width,
+                    read,
+                    address,
+                    ..
+                }) => format!(
+                    "AP {ap}, {}{width} at {address:#x}",
+                    if *read { "read" } else { "write" }
+                ),
+                _ => String::new(),
+            };
+            let mut message = format!(
+                "DFP batch operation {} failed: {:?}, reported ACK {:#04x}. {} operations completed.",
                 failed.index + 1,
                 failed.status,
                 failed.ack,
                 reply.completed.len()
+            );
+            if !access.is_empty() {
+                message.push_str(&format!(" {access} ({} Hz).", self.clock));
+                if failed.ack == 0 {
+                    message.push_str(" No specific wire ACK can be inferred.");
+                }
+            }
+            return Err(message);
+        }
+        if reply.completed.len() != ops.len() {
+            return Err(format!(
+                "DAP batch returned {} results for {} operations",
+                reply.completed.len(),
+                ops.len()
             ));
         }
         Ok(reply.completed)
@@ -2189,9 +2229,9 @@ impl<'a> Arm<'a> {
         // Bound each batch by the full extended operation's deadline reservation.
         let worst_case_clocks = if matches!(self.link, ArmLink::Jtag { .. }) {
             // Worst case for a 64-bit IR chain with 15 BYPASS bits.
-            27 * (2 * (64 + 7) + 9 * (35 + 15 + 9))
+            30 * (2 * (64 + 7) + 9 * (35 + 15 + 9))
         } else {
-            28 * 512
+            31 * 512
         };
         let max_by_time = (u64::from(caps.max_batch_us) * u64::from(self.clock))
             / (worst_case_clocks * 1_000_000u64);
@@ -2340,11 +2380,11 @@ impl<'a> Arm<'a> {
         if self.ap_view_applied == Some((port, view)) && self.ap_view_saved.is_some() {
             return Ok(());
         }
-        let (original, current) = if let Some((saved_port, csw)) = self.ap_view_saved {
+        let current = if let Some((saved_port, _)) = self.ap_view_saved {
             if saved_port != port {
                 return Err("Cannot switch AP ports while a security view is active".into());
             }
-            (csw, self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?)
+            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?
         } else {
             let idr = self
                 .ap_register(port, AP_IDR, ADIV6_AP_IDR, None)
@@ -2360,41 +2400,35 @@ impl<'a> Arm<'a> {
                 })?;
             self.ap_view_saved = Some((port, csw));
             self.ap_view_control = Some(control);
-            (csw, csw)
+            csw
         };
         let control = self
             .ap_view_control
             .ok_or("AP security view mapping is unavailable")?;
         let desired = control.select(current, view);
-        if desired != current {
-            if let Err(error) = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(desired)) {
-                let restore = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(original));
-                self.ap_view_saved = None;
-                self.ap_view_control = None;
-                return match restore {
-                    Ok(_) => Err(format!("Cannot switch the AP to the {} view: {error}", state_label(state))),
-                    Err(restore) => Err(format!(
-                        "Cannot switch the AP to the {} view: {error}; restoring AP CSW failed: {restore}",
-                        state_label(state)
-                    )),
-                };
+        let setup = (|| {
+            if desired != current {
+                self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(desired))
+                    .map_err(|err| {
+                        format!(
+                            "Cannot switch the AP to the {} view: {err}",
+                            state_label(state)
+                        )
+                    })?;
             }
-        }
-        let readback = self
-            .ap_register(port, AP_CSW, ADIV6_AP_CSW, None)
-            .map_err(|error| format!("Cannot verify the AP security view: {error}"))?;
-        if control.select(readback, view) != readback {
-            let restore = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(original));
-            self.ap_view_saved = None;
-            self.ap_view_control = None;
-            let error = format!(
-                "AP did not accept the {} view (CSW={readback:#010x})",
-                state_label(state)
-            );
-            return match restore {
-                Ok(_) => Err(error),
-                Err(restore) => Err(format!("{error}; restoring AP CSW failed: {restore}")),
-            };
+            let readback = self
+                .ap_register(port, AP_CSW, ADIV6_AP_CSW, None)
+                .map_err(|err| format!("Cannot verify the AP security view: {err}"))?;
+            if control.select(readback, view) != readback {
+                return Err(format!(
+                    "AP did not accept the {} view (CSW={readback:#010x})",
+                    state_label(state)
+                ));
+            }
+            Ok(())
+        })();
+        if setup.is_err() {
+            return combine(setup, self.restore_security_view(), "Restoring AP CSW");
         }
         self.ap_view_applied = Some((port, view));
         Ok(())
@@ -2407,10 +2441,24 @@ impl<'a> Arm<'a> {
             return Ok(());
         };
         self.ap_view_applied = None;
-        self.ap_view_control = None;
-        self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(csw))
-            .map(|_| ())
-            .map_err(|error| format!("Cannot restore AP CSW: {error}"))
+        let control = self
+            .ap_view_control
+            .take()
+            .ok_or("Missing AP security view mapping")?;
+        // Re-select through a completed read first. A failed view switch may
+        // have lost its reply, so neither a blind write nor a retry is safe.
+        let current = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
+        if current != csw {
+            self.ap_register(port, AP_CSW, ADIV6_AP_CSW, Some(csw))
+                .map_err(|error| format!("Cannot restore AP CSW: {error}"))?;
+            let actual = self.ap_register(port, AP_CSW, ADIV6_AP_CSW, None)?;
+            if (actual ^ csw) & (control.non_secure_mask() | 0x37) != 0 {
+                return Err(format!(
+                    "AP CSW restore mismatch: saved {csw:#010x}, got {actual:#010x}"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Re-select the active AP transaction view if the target reset its CSW
@@ -3142,10 +3190,19 @@ impl<'a> Arm<'a> {
         )?;
         let result = self.transfer(true, read, reg & 0xc, value)?;
         // The firmware already completes JTAG APACC. SWD APACC still needs RDBUFF.
-        if matches!(self.link, ArmLink::Jtag { .. }) {
-            return Ok(result);
+        let result = if matches!(self.link, ArmLink::Jtag { .. }) {
+            result
+        } else {
+            self.transfer(false, true, 12, 0)?
+        };
+        // SELECT above also selected DP bank zero. Never read CTRL/STAT
+        // before draining the AP operation, including a posted write.
+        let status = self.transfer(false, true, 4, 0)?;
+        if status & 0xb2 != 0 {
+            return Err(format!(
+                "AP {ap} register {reg:#x} sticky CTRL/STAT {status:#010x}"
+            ));
         }
-        let result = self.transfer(false, true, 12, 0)?;
         Ok(if read { result } else { 0 })
     }
 
@@ -3162,15 +3219,44 @@ impl<'a> Arm<'a> {
         let shift = (addr & 3) * 8;
         let mask = u32::MAX >> (32 - bytes * 8);
         let csw = self.ap_access(true, ap, 0, 0)?;
-        self.ap_access(false, ap, 0, (csw & !0x37) | size as u32)?;
-        let transfer = (|| {
-            self.ap_access(false, ap, 4, addr)?;
-            self.ap_access(read, ap, 12, (value & mask) << shift)
-        })();
-        let restore = self.ap_access(false, ap, 0, csw);
-        let data = transfer?;
-        restore?;
-        Ok((data >> shift) & mask)
+        if csw & 0x40 == 0 {
+            return Err(format!("MEM-AP {ap} is disabled"));
+        }
+        let desired = (csw & !0x37) | size as u32;
+        let changed = desired != csw;
+        // An uncertain wire completion is not permission to send a second
+        // write. Only restore after a clean drain, including mode rejection.
+        let uncertain = |err: String| {
+            if changed {
+                format!("{err}. AP {ap} CSW restoration unconfirmed")
+            } else {
+                err
+            }
+        };
+        let selected = if changed {
+            self.ap_access(false, ap, 0, desired).map_err(uncertain)?;
+            self.ap_access(true, ap, 0, 0).map_err(uncertain)?
+        } else {
+            csw
+        };
+        let transfer = if selected & 0x77 != desired & 0x77 {
+            Err(format!(
+                "AP {ap} rejected CSW mode (read back {selected:#010x})"
+            ))
+        } else {
+            self.ap_access(false, ap, 4, addr).map_err(uncertain)?;
+            let data = self
+                .ap_access(read, ap, 12, (value & mask) << shift)
+                .map_err(uncertain)?;
+            Ok((data >> shift) & mask)
+        };
+        if changed {
+            if let Err(err) = self.ap_access(false, ap, 0, csw) {
+                let reason = transfer.err().map(|e| format!("{e}. ")).unwrap_or_default();
+                return Err(format!("{reason}Restoring AP {ap} CSW failed: {err}"));
+            }
+        }
+        transfer
     }
 
     fn dfp_buffer_transfer(
@@ -3777,8 +3863,10 @@ mod tests {
     struct Dap {
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         dp_script: std::collections::VecDeque<(u8, u32, u8)>,
+        csw_script: std::collections::VecDeque<(bool, u32)>,
         apv2_swd_flags: Option<u16>,
         apv2_error: Option<u8>,
+        batch_fault: Option<(u8, u8)>,
         commands: Arc<Mutex<Vec<u8>>>,
         supports_dfp: bool,
         extended_dfp: bool,
@@ -3831,7 +3919,30 @@ mod tests {
                         }
                     }
                 }
+                (3, 0x0b) if !self.csw_script.is_empty() => {
+                    let (read, value) = self.csw_script.pop_front().unwrap();
+                    match request[9] {
+                        6 => assert_eq!(&request[11..15], &[if read { 3 } else { 1 }, 0, 0, 0]),
+                        8 => {
+                            assert_eq!(request[11], u8::from(read));
+                            assert_eq!(request[15..23], (APV2_BASE + ADIV6_AP_CSW).to_le_bytes());
+                        }
+                        _ => panic!("unexpected CSW operation"),
+                    }
+                    if !read {
+                        assert_eq!(&request[request.len() - 4..], &value.to_le_bytes());
+                    }
+                    response.extend([1, 0, 0xff, 0xff, 0, 0, 0, 0, 1, 0, 0, 0]);
+                    response.extend(u64::from(if read { value } else { 0 }).to_le_bytes());
+                }
                 (3, 0x0b) if self.apv2_swd_flags.is_some() => {
+                    if let Some((index, ack)) = self.batch_fault {
+                        assert!(index < request[7]);
+                        response[1] = 0x08;
+                        response.extend([index, 0, index, 0, ack, 0, 0, 0]);
+                        response.resize(10 + usize::from(index) * 12, 0);
+                        return Ok(response);
+                    }
                     response.extend([request[7], 0, 0xff, 0xff, 0, 0, 0, 0]);
                     for op in request[9..].chunks_exact(30) {
                         assert_eq!(op[..3], [9, 28, 6]);
@@ -3878,6 +3989,7 @@ mod tests {
                         response.extend([1, 0, 0, 0]);
                         response.extend(0x0477_0031u32.to_le_bytes());
                     }
+                    6 => response.extend([1, 0, 0, 0, 0, 0, 0, 0]),
                     flags => panic!("unexpected JTAG DAP transfer flags {flags}"),
                 },
                 (3, 2) if !self.dp_script.is_empty() => {
@@ -4314,6 +4426,113 @@ mod tests {
         }
     }
 
+    #[test]
+    fn security_view_restore_reselects_verifies_and_consumes_ownership_once() {
+        for port in [ApPort::V1(0), ApPort::V2(APV2_BASE)] {
+            for actual in [0x52, 0x4000_0052] {
+                let dap = Dap {
+                    csw_script: [(true, 0x4000_0052), (false, 0x52), (true, actual)].into(),
+                    ..Default::default()
+                };
+                let log = dap.commands.clone();
+                let mut arm = test_arm(dap);
+                arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+                arm.ap_view_saved = Some((port, 0x52));
+                arm.ap_view_control = Some(ApViewControl::HnonsecBit30);
+                let result = arm.restore_security_view();
+                assert_eq!(result.is_ok(), actual == 0x52, "{result:?}");
+                arm.restore_security_view().unwrap();
+                assert_eq!(log.lock().unwrap().len(), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_mem_drains_each_swd_access_and_never_replays_on_failure() {
+        let steps = [
+            (8, 0, 1),
+            (3, 0xdead, 1),
+            (14, 0x52, 1),
+            (6, 0, 1),
+            (8, 0, 1),
+            (1, 0x42, 1),
+            (14, 0, 1),
+            (6, 0, 1),
+            (8, 0, 1),
+            (3, 0, 1),
+            (14, 0x42, 1),
+            (6, 0, 1),
+            (8, 0, 1),
+            (5, 0x1000, 1),
+            (14, 0, 1),
+            (6, 0, 1),
+            (8, 0, 1),
+            (15, 0xdead, 1),
+            (14, 0x1234, 1),
+            (6, 0, 1),
+            (8, 0, 1),
+            (1, 0x52, 1),
+            (14, 0, 1),
+            (6, 0, 1),
+        ];
+        for n in 0..=steps.len() {
+            let mut script = steps;
+            if n < steps.len() {
+                script[n].2 = 7;
+            }
+            let dap = Dap {
+                dp_script: script.into(),
+                ..Default::default()
+            };
+            let log = dap.commands.clone();
+            let result = test_arm(dap).dfp_memory(8, 0, 0x1000, 0);
+            assert_eq!(log.lock().unwrap().len(), (n + 1).min(steps.len()));
+            if n == steps.len() {
+                assert_eq!(result.unwrap(), 0x1234);
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_mem_rejection_restores_once_and_reports_both_errors() {
+        let dap = Dap {
+            dp_script: [
+                (8, 0, 1),
+                (3, 0, 1),
+                (14, 0x52, 1),
+                (6, 0, 1),
+                (8, 0, 1),
+                (1, 0x42, 1),
+                (14, 0, 1),
+                (6, 0, 1),
+                (8, 0, 1),
+                (3, 0, 1),
+                (14, 0x52, 1),
+                (6, 0, 1),
+                (8, 0, 1),
+                (1, 0x52, 1),
+                (14, 0, 1),
+                (6, 32, 1),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let err = test_arm(dap).dfp_memory(9, 0, 0x1000, 1).unwrap_err();
+        assert!(err.contains("rejected") && err.contains("sticky"), "{err}");
+    }
+
+    #[test]
+    fn jtag_legacy_ap_uses_completed_value_without_swd_drain() {
+        let mut arm = test_arm(Dap {
+            dp_script: [(8, 0, 1), (3, 0x42, 1), (6, 0, 1)].into(),
+            ..Default::default()
+        });
+        arm.link = ArmLink::Jtag { bypass_ir_bits: 18 };
+        assert_eq!(arm.ap_access(true, 0, 0, 0).unwrap(), 0x42);
+    }
+
     fn test_arm(dap: Dap) -> Arm<'static> {
         let mut session = Session::new(Box::new(dap));
         session.init().unwrap();
@@ -4427,13 +4646,49 @@ mod tests {
     }
 
     #[test]
-    fn apv2_adapter_without_block_read_uses_existing_batch_method() {
+    fn extended_memory_fault_reports_exact_access_without_replaying() {
+        for (index, ack, read, start, access) in [
+            (0, 0, true, 0x1000_0000, "read32 at 0x10000000"),
+            (1, 4, false, 0x1000_0000, "write32 at 0x10000004"),
+            (3, 5, true, 0x1000_0600, "read32 at 0x1000060c"),
+            (9, 7, true, 0x1000_0640, "read32 at 0x10000664"),
+        ] {
+            let dap = Dap {
+                apv2_swd_flags: Some(0x8800),
+                batch_fault: Some((index, ack)),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.clock = 20_000_000;
+            arm.dfp_ports.apv2 = Some(APV2_BASE);
+            let mut data = [0x55; 64];
+            let error = arm.debug_memory(start, &mut data, read).unwrap_err();
+            assert!(
+                error.contains(&format!("ADIv6 AP {APV2_BASE:#x}")),
+                "{error}"
+            );
+            assert!(error.contains(access), "{error}");
+            assert!(error.contains("20000000 Hz"));
+            assert!(error.contains(&format!("ACK {ack:#04x}")));
+            assert_eq!(error.contains("No specific wire ACK"), ack == 0);
+            assert_eq!(data, [0x55; 64]);
+            assert_eq!(*commands.lock().unwrap(), [0x0a, 0x0b]);
+        }
+    }
+
+    #[test]
+    fn apv2_adapter_without_block_read_rejects_incomplete_batch() {
         let mut wire = MockCortexWire::default();
         {
             let mut arm = Arm::from_session(&mut wire, 4_000_000, ArmLink::Swd, 0, None);
             arm.dfp_ports.apv2 = Some(APV2_BASE);
             arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x8800, 0));
-            arm.debug_memory(0x2000_0000, &mut [0; 8], true).unwrap();
+            // MockCortexWire supplies an empty completion list.
+            let mut bytes = [0x55; 8];
+            let error = arm.debug_memory(0x2000_0000, &mut bytes, true).unwrap_err();
+            assert!(error.contains("0 results for 2 operations"));
+            assert_eq!(bytes, [0x55; 8]);
         }
         assert_eq!(wire.calls, ["arm_execute_dap_batch"]);
     }
@@ -4640,7 +4895,7 @@ mod tests {
         );
         arm.disconnect(Some(&script), &mut globals, &mut |_| {}, Ok(()))
             .unwrap();
-        assert_eq!(*commands.lock().unwrap(), [0x0a, 0x0b, 0x06, 0x0b, 2, 2]);
+        assert_eq!(*commands.lock().unwrap(), [0x0a, 0x0b, 0x06, 0x0b, 2, 2, 2]);
     }
 
     #[cfg(feature = "catalog")]

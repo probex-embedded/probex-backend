@@ -438,8 +438,8 @@ fn swd_clocks(op: ArmDapBatchOp) -> u64 {
             wake_from_dormant, ..
         } => return 6 * 512 + 128 + 512 * u64::from(wake_from_dormant),
         AccessPortV2 { .. } => 11,
-        ExtendedMemAp { .. } => 28,
-        MemAp { ignore_fault, .. } => 13 + 5 * u64::from(ignore_fault) + 16, // allow TAR high cleanup
+        ExtendedMemAp { .. } => 31,
+        MemAp { ignore_fault, .. } => 16 + 5 * u64::from(ignore_fault) + 16, // allow TAR high cleanup
     };
     units * 512
 }
@@ -933,7 +933,11 @@ fn decode_batch(response: &[u8], ops: &[ArmDapBatchOp]) -> Result<ArmDapBatchRes
                 && status == FirmwareStatus::IoFault
                 && item[0] == 4
                 && value == 0;
-            if item[2..4] != [0, 0] || (status != FirmwareStatus::Ok && !ignored_fault) {
+            // Logical MEM operations and older firmware use zero when no
+            // per-item ACK is provided. WAIT/FAULT cannot be successes.
+            if item[2..4] != [0, 0]
+                || (!ignored_fault && (status != FirmwareStatus::Ok || item[0] > 1))
+            {
                 return Err(invalid());
             }
             Ok(ArmDapBatchItem {
@@ -1032,6 +1036,26 @@ mod tests {
             (1, FirmwareStatus::Busy, 2)
         );
         assert!(decode_batch(&reply[..reply.len() - 1], &ops).is_err());
+    }
+
+    #[test]
+    fn extended_read_budget_and_success_receipts_include_completion() {
+        let op = ArmDapBatchOp::ExtendedMemAp {
+            architecture: 6,
+            ap: 0x1000,
+            address: 0,
+            width: 64,
+            read: true,
+            value: 0,
+        };
+        assert_eq!(swd_clocks(op), 31 * 512);
+        let mut reply = [
+            0x0b, 0, 1, 0, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        for ack in [0, 1, 2, 4, 5, 7] {
+            reply[10] = ack;
+            assert_eq!(decode_batch(&reply, &[op]).is_ok(), ack <= 1);
+        }
     }
 
     #[test]
