@@ -14,8 +14,8 @@ use crate::protocol::TUNNEL_ARM;
 mod batch;
 pub use batch::{
     ArmDapBatchExecution, ArmDapBatchExecutionFailure, ArmDapBatchFailure, ArmDapBatchItem,
-    ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDfpCapabilities,
-    ArmSwjPinCapabilities, SwdCheck,
+    ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDapCleanup, ArmDapDiagnostic,
+    ArmDapReport, ArmDapStage, ArmDfpCapabilities, ArmSwjPinCapabilities, SwdCheck,
 };
 
 const ARM_OP_PROBE_SWD: u8 = 0x01;

@@ -1713,10 +1713,11 @@ impl<'a> Arm<'a> {
         }
         let caps = self.dfp_capabilities()?;
         let transport = self.link.batch_transport();
-        let reply = self
+        let report = self
             .wire
-            .arm_execute_dap_batch(caps, transport, self.clock, ops)
+            .arm_execute_dap_batch_report(caps, transport, self.clock, ops)
             .map_err(error)?;
+        let reply = report.result;
         if let Some(failed) = reply.failure {
             // A logical MEM-AP operation spans multiple wire accesses. Older
             // probes leave failed_ack at zero even for a target FAULT.
@@ -1742,6 +1743,19 @@ impl<'a> Arm<'a> {
                     "AP {ap}, {}{width} at {address:#x}",
                     if *read { "read" } else { "write" }
                 ),
+                Some(ArmDapBatchOp::Register {
+                    ap, offset, read, ..
+                }) => {
+                    let port = ap.map_or_else(|| "DP".to_owned(), |n| format!("AP {n}"));
+                    format!(
+                        "{port} {} register {offset:#04x}",
+                        if *read { "read" } else { "write" }
+                    )
+                }
+                Some(ArmDapBatchOp::AccessPortV2 { address, read, .. }) => format!(
+                    "APv2 {} register {address:#x}",
+                    if *read { "read" } else { "write" }
+                ),
                 _ => String::new(),
             };
             let mut message = format!(
@@ -1753,9 +1767,13 @@ impl<'a> Arm<'a> {
             );
             if !access.is_empty() {
                 message.push_str(&format!(" {access} ({} Hz).", self.clock));
-                if failed.ack == 0 {
+                if failed.ack == 0 && report.diagnostic.is_none() {
                     message.push_str(" No specific wire ACK can be inferred.");
                 }
+            }
+            if let Some(diag) = report.diagnostic {
+                // The probe has handled this transfer. Do not issue a second abort.
+                return Err(format!("{message} {diag}"));
             }
             // Older probes can return a terminal WAIT with an AP transfer
             // still pending. There is no abort receipt in the v1 protocol.
@@ -3891,6 +3909,7 @@ mod tests {
     struct Dap {
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
+        batch_diag: Option<[u8; 12]>,
         dp_script: std::collections::VecDeque<(u8, u32, u8)>,
         csw_script: std::collections::VecDeque<(bool, u32)>,
         apv2_swd_flags: Option<u16>,
@@ -3952,6 +3971,11 @@ mod tests {
                     let (status, ack) = self.batch_rejection.take().unwrap();
                     response[1] = status;
                     response.extend([0, 0, 0, 0, ack, 0, 0, 0]);
+                    if let Some(diag) = self.batch_diag.take() {
+                        assert_eq!(request[6], 0x80);
+                        response[7] = 1;
+                        response.extend(diag);
+                    }
                 }
                 (3, 0x0b) if !self.csw_script.is_empty() => {
                     let (read, value) = self.csw_script.pop_front().unwrap();
@@ -4457,6 +4481,25 @@ mod tests {
             arm.link = link;
             assert!(arm.write_chunks(0x2000_0000, &[0; 4], loader).is_err());
             assert_eq!(*calls.lock().unwrap(), [4]);
+        }
+    }
+
+    #[test]
+    fn diagnosed_wait_never_duplicates_probe_cleanup() {
+        for port in [ApPort::V1(2), ApPort::V2(APV2_BASE)] {
+            let dap = Dap {
+                batch_rejection: Some((4, 2)),
+                batch_diag: Some([1, 0x5b, 14, 2, 7, 4, 4, 2, 255, 0, 0, 0]),
+                ..Default::default()
+            };
+            let commands = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+            let err = arm.view_register(port.idr().unwrap()).unwrap_err();
+            for detail in ["RDBUFF after IDR", "WAIT retries 7", "DAPABORT Busy"] {
+                assert!(err.contains(detail), "{err}");
+            }
+            assert_eq!(*commands.lock().unwrap(), [11]);
         }
     }
 
