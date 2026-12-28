@@ -226,8 +226,7 @@ impl Arm<'_> {
     }
 
     pub(super) fn halt_for_download(&mut self) -> Result<(), String> {
-        // Fixed ROM services manage their own AP switch and secondary reset.
-        if self.download.is_none() || self.memory_ap.is_some() {
+        if self.download.is_none() {
             return self.halt();
         }
         let Some(previous) = self.stop_running()? else {
@@ -238,6 +237,14 @@ impl Arm<'_> {
             d.running = Some((port, previous));
         }
         Ok(())
+    }
+
+    // A reset can replace the execution context even if its receipt is lost.
+    // Keep tracking Flash mutation separately for backup and peer cleanup.
+    pub(super) fn relinquish_download_stop(&mut self) {
+        if let Some(download) = &mut self.download {
+            download.running = None;
+        }
     }
 
     pub(super) fn begin_flash_mutation(&mut self) {

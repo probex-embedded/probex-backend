@@ -919,6 +919,8 @@ impl<'a> Arm<'a> {
                 "Stopping PSoC 6 at its boot entry for Flash programming".into(),
             ));
             if script.is_some_and(|script| script.has("ResetTarget")) {
+                self.check_cancel()?;
+                self.relinquish_download_stop();
                 self.hook(script, "ResetTarget", globals, report)?;
                 self.halt()?;
             } else {
@@ -1304,6 +1306,7 @@ impl<'a> Arm<'a> {
         timeout: Duration,
         goal: ResetGoal,
     ) -> Result<u32, String> {
+        self.relinquish_download_stop();
         // SYSRESETREQ can interrupt the following RDBUFF. Never repeat the write.
         let mut last_error = self.write_word(AIRCR, 0x05fa_0004).err();
         let deadline = Instant::now() + timeout;
@@ -1369,6 +1372,7 @@ impl<'a> Arm<'a> {
     }
 
     fn reset_psoc6_for_flash(&mut self, loader: &Loader) -> Result<(), String> {
+        self.check_cancel()?;
         self.check_reset_idle()?;
         let vectors = self.word(PSOC6_CM0_BOOT_VECTOR)? & !0xff;
         let flash_address =
@@ -2059,6 +2063,7 @@ impl<'a> Arm<'a> {
 
     fn reset(&mut self, op: ArmNresetOp) -> Result<bool, String> {
         if op == ArmNresetOp::Assert {
+            self.relinquish_download_stop();
             // The pin may be low even if the receipt is lost.
             self.reset_asserted = true;
         }
@@ -5601,6 +5606,31 @@ mod tests {
             assert!(arm.word(DHCSR).is_err());
             let expected: &[u8] = if status == 0 { &[10, 3] } else { &[10, 3, 1] };
             assert_eq!(*commands.lock().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn separate_memory_ap_preserves_executor_until_reset_attempt() {
+        for reset in [false, true] {
+            let mut arm = test_arm(Dap {
+                download_status: Some(0x0010_0000),
+                ..Default::default()
+            });
+            arm.ap = 1;
+            arm.memory_ap = Some(0);
+            arm.download = Some(Default::default());
+            arm.halt_for_download().unwrap();
+            if reset {
+                arm.relinquish_download_stop();
+            }
+            assert_eq!(
+                arm.finish_download(Err("cancel".into())).unwrap_err(),
+                "cancel"
+            );
+            assert_eq!(
+                arm.word(DHCSR).unwrap(),
+                if reset { 0x0013_0003 } else { 0x0010_0000 }
+            );
         }
     }
 
