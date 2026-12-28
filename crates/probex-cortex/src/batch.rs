@@ -60,6 +60,15 @@ pub(super) enum Operation<'a> {
     Sequence(&'a DfpFlashRegion, Vec<dfp_flash::Sector>),
 }
 
+impl Operation<'_> {
+    fn bus(&self) -> Option<crate::flm::BusSession> {
+        match self {
+            Self::Flm(loader, _) => loader.session,
+            Self::Sequence(..) => None,
+        }
+    }
+}
+
 struct Task<'a> {
     image: Cow<'a, [Segment]>,
     settings: Settings,
@@ -200,6 +209,12 @@ pub fn prepare<'a>(
             operation,
         });
     }
+    if tasks
+        .windows(2)
+        .any(|pair| pair[0].operation.bus() != pair[1].operation.bus())
+    {
+        return Err("Flash regions require different executor or peer routes".into());
+    }
     tasks.sort_by_key(|task| match &task.operation {
         Operation::Flm(_, plan) => plan.sectors[0].start,
         Operation::Sequence(_, sectors) => sectors[0].region.start,
@@ -243,17 +258,19 @@ impl<'a> Prepared<'a> {
             memory_ap,
         );
         arm.set_cancel_check(cancel);
+        arm.download = Some(Default::default());
         arm.set_dfp_inputs(settings.dfp_inputs.clone());
         let mut globals = None;
         let script = settings.script.as_ref();
         let result = (|| {
             let dpidr = arm.attach(script, &mut globals, &mut report)?;
-            arm.check_debug_authentication(settings.security_state)?;
+
             if let Some(audit) = secure_debug_audit(settings.security_state, script) {
                 report(Progress::Message(audit));
             }
             self.program_attached(&mut arm, dpidr, &mut globals, &mut report)
         })();
+        let result = arm.finish_download(result);
         arm.disconnect(script, &mut globals, &mut report, result)
     }
 
@@ -292,7 +309,7 @@ impl<'a> Prepared<'a> {
                 ),
             };
         }
-        arm.apply_security_view(settings.security_state, &settings.core)?;
+        arm.prepare_download_route(dpidr, first.operation.bus(), settings)?;
         arm.check_core(&settings.core)?;
         for task in &self.tasks {
             if let Operation::Flm(loader, plan) = &task.operation {
@@ -300,49 +317,51 @@ impl<'a> Prepared<'a> {
                 arm.check_device_id(plan)?;
             }
         }
-        arm.halt()?;
+        arm.halt_for_download()?;
         arm.hook(script, "AfterHalt", globals, report)?;
-        arm.dfp_algorithm = None;
-        arm.hook(script, "HandleBeforeFlashProg", globals, report)?;
-        let outcome = self.tasks.iter().enumerate().try_for_each(|(index, task)| {
-            report(Progress::Message(format!(
-                "Flash region {}/{}",
-                index + 1,
-                self.tasks.len()
-            )));
-            arm.check_cancel()?;
-            arm.dfp_algorithm = None;
-            match &task.operation {
-                Operation::Flm(loader, plan) => arm.program_flm_work(
-                    loader,
-                    plan,
-                    &task.image,
-                    &task.settings,
-                    FlashHooks {
-                        script,
+        arm.with_download_session(script, globals, report, |arm, globals, report| {
+            self.tasks.iter().enumerate().try_for_each(|(index, task)| {
+                report(Progress::Message(format!(
+                    "Flash region {}/{}",
+                    index + 1,
+                    self.tasks.len()
+                )));
+                arm.check_cancel()?;
+                arm.dfp_algorithm = None;
+                match &task.operation {
+                    Operation::Flm(loader, plan) => arm.program_flm_work(
+                        loader,
+                        plan,
+                        &task.image,
+                        &task.settings,
+                        FlashHooks {
+                            script,
+                            globals,
+                            report,
+                        },
+                    ),
+                    Operation::Sequence(flash, sectors) => dfp_flash::execute(
+                        arm,
+                        flash,
+                        &task.image,
+                        sectors,
+                        &task.settings,
                         globals,
                         report,
-                    },
-                ),
-                Operation::Sequence(flash, sectors) => dfp_flash::execute(
-                    arm,
-                    flash,
-                    &task.image,
-                    sectors,
-                    &task.settings,
-                    globals,
-                    report,
-                ),
-            }.map_err(|error| {
-                let start = match &task.operation {
-                    Operation::Flm(_, p) => p.sectors[0].start,
-                    Operation::Sequence(_, sectors) => sectors[0].region.start,
-                };
-                format!("Flash region {}/{} at {start:#010x} failed ({index} prior regions completed): {error}", index+1, self.tasks.len())
+                    ),
+                }
+                .map_err(|error| {
+                    let start = match &task.operation {
+                        Operation::Flm(_, p) => p.sectors[0].start,
+                        Operation::Sequence(_, sectors) => sectors[0].region.start,
+                    };
+                    format!(
+                        "Flash region {}/{} at {start:#010x} failed ({index} prior regions completed): {error}",
+                        index + 1,
+                        self.tasks.len()
+                    )
+                })
             })
-        });
-        let after = arm.hook(script, "HandleAfterFlashProg", globals, report);
-        arm.dfp_algorithm = None;
-        combine(outcome, after, "HandleAfterFlashProg")
+        })
     }
 }

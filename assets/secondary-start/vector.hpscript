@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+int CheckBootVector(U64 vector) {
+    U64 sp = PROBEX_MEM_ReadU32(vector);
+    U64 pc = PROBEX_MEM_ReadU32(vector + 4);
+    if (sp == 0 || (sp & 3) != 0) return -1;
+    if ((pc & 1) == 0 || pc == 1 || pc == 0xFFFFFFFFULL) return -1;
+    return 0;
+}

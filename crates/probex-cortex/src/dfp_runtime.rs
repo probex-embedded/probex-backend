@@ -41,6 +41,7 @@ pub(super) fn run<'wire, 'host>(
         interaction_time: Duration::ZERO,
         batch: None,
         batch_port: None,
+        posted_drains: Vec::new(),
         batch_values: Vec::new(),
     };
     let result = match script.program.run_with_state(name, &[], &mut host, globals) {
@@ -63,6 +64,7 @@ struct ScriptHost<'wire, 'host> {
     report: &'host mut dyn FnMut(Progress),
     batch: Option<Vec<ArmDapBatchOp>>,
     batch_port: Option<u32>,
+    posted_drains: Vec<usize>,
     batch_values: Vec<ArmDapBatchItem>,
 }
 
@@ -384,12 +386,16 @@ impl ScriptHost<'_, '_> {
                     value,
                 })?;
                 if ap.is_some() {
-                    return self.wire_op(ArmDapBatchOp::Transfer {
+                    let drain = self.wire_op(ArmDapBatchOp::Transfer {
                         ap: false,
                         read: true,
                         offset: 12,
                         value: 0,
-                    });
+                    })?;
+                    // A script can also request a raw DP read at the same address.
+                    // Only the synthetic completion belongs to this AP operation.
+                    self.posted_drains.push(drain as usize);
+                    return Ok(drain);
                 }
                 return Ok(result);
             }
@@ -669,6 +675,7 @@ impl Host for ScriptHost<'_, '_> {
                 self.batch = Some(Vec::new());
                 self.batch_port = None;
                 self.batch_values.clear();
+                self.posted_drains.clear();
                 return Ok(0);
             }
             ("PROBEX_DFP_BatchEnd", []) => {
@@ -693,7 +700,10 @@ impl Host for ScriptHost<'_, '_> {
                     }
                     self.arm.select_dfp_port(dp)?;
                 }
-                self.batch_values = self.arm.dfp_batch(&ops)?;
+                if !ops.is_empty() {
+                    self.arm.require_dap()?;
+                    self.batch_values = self.arm.exchange_batch(&ops, &self.posted_drains)?;
+                }
                 return Ok(0);
             }
             ("PROBEX_DFP_BatchValue", [ticket]) if self.batch.is_none() => {

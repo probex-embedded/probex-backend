@@ -7,7 +7,7 @@ use object::{
 use super::Range;
 
 /// Validated catalog routing for loaders that need exclusive bus access.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BusSession {
     pub dp: u32,
     pub ap: u8,

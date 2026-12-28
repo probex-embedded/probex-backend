@@ -14,8 +14,8 @@ use crate::protocol::TUNNEL_ARM;
 mod batch;
 pub use batch::{
     ArmDapBatchExecution, ArmDapBatchExecutionFailure, ArmDapBatchFailure, ArmDapBatchItem,
-    ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDfpCapabilities,
-    ArmSwjPinCapabilities, SwdCheck,
+    ArmDapBatchOp, ArmDapBatchResult, ArmDapBatchTransport, ArmDapCleanup, ArmDapDiagnostic,
+    ArmDapRecovery, ArmDapReport, ArmDapStage, ArmDfpCapabilities, ArmSwjPinCapabilities, SwdCheck,
 };
 
 const ARM_OP_PROBE_SWD: u8 = 0x01;
@@ -754,6 +754,26 @@ impl Session {
             | (reg_addr_bits & 0x0c)
             | (u8::from(check_overrun) << 4)
             | (u8::from(line_reset) << 5);
+        self.exchange_transfer(clock_hz, flags, write_data, false)
+    }
+
+    pub(crate) fn swd_posted_result(
+        &mut self,
+        clock_hz: u32,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        self.require_initialized()?;
+        // DP read, address 0xC. Only this managed drain needs the typed WAIT.
+        self.exchange_transfer(clock_hz, 0x0e, 0, true)
+    }
+
+    fn exchange_transfer(
+        &mut self,
+        clock_hz: u32,
+        flags: u8,
+        write_data: u32,
+        posted: bool,
+    ) -> Result<ArmDapTransferResult, ProberError> {
+        let read = flags & 2 != 0;
         let mut payload = Vec::with_capacity(if read { 9 } else { 13 });
         payload.push(ARM_OP_TRANSFER_SWD);
         payload.extend_from_slice(&clock_hz.to_le_bytes());
@@ -772,6 +792,9 @@ impl Session {
             return Err(ProberError::Protocol(
                 "Unexpected ARM response opcode".into(),
             ));
+        }
+        if posted && response[1] == FirmwareStatus::Busy as u8 && response[2..] == [2, 0, 0, 0] {
+            return Ok(ArmDapTransferResult { ack: 2, data: None });
         }
         if response[1] != 0 {
             let ack_suffix = response
@@ -1853,6 +1876,35 @@ mod tests {
                     Err(ProberError::Protocol(_))
                 ));
             }
+        }
+    }
+
+    #[test]
+    fn only_an_owned_drain_exposes_a_confirmed_terminal_wait() {
+        let busy = FirmwareStatus::Busy as u8;
+        let wait = vec![ARM_OP_TRANSFER_SWD, busy, 2, 0, 0, 0];
+        let mut s = swo_session(vec![wait.clone(), wait]);
+        assert!(matches!(
+            s.arm_dap_transfer(1_000_000, false, true, 12, false, false, 0),
+            Err(ProberError::FirmwareError { .. })
+        ));
+        let result = s.swd_posted_result(1_000_000).unwrap();
+        assert_eq!((result.ack, result.data), (2, None));
+        for reply in [
+            vec![ARM_OP_TRANSFER_SWD, busy, 2],
+            vec![ARM_OP_TRANSFER_SWD, busy, 0, 0, 0, 0],
+            vec![
+                ARM_OP_TRANSFER_SWD,
+                FirmwareStatus::IoFault as u8,
+                2,
+                0,
+                0,
+                0,
+            ],
+        ] {
+            assert!(swo_session(vec![reply])
+                .swd_posted_result(1_000_000)
+                .is_err());
         }
     }
 
