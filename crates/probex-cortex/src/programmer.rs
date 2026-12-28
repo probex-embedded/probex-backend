@@ -755,6 +755,7 @@ pub struct Arm<'a> {
     secure_patch: bool,
     bus: Option<crate::flm::BusSession>,
     dap_uncertain: bool,
+    download_reset: bool,
     download: Option<flash_session::Download>,
     ap_view_saved: Option<SavedView>,
     ap_view_applied: Option<(ApPort, SecurityView)>,
@@ -1418,6 +1419,7 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             dap_uncertain: false,
+            download_reset: false,
             download: None,
             ap_view_saved: None,
             ap_view_applied: None,
@@ -1451,6 +1453,7 @@ impl<'a> Arm<'a> {
             secure_patch: false,
             bus: None,
             dap_uncertain: false,
+            download_reset: false,
             download: None,
             ap_view_saved: None,
             ap_view_applied: None,
@@ -1706,7 +1709,7 @@ impl<'a> Arm<'a> {
         report: &mut dyn FnMut(Progress),
         result: Result<(), String>,
     ) -> Result<(), String> {
-        let disconnect = if self.dap_uncertain {
+        let disconnect = if self.dap_uncertain || self.download_reset {
             Ok(())
         } else {
             self.hook(script, "OnDisconnectTarget", globals, report)
@@ -1774,6 +1777,9 @@ impl<'a> Arm<'a> {
     // A new owner must establish a fresh route after a lost receipt.
     // Reset-pin release and transport release remain available.
     fn require_dap(&self) -> Result<(), String> {
+        if self.download_reset {
+            return Err("Core reset during download; reattach before further target access".into());
+        }
         if self.dap_uncertain {
             return Err("DAP outcome unknown; reattach before further AP access".into());
         }
@@ -1806,6 +1812,10 @@ impl<'a> Arm<'a> {
             return Ok(Vec::new());
         }
         self.require_dap()?;
+        self.exchange_batch(ops)
+    }
+
+    fn exchange_batch(&mut self, ops: &[ArmDapBatchOp]) -> Result<Vec<ArmDapBatchItem>, String> {
         let caps = self.dfp_capabilities()?;
         let transport = self.link.batch_transport();
         let report = self
@@ -1998,17 +2008,21 @@ impl<'a> Arm<'a> {
     }
 
     pub fn halt(&mut self) -> Result<(), String> {
+        self.halt_status().map(|_| ())
+    }
+
+    fn halt_status(&mut self) -> Result<u32, String> {
         self.require_dap()?;
         if self.dfp_ports.apv2.is_some() {
-            if self.apv2_core(Apv2Action::Halt)?.is_some() {
-                return Ok(());
+            if let Some(stop) = self.apv2_core(Apv2Action::Halt)? {
+                return Ok(stop.core.dhcsr);
             }
             self.write_word(DHCSR, 0xa05f_0003)?;
             return self.wait_core(1 << 17);
         };
         self.wire
             .arm_core_halt(self.clock, self.ap)
-            .map(|_| ())
+            .map(|s| s.dhcsr)
             .map_err(|e| self.wire_error(e))
     }
 
@@ -2331,11 +2345,12 @@ impl<'a> Arm<'a> {
         Ok(())
     }
 
-    fn wait_core(&mut self, flags: u32) -> Result<(), String> {
+    fn wait_core(&mut self, flags: u32) -> Result<u32, String> {
         let deadline = Instant::now() + Duration::from_millis(200);
         loop {
-            if self.word(DHCSR)? & flags == flags {
-                return Ok(());
+            let status = self.word(DHCSR)?;
+            if status & flags == flags {
+                return Ok(status);
             }
             if Instant::now() >= deadline {
                 return Err("Timed out waiting for Cortex core debug status".into());
@@ -2605,14 +2620,30 @@ impl<'a> Arm<'a> {
     fn restore_security_view(&mut self) -> Result<(), String> {
         self.ap_view_applied = None;
         if let Some(saved) = self.ap_view_saved.take() {
-            if self.dap_uncertain {
-                return Err("AP state unknown; CSW not restored, reattach required".into());
-            }
-            self.require_dap()?;
-            self.select_dfp_port(self.dfp_ports.default)?;
-            saved.restore(&mut |op| self.view_register(op))?;
+            self.restore_port(saved)?;
         }
         Ok(())
+    }
+
+    // A confirmed CPU reset invalidates target work, but is not loss of
+    // the DAP receipt. Permit only the captured AP's masked CSW cleanup,
+    // without switching DPs, re-running scripts or resuming a core.
+    fn restore_port(&mut self, saved: SavedView) -> Result<(), String> {
+        if self.dap_uncertain {
+            return Err("AP state unknown; CSW not restored, reattach required".into());
+        }
+        if self.download_reset {
+            if self
+                .dfp_ports
+                .active
+                .is_some_and(|dp| dp != self.dfp_ports.default)
+            {
+                return Err("Cannot restore AP on a different DP after reset".into());
+            }
+            return saved.restore(&mut |op| register_result(&self.exchange_batch(&[op])?));
+        }
+        self.select_dfp_port(self.dfp_ports.default)?;
+        saved.restore(&mut |op| self.view_register(op))
     }
 
     fn refresh_security_view(&mut self) -> Result<(), String> {
@@ -4037,6 +4068,7 @@ mod tests {
     struct Dap {
         download_status: Option<u32>,
         stop_reason: u32,
+        stale_reason: u32,
         reset_after_halt: bool,
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
@@ -4159,10 +4191,17 @@ mod tests {
                     if request[0] == 3 {
                         let word = match address {
                             DHCSR => self.download_status.unwrap(),
+                            DFSR if self.download_status.unwrap() & S_HALT == 0 => {
+                                self.stale_reason
+                            }
                             DFSR => self.stop_reason,
                             _ => panic!("unexpected core read"),
                         };
                         response.extend(word.to_le_bytes());
+                    } else if address == DFSR {
+                        let mask = u32::from_le_bytes(request[13..].try_into().unwrap());
+                        assert_eq!(mask, self.stale_reason & 0x1e);
+                        self.stale_reason &= !mask;
                     } else {
                         assert_eq!(address, DHCSR);
                         self.download_status = Some(
@@ -5105,6 +5144,23 @@ mod tests {
     }
 
     #[test]
+    fn held_reset_is_not_a_running_core_and_never_requests_halt() {
+        let dap = Dap {
+            download_status: Some(S_RESET_ST),
+            ..Default::default()
+        };
+        let log = dap.commands.clone();
+        let mut arm = test_arm(dap);
+        arm.download = Some(Default::default());
+        assert!(arm
+            .halt_for_download()
+            .unwrap_err()
+            .contains("reset already active"));
+        assert!(arm.finish_download(Err("cancel".into())).is_err());
+        assert_eq!(*log.lock().unwrap(), [3, 3]);
+    }
+
+    #[test]
     fn observed_reset_invalidates_download_and_blocks_further_access() {
         let dap = Dap {
             download_status: Some(0x0010_0001),
@@ -5120,6 +5176,57 @@ mod tests {
         assert!(arm.finish_download(Err(err)).is_err());
         assert!(arm.resume().is_err());
         assert_eq!(log.lock().unwrap().len(), n);
+    }
+
+    #[test]
+    fn running_sticky_reason_is_not_a_new_event_but_a_repeat_still_blocks_resume() {
+        for stale in [2, 4, 8, 16] {
+            for new in [0, stale] {
+                let dap = Dap {
+                    download_status: Some(0x0010_0001),
+                    stale_reason: stale | 1,
+                    stop_reason: new,
+                    ..Default::default()
+                };
+                let mut arm = test_arm(dap);
+                arm.download = Some(Default::default());
+                let result = arm.halt_for_download();
+                assert_eq!(result.is_ok(), new == 0);
+                assert!(arm.finish_download(Err("cancel".into())).is_err());
+                assert_eq!(arm.word(DHCSR).unwrap() & S_HALT != 0, new != 0);
+            }
+        }
+    }
+
+    #[test]
+    fn confirmed_reset_allows_only_csw_cleanup_on_the_same_dp() {
+        for port in [ApPort::V1(0), ApPort::V2(APV2_BASE)] {
+            for (lost, switched) in [(false, false), (true, false), (false, true)] {
+                let dap = Dap {
+                    csw_script: [(true, 0x52), (false, 0x4000_0042), (true, 0x4000_0042)].into(),
+                    ..Default::default()
+                };
+                let log = dap.commands.clone();
+                let mut arm = test_arm(dap);
+                arm.dfp_caps = Some(ArmDfpCapabilities::from_wire(16, 20_000, 0xffff, 0));
+                arm.ap_view_saved = Some(SavedView {
+                    port,
+                    original: 0x4000_0042,
+                    owns_view: true,
+                    control: Some(crate::ApViewControl::HnonsecBit30),
+                });
+                arm.download_reset = true;
+                arm.dap_uncertain = lost;
+                arm.dfp_ports.active = Some(u32::from(switched));
+                assert_eq!(arm.restore_security_view().is_ok(), !lost && !switched);
+                assert!(arm.resume().is_err());
+                assert!(arm.word(CPUID).is_err());
+                assert_eq!(
+                    log.lock().unwrap().len(),
+                    if lost || switched { 0 } else { 3 }
+                );
+            }
+        }
     }
 
     #[test]

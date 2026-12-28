@@ -3,6 +3,7 @@
 use super::*;
 use crate::flm::BusSession;
 const HALTED: u32 = 1 << 17;
+const FOREIGN_EVENTS: u32 = 0x1e; // BKPT, DWTTRAP, VCATCH, EXTERNAL
 impl Arm<'_> {
     /// Restore the route on a short-lived debug adapter. The owning session
     /// must already have validated this bus during attach.
@@ -71,11 +72,7 @@ impl Arm<'_> {
             None
         };
         let result = self.run_with_peer(b, op);
-        let cleanup = saved.map_or(Ok(()), |saved| {
-            self.require_dap()?;
-            self.select_dfp_port(self.dfp_ports.default)?;
-            saved.restore(&mut |op| self.view_register(op))
-        });
+        let cleanup = saved.map_or(Ok(()), |saved| self.restore_port(saved));
         combine(result, cleanup, "Restoring peer CSW")
     }
 
@@ -193,25 +190,74 @@ impl Arm<'_> {
     }
 
     fn stop_running(&mut self) -> Result<Option<u32>, String> {
-        let previous = self.word(DHCSR)?;
+        let previous = self.check_reset_idle()?;
         if !needs_halt(previous)? {
             return Ok(None);
         }
-        self.halt().inspect_err(|_| self.dap_uncertain = true)?;
-        self.verify_stop()?;
+        // DFSR is sticky across resume. Establish a clean observation
+        // interval while running. Never acknowledge a halted core's event.
+        let stale = self.word(DFSR)? & FOREIGN_EVENTS;
+        if stale != 0 {
+            self.confirm_running(previous)?;
+            self.write_word(DFSR, stale)?;
+            if self.word(DFSR)? & FOREIGN_EVENTS != 0 {
+                return Err("Debug event pending before download halt".into());
+            }
+            self.confirm_running(previous)?;
+        }
+        let status = self
+            .halt_status()
+            .inspect_err(|_| self.dap_uncertain = true)?;
+        self.verify_stop(previous, status)?;
         Ok(Some(previous))
     }
 
-    fn verify_stop(&mut self) -> Result<(), String> {
-        // A breakpoint, watchpoint, vector catch or external halt belongs
-        // to the debugger. Resume would also acknowledge its sticky DFSR.
-        let status = self.word(DHCSR)?;
-        if status & ((1 << 25) | (1 << 19)) != 0 {
-            self.dap_uncertain = true;
-            return Err("Core reset or locked up during download".into());
+    fn confirm_running(&mut self, previous: u32) -> Result<(), String> {
+        let current = self.word(DHCSR)?;
+        if current & S_RESET_ST != 0 {
+            self.download_reset = true;
         }
-        if status & (HALTED | 0x2f) != (HALTED | 3) || self.word(DFSR)? & 0x1e != 0 {
+        if self.download_reset || !needs_halt(current)? || (current ^ previous) & 1 != 0 {
+            return Err("Core changed while checking stale debug events".into());
+        }
+        Ok(())
+    }
+
+    fn verify_stop(&mut self, previous: u32, status: u32) -> Result<(), String> {
+        if status & S_RESET_ST != 0 {
+            // Never issue a resume across reset. Release only C_DEBUGEN
+            // acquired here if the core restarted on its own, event-free.
+            let cleanup = self.release_debug_after_reset(previous);
+            self.download_reset = true;
+            return combine(
+                Err("Core reset during download".into()),
+                cleanup,
+                "Releasing debug control",
+            );
+        }
+        if status & (1 << 19) != 0 {
+            self.dap_uncertain = true;
+            return Err("Core locked up during download".into());
+        }
+        if status & (HALTED | 0x2f) != (HALTED | 3) || self.word(DFSR)? & FOREIGN_EVENTS != 0 {
             return Err("Cannot confirm download-owned halt after reset or debug event".into());
+        }
+        Ok(())
+    }
+
+    fn release_debug_after_reset(&mut self, previous: u32) -> Result<(), String> {
+        if previous & 1 != 0 {
+            return Ok(());
+        }
+        let status = self.word(DHCSR)?;
+        if status & (S_RESET_ST | HALTED | (1 << 19) | 0x2f) != 1
+            || self.word(DFSR)? & FOREIGN_EVENTS != 0
+        {
+            return Ok(());
+        }
+        self.write_word(DHCSR, 0xa05f_0000)?;
+        if self.word(DHCSR)? & (HALTED | 1) != 0 {
+            return Err("C_DEBUGEN not released".into());
         }
         Ok(())
     }
@@ -219,7 +265,8 @@ impl Arm<'_> {
     fn restore_running(&mut self, previous: u32) -> Result<(), String> {
         self.require_dap()?;
         self.select_dfp_port(self.dfp_ports.default)?;
-        self.verify_stop()?;
+        let status = self.word(DHCSR)?;
+        self.verify_stop(previous, status)?;
         self.resume()?;
         if previous & 1 == 0 {
             self.write_word(DHCSR, 0xa05f_0000)?;
