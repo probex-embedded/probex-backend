@@ -344,6 +344,7 @@ impl Session {
         self.timebase_hz = 0;
         self.clock_profile = None;
         self.arm_dfp_caps = None;
+        self.arm_block_flags = None;
     }
 
     /// Hand the probe back to its Boot ROM so it can be programmed.
@@ -671,9 +672,13 @@ impl Session {
             const HART_RUN_CONTROL: u128 = 1 << 6;
             p.operations.retain(|op| {
                 let required = match op {
-                    StepWithRegisters | Apv2Core | Apv2RegisterBatch | Apv2HardwarePoints => {
-                        return false
-                    }
+                    StepWithRegisters
+                    | Apv2Core
+                    | Apv2RegisterBatch
+                    | Apv2HardwarePoints
+                    | FpbExhaustion
+                    | WaitResetOrLockup
+                    | InstallBreakpointGroup => return false,
                     CoreStatus | Halt | Step | Resume => HART_RUN_CONTROL,
                     WaitForStop => u128::from(CAP_WAIT_HART_STOP),
                     DmReadv => CAP_DM_READV,

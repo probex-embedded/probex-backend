@@ -66,6 +66,9 @@ pub enum NativeDebugOperation {
     Apv2Core,
     Apv2RegisterBatch,
     Apv2HardwarePoints,
+    FpbExhaustion,
+    WaitResetOrLockup,
+    InstallBreakpointGroup,
 }
 
 impl NativeDebugOperation {
@@ -99,6 +102,15 @@ impl NativeDebugOperation {
                     operations.push(Self::Apv2HardwarePoints);
                 }
             }
+        }
+        if mask & 0x4080 == 0x4080 {
+            operations.push(Self::FpbExhaustion);
+        }
+        if mask & 0x8020 == 0x8020 {
+            operations.push(Self::WaitResetOrLockup);
+        }
+        if mask & 0x10180 == 0x10180 {
+            operations.push(Self::InstallBreakpointGroup);
         }
         operations
     }
@@ -167,6 +179,9 @@ impl NativeDebugOperation {
                 | Self::Apv2Core
                 | Self::Apv2RegisterBatch
                 | Self::Apv2HardwarePoints
+                | Self::FpbExhaustion
+                | Self::WaitResetOrLockup
+                | Self::InstallBreakpointGroup
         )
     }
 }
@@ -194,6 +209,11 @@ mod tests {
     #[test]
     fn arm_extensions_are_independent_of_rv32_and_nested_commands() {
         use super::{NativeDebugOperation as Op, NativeDebugProfile};
+        assert_eq!(
+            Op::cortex_m(0x1dffe)[Op::cortex_m(0x1ffe).len()..],
+            [FpbExhaustion, WaitResetOrLockup, InstallBreakpointGroup]
+        );
+        assert!(Op::cortex_m(0x1e000).is_empty());
         assert_eq!(Op::cortex_m(1 << 10), [StepWithRegisters]);
         assert_eq!(Op::cortex_m(1 << 11), [Apv2Core]);
         assert!(Op::cortex_m((1 << 12) | (1 << 31)).is_empty());

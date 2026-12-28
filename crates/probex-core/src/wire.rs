@@ -170,6 +170,15 @@ pub trait CortexWire {
     ) -> Result<Option<Vec<u8>>, ProberError> {
         Ok(None)
     }
+    fn arm_apv2_mem_write(
+        &mut self,
+        _clock: u32,
+        _base: u64,
+        _address: u32,
+        _data: &[u8],
+    ) -> Result<Option<()>, ProberError> {
+        Ok(None)
+    }
     fn arm_mem_write(
         &mut self,
         clock_hz: u32,
@@ -368,6 +377,15 @@ impl<T: CortexWire + ?Sized> CortexWire for &mut T {
         words: u32,
     ) -> Result<Option<Vec<u8>>, ProberError> {
         (**self).arm_apv2_mem_read(clock_hz, base, address, words)
+    }
+    fn arm_apv2_mem_write(
+        &mut self,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+    ) -> Result<Option<()>, ProberError> {
+        (**self).arm_apv2_mem_write(clock, base, address, data)
     }
     fn arm_mem_write(
         &mut self,
@@ -588,6 +606,15 @@ impl CortexWire for Session {
         words: u32,
     ) -> Result<Option<Vec<u8>>, ProberError> {
         Session::arm_apv2_mem_read(self, clock_hz, base, address, words)
+    }
+    fn arm_apv2_mem_write(
+        &mut self,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+    ) -> Result<Option<()>, ProberError> {
+        Session::arm_apv2_mem_write(self, clock, base, address, data)
     }
     fn arm_mem_write(
         &mut self,

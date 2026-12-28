@@ -273,6 +273,7 @@ pub struct Session {
     breakpoints_by_hart: HashMap<u32, HashMap<u32, BreakpointSlot>>,
     native_debug: rv32_native::NativeDebug,
     arm_native: arm_native::ArmNativeState,
+    arm_block_flags: Option<u16>,
     arm_dfp_caps: Option<Option<ArmDfpCapabilities>>,
 
     /// The target's XLEN, read from `misa` once and remembered.
@@ -390,6 +391,7 @@ impl Session {
             breakpoints_by_hart: HashMap::new(),
             native_debug: Default::default(),
             arm_native: Default::default(),
+            arm_block_flags: None,
             arm_dfp_caps: None,
             xlen: None,
             triggers: None,
@@ -451,6 +453,7 @@ impl Session {
         self.interface_info = None;
         self.timebase_hz = 0;
         self.arm_dfp_caps = None;
+        self.arm_block_flags = None;
         self.clock_profile = None;
         // V2 HELLO requests framing version 2 and advertises the host wire body limit.
         let options = self.transport.hello_options();

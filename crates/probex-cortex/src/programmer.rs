@@ -1180,19 +1180,21 @@ impl<'a> Arm<'a> {
         }
     }
 
+    pub fn native_capabilities(
+        &mut self,
+    ) -> Result<Option<probex_core::ArmNativeCapabilities>, String> {
+        self.wire.arm_native_capabilities().map_err(error)
+    }
+
     pub fn native_points_supported(&mut self) -> Result<bool, String> {
         let required = (1 << 7) | (1 << 8);
-        Ok(self
-            .wire
-            .arm_native_capabilities()
-            .map_err(error)?
-            .is_some_and(|caps| {
-                if self.dfp_ports.apv2.is_some() {
-                    caps.supports_apv2_points(self.clock)
-                } else {
-                    caps.actions & required == required
-                }
-            }))
+        Ok(self.native_capabilities()?.is_some_and(|caps| {
+            if self.dfp_ports.apv2.is_some() {
+                caps.supports_apv2_points(self.clock)
+            } else {
+                caps.actions & required == required
+            }
+        }))
     }
     pub fn native_point(
         &mut self,
@@ -2080,7 +2082,29 @@ impl<'a> Arm<'a> {
         }
     }
 
-    fn apv2_core(
+    /// Only the bound full-address route may service native operations.
+    pub fn native_apv2_batch(
+        &mut self,
+        ops: &[probex_core::ArmCoreRegOp],
+    ) -> Result<probex_core::ArmCoreRegBatchResult, String> {
+        self.require_dap()?;
+        let base = self.dfp_ports.apv2.ok_or("APv2 route missing")?;
+        self.wire
+            .arm_apv2_registers_batch(self.clock, base, ops)
+            .map_err(|e| self.wire_error(e))?
+            .ok_or_else(|| "Native APv2 register batch unavailable".into())
+    }
+
+    pub fn native_apv2_resume(&mut self) -> Result<probex_core::ArmRunResult, String> {
+        self.require_dap()?;
+        let base = self.dfp_ports.apv2.ok_or("APv2 route missing")?;
+        probex_core::ArmRun::Apv2ResumeWait { base, wait_ms: 1 }
+            .resume_on(&mut *self.wire, self.clock)
+            .map_err(|e| self.wire_error(e))?
+            .ok_or_else(|| "Native APv2 resume unavailable".into())
+    }
+
+    pub fn apv2_core(
         &mut self,
         action: Apv2Action,
     ) -> Result<Option<probex_core::wire::Apv2Stop>, String> {
@@ -2478,8 +2502,7 @@ impl<'a> Arm<'a> {
         let caps = self.dfp_capabilities()?;
         // Restrict auto-increment to aligned SRAM. Do not widen MMIO,
         // touch bit-band aliases or reinterpret the base as an APSEL.
-        if read
-            && bytes.len() >= 8
+        if bytes.len() >= 8
             && address >= 0x2000_0000
             && address.is_multiple_of(4)
             && bytes.len().is_multiple_of(4)
@@ -2487,7 +2510,16 @@ impl<'a> Arm<'a> {
             && matches!(self.link, ArmLink::Swd)
             && caps.has_swd_apv2_read()
         {
-            if let Some(data) = self
+            if !read {
+                match self.wire.arm_apv2_mem_write(self.clock, ap, address, bytes) {
+                    Ok(Some(())) => return Ok(()),
+                    Ok(None) => {}
+                    Err(failure) => {
+                        self.dap_uncertain = true;
+                        return Err(error(failure));
+                    }
+                }
+            } else if let Some(data) = self
                 .wire
                 .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
                 .map_err(|failure| self.block_read_failed(failure))?
@@ -4490,6 +4522,7 @@ mod tests {
                     response.extend([1, 0, 0, 0]);
                     response.extend(0xa000_0000u32.to_le_bytes());
                 }
+                (3, 0x0a) if request.len() > 1 => response[1] = 9,
                 (3, 0x0a) if self.apv2_swd_flags.is_some() => {
                     response.extend([1, 16, 0, 0]);
                     response.extend(self.apv2_swd_flags.unwrap().to_le_bytes());
@@ -5467,7 +5500,10 @@ mod tests {
             let mut data = vec![0; len];
             arm.debug_memory(addr, &mut data, read).unwrap();
             assert_eq!(data, vec![if read { 0xab } else { 0 }; len]);
-            assert_eq!(*commands.lock().unwrap(), [0x0a, 0x0b]);
+            assert_eq!(
+                *commands.lock().unwrap(),
+                if read { vec![10, 11] } else { vec![10, 10, 11] }
+            );
         }
     }
 
