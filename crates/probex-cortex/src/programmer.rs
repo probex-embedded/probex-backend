@@ -2351,7 +2351,7 @@ impl<'a> Arm<'a> {
                         at,
                         amount.div_ceil(4) as u32,
                     )
-                    .map_err(|e| self.wire_error(e))?,
+                    .map_err(|e| self.memory_read_error(e))?,
             );
         }
         data.truncate(bytes);
@@ -2372,24 +2372,50 @@ impl<'a> Arm<'a> {
 
     // A failed MEM-AP command can have committed a prefix. Clear only
     // confirmed SWD sticky errors for subsequent cleanup, never retry the write.
-    fn recover_loader_ap(&mut self) -> Result<(), String> {
+    fn clear_memory_fault(&mut self) -> Result<bool, String> {
         const STICKY_ERR: u32 = 1 << 5;
         const WRITE_ERR: u32 = 1 << 7;
         const OVERRUN: u32 = 1 << 1;
         let dp_status = |arm: &mut Self| arm.transfer(false, true, 4, 0);
-        self.transfer(false, false, 8, 0)?; // SELECT: DP bank zero
+        // APv1 MEM-AP selects DP bank zero. A sticky fault can reject
+        // SELECT itself. Read CTRL/STAT before any write, and never use
+        // this path for banked APv2 setup or an ambiguous transport error.
         let status = dp_status(self)?;
+        const POWERED: u32 = 0xf000_0000;
+        if status & POWERED != POWERED {
+            return Err(format!("Cannot confirm powered SWD DP ({status:#010x})"));
+        }
         let abort = u32::from(status & STICKY_ERR != 0) << 2
             | u32::from(status & WRITE_ERR != 0) << 3
             | u32::from(status & OVERRUN != 0) << 4;
         if abort == 0 {
-            return Ok(());
+            return Ok(false);
         }
         self.transfer(false, false, 0, abort)?;
-        if dp_status(self)? & (STICKY_ERR | WRITE_ERR | OVERRUN) != 0 {
+        if dp_status(self)? & (POWERED | STICKY_ERR | WRITE_ERR | OVERRUN) != POWERED {
             return Err("SWD sticky error remains after ABORT".into());
         }
-        self.refresh_security_view()
+        Ok(true)
+    }
+
+    fn memory_read_error(&mut self, failure: probex_core::ProberError) -> String {
+        if matches!(self.link, ArmLink::Swd)
+            && matches!(
+                failure,
+                probex_core::ProberError::FirmwareError {
+                    tunnel: probex_core::TUNNEL_ARM,
+                    opcode: 3,
+                    status: probex_core::FirmwareStatus::IoFault,
+                    ..
+                }
+            )
+        {
+            if let Err(cleanup) = self.clear_memory_fault() {
+                self.dap_uncertain = true;
+                return format!("{failure}. SWD AP recovery failed: {cleanup}");
+            }
+        }
+        self.wire_error(failure)
     }
 
     fn write_chunks(&mut self, address: u32, bytes: &[u8], loader_ram: bool) -> Result<(), String> {
@@ -2419,7 +2445,13 @@ impl<'a> Arm<'a> {
                         }
                     )
                 {
-                    if let Err(cleanup) = self.recover_loader_ap() {
+                    if let Err(cleanup) = self.clear_memory_fault().and_then(|cleared| {
+                        if cleared {
+                            self.refresh_security_view()
+                        } else {
+                            Ok(())
+                        }
+                    }) {
                         self.dap_uncertain = true;
                         return Err(format!("{failure}. SWD AP recovery failed: {cleanup}"));
                     }
@@ -3813,7 +3845,7 @@ impl<'a> Arm<'a> {
                     let result = self
                         .wire
                         .arm_mem_read(self.clock, ap, address, (chunk.len() / 4) as u32)
-                        .map_err(|e| self.wire_error(e))?;
+                        .map_err(|e| self.memory_read_error(e))?;
                     if result.len() != chunk.len() {
                         self.dap_uncertain = true;
                         return Err("Short DFP buffer read".into());
@@ -4480,6 +4512,7 @@ mod tests {
         stop_reason: u32,
         stale_reason: u32,
         reset_after_halt: bool,
+        read_fault: bool,
         loader_reply: Option<Result<Vec<u8>, TransportError>>,
         batch_rejection: Option<(u8, u8)>,
         completed_prefix: u8,
@@ -4601,6 +4634,9 @@ mod tests {
                 }
                 (3, 0x0e) if self.download_status.is_some() => {
                     response[1] = probex_core::FirmwareStatus::UnsupportedOpcode as u8;
+                }
+                (3, 3) if self.read_fault && request[5..9] == 0x2000_0000u32.to_le_bytes() => {
+                    return Ok(vec![3, 8])
                 }
                 (3, 3 | 4) if self.download_status.is_some() => {
                     let address = u32::from_le_bytes(request[5..9].try_into().unwrap());
@@ -5024,26 +5060,72 @@ mod tests {
     }
 
     #[test]
+    fn backup_fault_restores_only_the_download_owned_stop() {
+        for initial in [0x0010_0000, 0x0010_0001, 0x0013_0003] {
+            let mut arm = test_arm(Dap {
+                download_status: Some(initial),
+                read_fault: true,
+                dp_script: [(6, 0xf000_0020, 1), (0, 4, 1), (6, 0xf000_0000, 1)].into(),
+                ..Default::default()
+            });
+            arm.download = Some(Default::default());
+            arm.halt_for_download().unwrap();
+            let result = arm
+                .backup_work_ram(Range::new(0x2000_0000, 64).unwrap())
+                .map(drop);
+            let err = arm.finish_download(result).unwrap_err();
+            assert!(
+                err.contains("MEM-AP read failed") && !err.contains("Restoring executor"),
+                "{err}"
+            );
+            assert_eq!(arm.word(DHCSR).unwrap(), initial);
+        }
+    }
+
+    #[test]
+    fn sticky_read_failure_keeps_primary_and_does_not_replay() {
+        for (status, after, uncertain) in [
+            (0xf000_0020, 0xf000_0000, false),
+            (0xf000_0020, 0xf000_0020, true),
+            (0x20, 0, true),
+        ] {
+            let dap = Dap {
+                read_fault: true,
+                dp_script: [(6, status, 1), (0, 4, 1), (6, after, 1)].into(),
+                ..Default::default()
+            };
+            let calls = dap.commands.clone();
+            let mut arm = test_arm(dap);
+            let err = arm.read_bytes(0x2000_0000, 64).unwrap_err();
+            assert!(err.contains("MEM-AP read failed"), "{err}");
+            assert_eq!(arm.dap_uncertain, uncertain);
+            assert_eq!(err.contains("recovery failed"), uncertain);
+            let expected: &[u8] = if status == 0x20 {
+                &[3, 2]
+            } else {
+                &[3, 2, 2, 2]
+            };
+            assert_eq!(*calls.lock().unwrap(), expected);
+        }
+    }
+
+    #[test]
     fn loader_fault_recovers_only_verified_sticky_bits_without_replay() {
         for (status, abort) in [(0x02, 16), (0x20, 4), (0x80, 8), (0xa2, 28), (0x10, 0)] {
             let mut dap = Dap {
                 loader_reply: Some(Ok(vec![4, 8])),
-                dp_script: [(8, 0, 1), (6, status, 1)].into(),
+                dp_script: [(6, 0xf000_0000 | status, 1)].into(),
                 ..Default::default()
             };
             if abort != 0 {
-                dap.dp_script.extend([(0, abort, 1), (6, 0, 1)]);
+                dap.dp_script.extend([(0, abort, 1), (6, 0xf000_0000, 1)]);
             }
             let calls = dap.commands.clone();
             let mut arm = test_arm(dap);
             let failure = arm.write_loader_ram(0x2000_0000, &[0; 4]).unwrap_err();
             assert!(failure.contains("MEM-AP write failed"), "{failure}");
             assert!(!failure.contains("recovery failed"));
-            let expected: &[u8] = if abort == 0 {
-                &[4, 2, 2]
-            } else {
-                &[4, 2, 2, 2, 2]
-            };
+            let expected: &[u8] = if abort == 0 { &[4, 2] } else { &[4, 2, 2, 2] };
             assert_eq!(*calls.lock().unwrap(), expected);
         }
     }
@@ -5058,14 +5140,14 @@ mod tests {
                     status: probex_core::FirmwareStatus::IoFault as u8,
                     name: "IO_FAULT",
                 })),
-                dp_script: [(8, 0, 1), (6, 32, 1), (0, 4, 1), (6, 0, 1)].into(),
+                dp_script: [(6, 0xf000_0020, 1), (0, 4, 1), (6, 0xf000_0000, 1)].into(),
                 ..Default::default()
             };
             let calls = dap.commands.clone();
             let mut arm = test_arm(dap);
             let failure = arm.write_loader_ram(0x2000_0000, &[0; 4]).unwrap_err();
             assert!(failure.contains("IO_FAULT") && !failure.contains("recovery failed"));
-            let expected: &[u8] = if recover { &[4, 2, 2, 2, 2] } else { &[4] };
+            let expected: &[u8] = if recover { &[4, 2, 2, 2] } else { &[4] };
             assert_eq!(*calls.lock().unwrap(), expected);
         }
     }
@@ -5075,7 +5157,12 @@ mod tests {
         for (ack, remaining) in [(4, 0), (1, 32)] {
             let dap = Dap {
                 loader_reply: Some(Ok(vec![4, 8])),
-                dp_script: [(8, 0, 1), (6, 32, 1), (0, 4, ack), (6, remaining, 1)].into(),
+                dp_script: [
+                    (6, 0xf000_0020, 1),
+                    (0, 4, ack),
+                    (6, 0xf000_0000 | remaining, 1),
+                ]
+                .into(),
                 ..Default::default()
             };
             let mut arm = test_arm(dap);
