@@ -768,6 +768,11 @@ impl Session {
                 actual: response.len(),
             });
         }
+        if response[0] != ARM_OP_TRANSFER_SWD {
+            return Err(ProberError::Protocol(
+                "Unexpected ARM response opcode".into(),
+            ));
+        }
         if response[1] != 0 {
             let ack_suffix = response
                 .get(2)
@@ -963,6 +968,11 @@ impl Session {
         if data.len() / 4 <= max_words {
             let (payload, expected) = requests.next().unwrap();
             let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
+            if response.first().is_some_and(|&op| op != ARM_OP_MEM_WRITE) {
+                return Err(ProberError::Protocol(
+                    "Unexpected ARM response opcode".into(),
+                ));
+            }
             check_arm_basic(
                 ARM_OP_MEM_WRITE,
                 &response,
@@ -1681,6 +1691,9 @@ mod tests {
                     // Only SWD advertises 32 reads in this fixture.
                     Ok(vec![0x0a, 0, 1, 16, 0, 0, 0, 0x40, 0, 0, 1, 0, 0, 0])
                 }
+                (TUNNEL_ARM, ARM_OP_TRANSFER_SWD | ARM_OP_MEM_WRITE) => {
+                    Ok(self.stream_frames.remove(0))
+                }
                 (TUNNEL_ARM, ARM_OP_CORE_REGISTER_BATCH) => {
                     if !self.stream_frames.is_empty() {
                         return Ok(self.stream_frames.remove(0));
@@ -1824,6 +1837,29 @@ mod tests {
         }
         v.extend(bytes);
         v
+    }
+
+    #[test]
+    fn mismatched_arm_replies_are_neither_success_nor_target_faults() {
+        for status in [0, FirmwareStatus::IoFault as u8] {
+            let transport = ArmMockTransport {
+                queued_calls: 0,
+                stream_frames: vec![
+                    vec![ARM_OP_MEM_WRITE, status, 1, 0, 0, 0, 32, 0, 0, 0],
+                    vec![ARM_OP_TRANSFER_SWD, status],
+                ],
+            };
+            let mut session = Session::new(Box::new(transport));
+            session.init().unwrap();
+            assert!(matches!(
+                session.arm_dap_transfer(1_000_000, false, true, 4, false, false, 0),
+                Err(ProberError::Protocol(_))
+            ));
+            assert!(matches!(
+                session.arm_mem_write(1_000_000, 0, 0x2000_0000, &[0; 4]),
+                Err(ProberError::Protocol(_))
+            ));
+        }
     }
 
     fn swo_session(frames: Vec<Vec<u8>>) -> Session {
