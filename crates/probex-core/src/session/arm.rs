@@ -450,6 +450,31 @@ pub fn resolve_arm_core_reg_selector(name: &str) -> Result<u8, ProberError> {
     Ok(sel)
 }
 
+impl ProberError {
+    /// Decode the optional 53 01 receipt before interpreting register counts
+    /// or memory payload lengths. Older probes can return an empty IO_FAULT.
+    /// That is different from a sampled, all-zero ACK.
+    pub fn arm_swd_protocol_error(opcode: u8, status: u8, body: &[u8]) -> Option<Self> {
+        if status != FirmwareStatus::IoFault as u8
+            || !matches!(
+                opcode,
+                ARM_OP_MEM_READ | ARM_OP_MEM_WRITE | ARM_OP_CORE_REGISTER_BATCH
+            )
+        {
+            return None;
+        }
+        let &[0x53, 1, request @ 0..=31, ack @ (0 | 3 | 5 | 6 | 7)] = body else {
+            return None;
+        };
+        Some(Self::FirmwareError {
+            status: FirmwareStatus::IoFault,
+            tunnel: TUNNEL_ARM,
+            opcode,
+            message: format!("SWD request {request:#04x}, ACK {ack:#04x}"),
+        })
+    }
+}
+
 pub(super) fn register_packets<'a>(
     clock_hz: u32,
     ap: u8,
@@ -497,6 +522,19 @@ pub(super) fn register_packets<'a>(
             });
         }
         let outer_status = response[1];
+        if let Some(error) = ProberError::arm_swd_protocol_error(
+            ARM_OP_CORE_REGISTER_BATCH,
+            outer_status,
+            &response[2..],
+        ) {
+            return Err(error);
+        }
+        if response.len() == 2 && outer_status == 0 {
+            return Err(ProberError::ResponseLength {
+                expected: 3 + chunk.len() * 5,
+                actual: response.len(),
+            });
+        }
         if response.len() == 2 {
             return Err(ProberError::FirmwareError {
                 status: FirmwareStatus::from_u8(outer_status)
@@ -585,6 +623,13 @@ pub(super) fn check_arm_basic(
         });
     }
     if response[1] != 0 {
+        if response[0] == opcode {
+            if let Some(error) =
+                ProberError::arm_swd_protocol_error(opcode, response[1], &response[2..])
+            {
+                return Err(error);
+            }
+        }
         let message = if opcode == ARM_OP_STRICT_DUMP
             && response[1] == FirmwareStatus::Timeout as u8
             && response.len() == 10
@@ -2312,6 +2357,30 @@ mod tests {
             assert!(r.items[16].write);
             assert_eq!(r.items[16].selector, 1);
         }
+    }
+
+    #[test]
+    fn tagged_swd_errors_are_not_register_counts_or_memory_data() {
+        let ops = [ArmCoreRegOp::Read(15)];
+        for ack in [0, 3, 5, 6, 7] {
+            let reply = vec![ARM_OP_CORE_REGISTER_BATCH, 8, 0x53, 1, 0x18, ack];
+            let err = register_packets(10_000_000, 0, Some(0x2000), &ops, ops.chunks(1), |_| {
+                Ok(reply.clone())
+            })
+            .unwrap_err();
+            let detail = format!("SWD request 0x18, ACK {ack:#04x}");
+            assert!(err.to_string().contains(&detail));
+            for opcode in [ARM_OP_MEM_READ, ARM_OP_MEM_WRITE] {
+                let response = [opcode, 8, 0x53, 1, 0x18, ack];
+                let err = check_arm_basic(opcode, &response, 2, "memory").unwrap_err();
+                assert!(err.to_string().contains(&detail));
+            }
+        }
+        let err = register_packets(10_000_000, 0, None, &ops, ops.chunks(1), |_| {
+            Ok(vec![ARM_OP_CORE_REGISTER_BATCH, 0])
+        })
+        .unwrap_err();
+        assert!(matches!(err, ProberError::ResponseLength { .. }));
     }
 
     #[test]
