@@ -24,6 +24,8 @@ impl Ag32CodeFlash {
     pub const SECTOR_SIZE: u32 = 4096;
     /// Fast program page size in bytes (256 B).
     pub const PAGE_SIZE: u32 = 256;
+    /// Expected ARM SWD DPIDR reported by `GET_INTERFACE_INFO` over `ArmMemapDmi (0x07)`.
+    pub const DPIDR: u32 = 0x2BA0_1477;
     /// `SYS_DEVICE_ID` register address (`0x0300_0100`).
     pub const DEVICE_ID_ADDRESS: u64 = 0x0300_0100;
     /// Expected `SYS_DEVICE_ID` value for AGRV2K / AG32VF303 / AG32VF407.

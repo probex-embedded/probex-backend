@@ -302,7 +302,7 @@ impl Manifest {
                 ),
                 CodeFlash::Ag32(ag32) => (
                     ag32.name(),
-                    Ag32CodeFlash::DEVICE_ID,
+                    Ag32CodeFlash::DPIDR,
                     "ag32/code_flash.bin",
                     crate::ag32::IMAGE_SHA256,
                     0x4000,

@@ -184,6 +184,7 @@ mod tests {
             let loader = Loader::with_bundled_image(profile.manifest_reference()).unwrap();
             assert_eq!(loader.ag32_profile(), Some(profile));
             assert_eq!(loader.manifest().flash_base, Ag32CodeFlash::BASE);
+            assert_eq!(loader.manifest().expected_idcode, Ag32CodeFlash::DPIDR);
 
             let init = loader.plan(FlashloaderEntry::Init, &[]).unwrap();
             assert_eq!(
