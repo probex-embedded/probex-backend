@@ -395,7 +395,7 @@ impl Loader {
                     "uploaded code Flashloader did not verify".into(),
                 ));
             }
-            session.fence_i(self.manifest.xlen_bytes)?;
+            session.fence_i_for_flashloader(self.manifest.xlen_bytes)?;
         }
         Ok(())
     }

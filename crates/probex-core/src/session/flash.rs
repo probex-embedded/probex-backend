@@ -138,7 +138,7 @@ impl Session {
                 )));
             }
             phase = LoaderLoanPhase::InstructionFence;
-            self.fence_i(manifest.xlen_bytes)?;
+            self.fence_i_for_flashloader(manifest.xlen_bytes)?;
             phase = LoaderLoanPhase::ContextRestore;
             self.restore_loader_context(&context)
         })();

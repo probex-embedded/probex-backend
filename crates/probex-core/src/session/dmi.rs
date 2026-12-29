@@ -297,7 +297,128 @@ impl Session {
         self.legacy_fence_i(xlen_bytes)
     }
 
+    /// Flashloader instruction-cache sync: tries the standard guarded/legacy
+    /// `fence.i` first, and if the target DM cleanly refuses abstract CSR reads
+    /// (`primary=UNAVAILABLE, cleanup=OK, observed_cmderr=2`, e.g. AG32 DM 0.13
+    /// where `MISA`/`DPC`/`DCSR` only work via Program Buffer) while advertising
+    /// `progbufsize >= 2`, executes `fence.i; ebreak` directly via Program Buffer
+    /// while preserving `PROGBUF0..1`.
+    pub(super) fn fence_i_for_flashloader(&mut self, xlen_bytes: u8) -> Result<(), ProberError> {
+        if xlen_bytes != 4 && xlen_bytes != 8 {
+            return Err(ProberError::Protocol(format!(
+                "fence.i needs a 4- or 8-byte XLEN, got {xlen_bytes}"
+            )));
+        }
+        if self.interface_info().is_none() {
+            return Err(ProberError::NotInitialized);
+        }
+
+        if self.interface_info.as_ref().unwrap().capability_mask() & CAP_GUARDED_FENCE_I != 0 {
+            match self.guarded_fence_i_raw(xlen_bytes)? {
+                Ok(()) => return Ok(()),
+                Err((result, error)) => {
+                    let clean_abstract_csr_unsupported = result.primary
+                        == FirmwareStatus::Unavailable
+                        && result.cleanup == FirmwareStatus::Ok
+                        && result.observed_cmderr == 2
+                        && result.flags & (FENCE_SUBMISSION_ATTEMPTED | FENCE_UNCERTAIN) == 0;
+                    if xlen_bytes == 4 && clean_abstract_csr_unsupported {
+                        return self.progbuf_fence_i_rv32(error);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+
+        match self.legacy_fence_i(xlen_bytes) {
+            Ok(()) => Ok(()),
+            Err(error)
+                if xlen_bytes == 4
+                    && self.interface_info().is_some()
+                    && error
+                        .to_string()
+                        .contains("cannot verify XLEN through abstract MISA: cmderr=2") =>
+            {
+                self.progbuf_fence_i_rv32(error)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Direct RV32 Program Buffer `fence.i; ebreak` fallback for Debug Module 0.13
+    /// targets that reject abstract CSR access (`cmderr=2`) on `MISA`/`DPC` while
+    /// providing a readable `progbufsize >= 2` (Debug Spec 0.13 §3.7 preserves DPC).
+    fn progbuf_fence_i_rv32(&mut self, original_error: ProberError) -> Result<(), ProberError> {
+        let abstractcs = self.wait_abstract_idle()?;
+        let progbufsize = (abstractcs >> 24) & 0x1f;
+        if progbufsize < 2 {
+            return Err(original_error);
+        }
+        if self.dmi_read(0x18)? != 0 {
+            return Err(ProberError::Protocol(
+                "progbuf fence.i fallback requires abstractauto=0".into(),
+            ));
+        }
+        if abstractcs & ABSTRACTS_CMDER != 0 {
+            self.dmi_write(DMI_ABSTRACTS, ABSTRACTS_CMDER)?;
+        }
+        let saved = [
+            (DMI_PROGBUF0, self.dmi_read(DMI_PROGBUF0)?),
+            (DMI_PROGBUF0 + 1, self.dmi_read(DMI_PROGBUF0 + 1)?),
+        ];
+        let result = (|| {
+            self.dmi_write(DMI_PROGBUF0, INSN_FENCE_I)?;
+            self.dmi_write(DMI_PROGBUF0 + 1, INSN_EBREAK)?;
+            if self.dmi_read(DMI_PROGBUF0)? != INSN_FENCE_I
+                || self.dmi_read(DMI_PROGBUF0 + 1)? != INSN_EBREAK
+            {
+                return Err(ProberError::Protocol(
+                    "progbuf fence.i instructions did not read back".into(),
+                ));
+            }
+            // RV32 postexec-only abstract command (aarsize=2, postexec=1, transfer=0).
+            self.dmi_write(DMI_COMMAND, (2 << 20) | (1 << 18))?;
+            let status = self.wait_abstract_idle()?;
+            if status & ABSTRACTS_CMDER != 0 {
+                return Err(ProberError::Protocol(format!(
+                    "progbuf fence.i failed: cmderr={}",
+                    (status >> ABSTRACTS_CMDER_SHIFT) & 7
+                )));
+            }
+            Ok(())
+        })();
+        let cleanup: Result<(), ProberError> = (|| {
+            let status = self.wait_abstract_idle()?;
+            if status & ABSTRACTS_CMDER != 0 {
+                self.dmi_write(DMI_ABSTRACTS, ABSTRACTS_CMDER)?;
+            }
+            for (address, value) in saved {
+                self.dmi_write(address, value)?;
+            }
+            Ok(())
+        })();
+        match (result, cleanup) {
+            (result, Ok(())) => result,
+            (primary, Err(cleanup)) => {
+                self.quarantine_debug_context();
+                Err(ProberError::Protocol(format!(
+                    "progbuf fence.i context uncertain; primary={primary:?}; cleanup={cleanup}; reconfigure required"
+                )))
+            }
+        }
+    }
+
     fn guarded_fence_i(&mut self, xlen_bytes: u8) -> Result<(), ProberError> {
+        match self.guarded_fence_i_raw(xlen_bytes)? {
+            Ok(()) => Ok(()),
+            Err((_, error)) => Err(error),
+        }
+    }
+
+    fn guarded_fence_i_raw(
+        &mut self,
+        xlen_bytes: u8,
+    ) -> Result<Result<(), (GuardedFenceResult, ProberError)>, ProberError> {
         if self.configured_transport.is_none() {
             return Err(ProberError::NotInitialized);
         }
@@ -328,9 +449,9 @@ impl Session {
             self.quarantine_debug_context();
         }
         if result.primary == FirmwareStatus::Ok && result.cleanup == FirmwareStatus::Ok {
-            return Ok(());
+            return Ok(Ok(()));
         }
-        Err(ProberError::Protocol(format!(
+        let error = ProberError::Protocol(format!(
             "guarded fence.i failed: primary={}, cleanup={}, command_submission_attempted={}, execution_completed_observed={}, saved_context_restored={}, context_uncertain={}, observed_cmderr={}{}",
             result.primary.as_str(), result.cleanup.as_str(),
             result.flags & FENCE_SUBMISSION_ATTEMPTED != 0,
@@ -339,7 +460,8 @@ impl Session {
             result.flags & FENCE_UNCERTAIN != 0,
             result.observed_cmderr,
             if result.flags & FENCE_UNCERTAIN != 0 { "; reconfigure required" } else { "" },
-        )))
+        ));
+        Ok(Err((result, error)))
     }
 
     fn legacy_fence_i(&mut self, xlen_bytes: u8) -> Result<(), ProberError> {
