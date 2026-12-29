@@ -409,6 +409,7 @@ impl FirmwareBuildInfo {
             8 => "pico1",
             16 => "esp32c6-wifi",
             17 => "ag32_fpga",
+            18 => "mcu_link_pa6",
             _ => "unknown",
         }
     }

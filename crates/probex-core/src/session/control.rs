@@ -1332,6 +1332,7 @@ mod tests {
             (8, "pico1"),
             (16, "esp32c6-wifi"),
             (17, "ag32_fpga"),
+            (18, "mcu_link_pa6"),
             (255, "unknown"),
         ] {
             let reply = vec![OP_GET_FIRMWARE_INFO, 0, 1, id, 0, 0, 0];
