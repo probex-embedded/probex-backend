@@ -765,6 +765,16 @@ impl Session {
     /// flasher needs when the thing on the chip is wrong, unknown, or locked.
     pub fn flash_erase_chip(&mut self) -> Result<(), ProberError> {
         self.check_flash_programming()?;
+        if let Some(loader) = self.flash_loader.as_ref() {
+            if let Some(flashloader::CodeFlash::Ag32(profile)) = loader.manifest().code_flash {
+                return Err(ProberError::InvalidArgument {
+                    reason: format!(
+                        "{} forbids full-chip erase (MER) to protect the FPGA bitstream region",
+                        profile.name()
+                    ),
+                });
+            }
+        }
         self.with_flash_loader(|session, loader, hart| {
             session.checked_flash_geometry(loader, hart, true)?;
             let status = loader.call(session, hart, flashloader::Entry::EraseChip, &[])?;
@@ -915,6 +925,9 @@ impl Session {
         }
 
         let code_flash = loader.manifest().code_flash;
+        if let Some(flashloader::CodeFlash::Ag32(profile)) = code_flash {
+            flashloader::ag32::validate_range(profile, base_addr, requested_bytes)?;
+        }
         if code_flash.is_some() && (!erase || !verify) {
             return Err(ProberError::Protocol(
                 "Code Flash requires erase and verify with its declared geometry".into(),

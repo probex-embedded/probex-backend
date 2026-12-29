@@ -34,6 +34,7 @@ pub enum NativeDebugTransport {
     ArmJtag = 4,
     WchSdi = 5,
     WchRvswd = 6,
+    ArmMemapDmi = 7,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

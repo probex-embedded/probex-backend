@@ -2,6 +2,50 @@
   "schema_version": 1,
   "note": "The board values this component needs and the daemon cannot supply. Copied from the qualified target data rather than retyped. CONTRACTS.md \u00a73.5 keeps this side's target knowledge out of the daemon: the daemon executes mechanisms, and this says which mechanism a board's reset profile name means and which address ranges are flash. **One field was dropped.** The source carries `halt_after: \"unsupported\"` on all seven reset profiles of all fourteen boards, which would say no profile can halt - while CONTRACTS.md \u00a73.5 says `ResetKind::Ndm` can, by writing NDMRESET and HALTREQ in the same DMCONTROL write. The contract is the authority on what a mechanism does, so the request's `halt` goes to the daemon and the daemon answers; a field this component would ignore is dead data, and keeping it would have hidden the disagreement rather than recording it. **Three fields were added.** `part_number`, `family` and `xpi_controller` say which part an EVK carries and which controller that part's flash hangs from; they come from the same qualified catalog the reset profiles do (the `boards` entries of the SoC catalog, which the flashloader manifests under `flashloader/targets/*/manifest.json` already agree with). They are here because a person who has an EVK knows the board and not the part number, and the workbench needs both: the board's memory map and reset profiles, and the part's XPI controller and clock family. Deriving one from the other by name is what this replaces. **All twelve boards, not three.** The reference tree names twelve HPMicro EVKs and carries a qualified file for each, so every one is here: a person with an hpm6750evkmini or an hpm5e00evk was told this build had never heard of their board. The reset profiles, the memory map GDB is handed and the part each board carries come from the reference's per-board file and its SoC catalog; the browsable map comes from the SDK's own linker script for the part, which is where it always came from - with the flash length taken from the board's yaml rather than the linker's expression, because `_flash_size - 0x3000` is what the linker may use and not how big the chip is. **All twelve boards, not three.** The reference tree names twelve HPMicro EVKs and carries a qualified file for each, so every one is here: a person holding an hpm6750evkmini or an hpm5e00evk was told this build had never heard of their board. The reset profiles, the memory map GDB is handed and the part each board carries come from the reference's per-board file and its SoC catalog; the browsable map comes from the SDK's own linker script for the part, which is where it always came from. Two things the linker script does not answer are settled here: the flash length is the board's own yaml size rather than the linker's expression, because `_flash_size - 0x3000` is what the linker may use and not how big the chip is; and a region the linker starts past the beginning of its block is widened to the block, because reserving a boot header does not stop the rest being RAM.",
   "boards": {
+    "ag32vf303": {
+      "part_number": "AG32VF303",
+      "family": "AG32",
+      "debug_transports": ["arm_memap_dmi"],
+      "reset": [
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 10,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        }
+      ],
+      "memory": [
+        {"type": "ram", "label": "ITIM", "start": "0x10000000", "length": "0x4000"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x20000"},
+        {"type": "flash", "label": "Code Flash", "start": "0x80000000", "length": "0x40000", "blocksize": "0x1000"}
+      ]
+    },
+    "ag32vf407": {
+      "part_number": "AG32VF407",
+      "family": "AG32",
+      "debug_transports": ["arm_memap_dmi"],
+      "reset": [
+        {
+          "id": "ndm-reset",
+          "class": "dm",
+          "mechanism": "ndmreset-pulse",
+          "delay": {
+            "min_required_ms": 10,
+            "default_ms": 50,
+            "max_ms": 5000
+          }
+        }
+      ],
+      "memory": [
+        {"type": "ram", "label": "ITIM", "start": "0x10000000", "length": "0x4000"},
+        {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x20000"},
+        {"type": "flash", "label": "Code Flash", "start": "0x80000000", "length": "0xe7000", "blocksize": "0x1000"}
+      ]
+    },
     "ch32v407vet6": {
       "part_number": "CH32V407VET6",
       "family": "CH32V407",

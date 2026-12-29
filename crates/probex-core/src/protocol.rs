@@ -224,6 +224,8 @@ pub struct JtagFrequencySupport {
     pub wch_sdi: Option<probex_proto::WchSdiCapabilities>,
     #[serde(default)]
     pub wch_rvswd: Option<probex_proto::WchRvswdCapabilities>,
+    #[serde(default)]
+    pub arm_memap_dmi: Option<probex_proto::ArmMemapDmiCapabilities>,
 
     /// Available transport kinds for the RISC-V session.
     ///
@@ -257,6 +259,10 @@ impl JtagFrequencySupport {
                 .map_or(&[], |cap| cap.reference_clocks_hz.as_slice()),
             6 => self
                 .wch_rvswd
+                .as_ref()
+                .map_or(&[], |cap| cap.clocks_hz.as_slice()),
+            7 => self
+                .arm_memap_dmi
                 .as_ref()
                 .map_or(&[], |cap| cap.clocks_hz.as_slice()),
             _ => &[],

@@ -749,7 +749,7 @@ impl Session {
             cortex_m: profile(reply[3], &[ArmSwd, ArmJtag], cortex_m),
             rv32: profile(
                 reply[4],
-                &[RiscvJtag, RiscvCjtagOscan1, WchSdi, WchRvswd],
+                &[RiscvJtag, RiscvCjtagOscan1, WchSdi, WchRvswd, ArmMemapDmi],
                 rv32,
             ),
         }))
@@ -1178,6 +1178,45 @@ mod tests {
                     .is_some());
             }
         }
+    }
+
+    #[test]
+    fn native_catalog_decodes_arm_memap_dmi_bit6_and_enum_7_entries() {
+        // CONTROL_OP_GET_NATIVE_DEBUG_CAPS (0x2A): body[2] (reply[4]) bit 6 = 0x40 => kind 0x07.
+        let mut reply = vec![OP_GET_NATIVE_DEBUG_CAPS, 0, 1, 0x04, 0x43, 0];
+        reply.extend(0x3feu32.to_le_bytes());
+        reply.extend(0xffffu32.to_le_bytes());
+        let caps = control_reply_session(OP_GET_NATIVE_DEBUG_CAPS, reply)
+            .native_debug_capabilities()
+            .unwrap()
+            .unwrap();
+        let rv32 = caps.rv32.as_ref().expect("rv32 profile");
+        assert!(rv32.transports.contains(&NativeDebugTransport::ArmMemapDmi));
+        assert_eq!(caps.operations_on(7), NativeDebugOperation::rv32(0xffff));
+
+        // CONTROL_OP_ENUM_DEBUG_TRANSPORTS (0x20): 7 entries => body_length = 172 (total 174 bytes).
+        let mut enum_reply = vec![0x20, 0, 7, 0, 0, 0];
+        for kind in 1u8..=7u8 {
+            let mut rec = [0u8; 24];
+            rec[0] = kind;
+            rec[1] = 1;
+            rec[2] = if kind == 7 { 0x09 } else { 0x01 };
+            rec[4..8].copy_from_slice(&20_000_000u32.to_le_bytes());
+            let bitmap: u128 = (1u128 << 1) | (1u128 << 10) | (1u128 << 20);
+            rec[8..24].copy_from_slice(&bitmap.to_le_bytes());
+            enum_reply.extend_from_slice(&rec);
+        }
+        assert_eq!(enum_reply.len(), 2 + 172);
+        let support = Session::decode_transport_list(&enum_reply).unwrap();
+        assert!(support.available_transports.contains(&7));
+        let memap = support.arm_memap_dmi.as_ref().expect("arm_memap_dmi caps");
+        assert!(memap.direct_dmi);
+        assert!(memap.target_reset);
+        assert_eq!(memap.clocks_hz, vec![1_000_000, 10_000_000, 20_000_000]);
+        assert_eq!(
+            support.transport_clocks(7),
+            &[1_000_000, 10_000_000, 20_000_000]
+        );
     }
 
     #[test]

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: BSD-3-Clause
+param(
+    [string]$ToolchainBin = "F:\toolchains\riscv64-unknown-elf-gcc-11.1.0\bin",
+    [string]$Prefix = "riscv64-unknown-elf",
+    [string]$OutImage = (Join-Path $PSScriptRoot "code_flash.bin")
+)
+
+$ErrorActionPreference = "Stop"
+$gcc = Join-Path $ToolchainBin "$Prefix-gcc.exe"
+$objcopy = Join-Path $ToolchainBin "$Prefix-objcopy.exe"
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("probex-ag32-loader-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+try {
+    $elf = Join-Path $scratch "loader.elf"
+    & $gcc -march=rv32i -mabi=ilp32 -fPIC -Os -ffreestanding `
+        -Wall -Wextra -Werror -fno-builtin -msmall-data-limit=0 -mno-relax -nostdlib `
+        "-Wl,--build-id=none" `
+        -T (Join-Path $PSScriptRoot "linker.ld") `
+        (Join-Path $PSScriptRoot "entry.S") `
+        (Join-Path $PSScriptRoot "code_flash.c") `
+        -o $elf
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & $objcopy -j .loader -O binary $elf $OutImage
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $size = (Get-Item $OutImage).Length
+    if ($size -ge 1024) {
+        throw "AG32 loader image is $size bytes (must be < 1024 bytes)"
+    }
+    $hash = (Get-FileHash -Algorithm SHA256 $OutImage).Hash.ToLowerInvariant()
+    Write-Output "$hash  $OutImage ($size bytes)"
+} finally {
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $scratch
+}

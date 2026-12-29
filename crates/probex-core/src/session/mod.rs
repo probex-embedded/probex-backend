@@ -6,7 +6,8 @@ use crate::protocol::{
 };
 use crate::usb::TunnelTransport;
 use probex_proto::{
-    ArmDebugFeature, ArmTransportCapabilities, WchRvswdCapabilities, WchSdiCapabilities,
+    ArmDebugFeature, ArmMemapDmiCapabilities, ArmTransportCapabilities, WchRvswdCapabilities,
+    WchSdiCapabilities,
 };
 use std::collections::HashMap;
 
@@ -640,7 +641,8 @@ impl Session {
         let mut frequencies_hz = Vec::new();
         let mut cjtag_frequencies_hz = Vec::new();
         let mut available_transports = Vec::new();
-        let (mut arm_swd, mut arm_jtag, mut wch_sdi, mut wch_rvswd) = (None, None, None, None);
+        let (mut arm_swd, mut arm_jtag, mut wch_sdi, mut wch_rvswd, mut arm_memap_dmi) =
+            (None, None, None, None, None);
         let mut seen = [false; 256];
 
         for record in response[6..].chunks_exact(RECORD_SIZE) {
@@ -697,6 +699,15 @@ impl Session {
                     });
                     available_transports.push(kind);
                 }
+                7 => {
+                    let clocks_hz = Self::add_fractional_clocks(bitmap, clocks());
+                    arm_memap_dmi = Some(ArmMemapDmiCapabilities {
+                        clocks_hz,
+                        direct_dmi: features & 0x01 != 0,
+                        target_reset: features & 0x08 != 0,
+                    });
+                    available_transports.push(kind);
+                }
                 _ => available_transports.push(kind),
             }
         }
@@ -710,6 +721,7 @@ impl Session {
             arm_jtag,
             wch_sdi,
             wch_rvswd,
+            arm_memap_dmi,
             available_transports,
         })
     }

@@ -81,10 +81,10 @@ impl Session {
         let info = self.interface_info().ok_or(ProberError::NotInitialized)?;
         let caps = info.capability_mask();
         // Older Direct DMI firmware has only the individual register commands.
-        if matches!(info.transport, 5 | 6) && caps & required != required {
+        if matches!(info.transport, 5 | 6 | 7) && caps & required != required {
             return Ok(false);
         }
-        if !matches!(info.transport, 1 | 2 | 5 | 6) || self.target_xlen()? != 32 {
+        if !matches!(info.transport, 1 | 2 | 5 | 6 | 7) || self.target_xlen()? != 32 {
             return Ok(false);
         }
         if caps & required != required {
@@ -131,7 +131,7 @@ impl Session {
         self.dm
             .is_some_and(|dm| dm.progbufsize >= 3 && dm.datacount > 0)
             && self.interface_info().is_some_and(|info| {
-                matches!(info.transport, 1 | 2 | 5 | 6)
+                matches!(info.transport, 1 | 2 | 5 | 6 | 7)
                     && info.capability_mask() & required == required
             })
     }

@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::{CodeFlash, Gd32vf103Flash, WchCodeFlash};
+use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash};
 
 /// Error returned when parsing or validating a flashloader manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -282,55 +282,77 @@ impl Manifest {
 
     /// Builds the synthetic manifest for a bundled internal code-flash profile.
     pub fn code_flash(profile: CodeFlash) -> Self {
-        let (target, expected_idcode, image_file, image_sha256, workspace_size) = match profile {
-            CodeFlash::Wch(wch) => (
-                wch.name(),
-                wch.chip_id(),
-                "wch/code_flash.bin",
-                crate::wch::IMAGE_SHA256,
-                0x1000,
-            ),
-            CodeFlash::Gd32vf103(gd) => (
-                gd.name(),
-                Gd32vf103Flash::DTM_IDCODE,
-                "gd32vf103/code_flash.bin",
-                crate::gd32vf103::IMAGE_SHA256,
-                0x400,
-            ),
-        };
+        let (target, expected_idcode, image_file, image_sha256, workspace_size, max_size) =
+            match profile {
+                CodeFlash::Wch(wch) => (
+                    wch.name(),
+                    wch.chip_id(),
+                    "wch/code_flash.bin",
+                    crate::wch::IMAGE_SHA256,
+                    0x1000,
+                    0x1000,
+                ),
+                CodeFlash::Gd32vf103(gd) => (
+                    gd.name(),
+                    Gd32vf103Flash::DTM_IDCODE,
+                    "gd32vf103/code_flash.bin",
+                    crate::gd32vf103::IMAGE_SHA256,
+                    0x400,
+                    0x1000,
+                ),
+                CodeFlash::Ag32(ag32) => (
+                    ag32.name(),
+                    Ag32CodeFlash::DEVICE_ID,
+                    "ag32/code_flash.bin",
+                    crate::ag32::IMAGE_SHA256,
+                    0x4000,
+                    0x400,
+                ),
+            };
         let load_address = 0x2000_0000;
         let workspace_address = load_address + 0x1000;
         let stack_address = workspace_address + workspace_size;
         let stack_top = stack_address + 0x400;
-        let entries = [
+        let mut entry_list = vec![
             Entry::Init,
             Entry::Erase,
             Entry::Program,
             Entry::Read,
             Entry::GetInfo,
             Entry::Deinit,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            (
-                entry.key().to_owned(),
-                EntrySpec {
-                    entry_offset: format!("{:#x}", index * 4),
-                    completion_offset: "0x18".into(),
-                    stack_pointer: format!("{stack_top:#x}"),
-                    timeout_seconds: if matches!(
-                        (profile, entry),
-                        (CodeFlash::Gd32vf103(_), Entry::Erase)
-                    ) {
-                        10
-                    } else {
-                        5
+        ];
+        let completion_offset = if matches!(profile, CodeFlash::Ag32(_)) {
+            entry_list.push(Entry::VerifyChecksum);
+            "0x1c"
+        } else {
+            "0x18"
+        };
+        let entries = entry_list
+            .into_iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                (
+                    entry.key().to_owned(),
+                    EntrySpec {
+                        entry_offset: format!("{:#x}", index * 4),
+                        completion_offset: completion_offset.into(),
+                        stack_pointer: format!("{stack_top:#x}"),
+                        timeout_seconds: if matches!(
+                            (profile, entry),
+                            (CodeFlash::Gd32vf103(_), Entry::Erase)
+                                | (
+                                    CodeFlash::Ag32(_),
+                                    Entry::Erase | Entry::Program | Entry::VerifyChecksum
+                                )
+                        ) {
+                            10
+                        } else {
+                            5
+                        },
                     },
-                },
-            )
-        })
-        .collect();
+                )
+            })
+            .collect();
         Self {
             target: target.into(),
             expected_idcode,
@@ -339,12 +361,12 @@ impl Manifest {
             loader_sba_bases: Vec::new(),
             program_aligned_images_direct: false,
             loader_hart_only: false,
-            max_size: 0x1000,
+            max_size,
             image_sha256: image_sha256.into(),
             image_file: image_file.into(),
             window_size: None,
             expected_geometry: None,
-            flash_base: WchCodeFlash::BASE,
+            flash_base: profile.base(),
             xpi_base: 0,
             config_header: 0,
             option0: 0,

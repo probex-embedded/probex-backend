@@ -5,11 +5,13 @@
 //! device description crates (`probex-targets`) and `wasm32` frontends can
 //! depend on it without pulling in `probex-core`.
 
+mod ag32;
 pub mod flash_map;
 mod gd32vf103;
 mod manifest;
 mod wch;
 
+pub use ag32::{Ag32CodeFlash, IMAGE_SHA256 as AG32_IMAGE_SHA256};
 pub use gd32vf103::{
     Gd32vf103Flash, IMAGE_SHA256 as GD32VF103_IMAGE_SHA256, PARTS as GD32VF103_PARTS,
 };
@@ -23,17 +25,29 @@ pub enum CodeFlash {
     Wch(WchCodeFlash),
     /// GigaDevice GD32VF103 internal Code Flash.
     Gd32vf103(Gd32vf103Flash),
+    /// AGM AG32 (AGRV2K) SPI XIP Code Flash.
+    Ag32(Ag32CodeFlash),
 }
 
 impl CodeFlash {
-    /// Base address of internal Code Flash.
+    /// Default base address of internal Code Flash (WCH / GD32VF103).
     pub const BASE: u32 = 0x0800_0000;
+
+    /// Returns the canonical Flash base address for this profile.
+    pub fn base(self) -> u32 {
+        match self {
+            Self::Wch(_) => WchCodeFlash::BASE,
+            Self::Gd32vf103(_) => Gd32vf103Flash::BASE,
+            Self::Ag32(_) => Ag32CodeFlash::BASE,
+        }
+    }
 
     /// Resolves a code-flash profile from an exact part name.
     pub fn for_part(part: &str) -> Option<Self> {
         WchCodeFlash::for_part(part)
             .map(Self::Wch)
             .or_else(|| Gd32vf103Flash::for_part(part).map(Self::Gd32vf103))
+            .or_else(|| Ag32CodeFlash::for_part(part).map(Self::Ag32))
     }
 
     /// Returns the canonical part/family name for this profile.
@@ -41,6 +55,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.name(),
             Self::Gd32vf103(profile) => profile.name(),
+            Self::Ag32(profile) => profile.name(),
         }
     }
 
@@ -53,6 +68,11 @@ impl CodeFlash {
                 Gd32vf103Flash::SECTOR_SIZE,
                 Gd32vf103Flash::SECTOR_SIZE,
             ),
+            Self::Ag32(ag32) => (
+                ag32.size(),
+                Ag32CodeFlash::SECTOR_SIZE,
+                Ag32CodeFlash::PAGE_SIZE,
+            ),
         }
     }
 
@@ -61,6 +81,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.flash_address(address, length),
             Self::Gd32vf103(profile) => profile.flash_address(address, length),
+            Self::Ag32(profile) => profile.flash_address(address, length),
         }
     }
 
@@ -69,6 +90,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.transports(),
             Self::Gd32vf103(_) => &[probex_proto::TransportType::Jtag4Wire],
+            Self::Ag32(profile) => profile.transports(),
         }
     }
 
@@ -77,6 +99,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.manifest_reference().into(),
             Self::Gd32vf103(profile) => profile.manifest_reference(),
+            Self::Ag32(profile) => profile.manifest_reference().into(),
         }
     }
 }
