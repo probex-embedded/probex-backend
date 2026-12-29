@@ -2525,7 +2525,9 @@ impl<'a> Arm<'a> {
     pub fn bind_debug_route(&mut self, ap: u8, port: crate::apv2::Route) -> Result<(), String> {
         self.require_dap()?;
         if self.ap != ap
-            || !matches!(self.link, ArmLink::Swd)
+            || port
+                .validate(matches!(self.link, ArmLink::Swd), true)
+                .is_err()
             || port.base & 0xfff != 0
             || port.base >> 52 != 0
             || self.dfp_ports.active.is_some()
@@ -2557,11 +2559,19 @@ impl<'a> Arm<'a> {
             && address.is_multiple_of(4)
             && bytes.len().is_multiple_of(4)
             && u64::from(address) + bytes.len() as u64 <= 0x2200_0000
-            && matches!(self.link, ArmLink::Swd)
-            && caps.has_swd_apv2_read()
+            && match self.link {
+                ArmLink::Swd => caps.has_swd_apv2_read(),
+                ArmLink::Jtag { .. } => caps.has_jtag_apv2(),
+            }
         {
             if !read {
-                match self.wire.arm_apv2_mem_write(self.clock, ap, address, bytes) {
+                let result = match self.link {
+                    ArmLink::Swd => self.wire.arm_apv2_mem_write(self.clock, ap, address, bytes),
+                    ArmLink::Jtag { .. } => self
+                        .wire
+                        .arm_jtag_apv2_mem_write(self.clock, ap, address, bytes),
+                };
+                match result {
                     Ok(Some(())) => return Ok(()),
                     Ok(None) => {}
                     Err(failure) => {
@@ -2569,17 +2579,22 @@ impl<'a> Arm<'a> {
                         return Err(error(failure));
                     }
                 }
-            } else if let Some(data) = self
-                .wire
-                .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
-                .map_err(|failure| self.block_read_failed(failure))?
-            {
-                if data.len() != bytes.len() {
-                    self.dap_uncertain = true;
-                    return Err("Short APv2 SRAM read".into());
+            } else {
+                let words = (bytes.len() / 4) as u32;
+                let result = match self.link {
+                    ArmLink::Swd => self.wire.arm_apv2_mem_read(self.clock, ap, address, words),
+                    ArmLink::Jtag { .. } => self
+                        .wire
+                        .arm_jtag_apv2_mem_read(self.clock, ap, address, words),
+                };
+                if let Some(data) = result.map_err(|failure| self.block_read_failed(failure))? {
+                    if data.len() != bytes.len() {
+                        self.dap_uncertain = true;
+                        return Err("Short APv2 SRAM read".into());
+                    }
+                    bytes.copy_from_slice(&data);
+                    return Ok(());
                 }
-                bytes.copy_from_slice(&data);
-                return Ok(());
             }
         }
         // Bound each batch by the full extended operation's deadline reservation.
@@ -5563,8 +5578,8 @@ mod tests {
         let port = crate::apv2::Route::direct(0, APV2_BASE).unwrap();
         assert!(arm.bind_debug_route(arm.ap ^ 1, port).is_err());
         arm.link = ArmLink::Jtag { bypass_ir_bits: 0 };
-        assert!(arm.bind_debug_route(arm.ap, port).is_err());
-        assert!(arm.dfp_ports.apv2.is_none());
+        arm.bind_debug_route(arm.ap, port).unwrap();
+        assert_eq!(arm.dfp_ports.apv2, Some(APV2_BASE));
         arm.link = ArmLink::Swd;
         arm.bind_debug_route(arm.ap, port).unwrap();
         let other = crate::apv2::Route::direct(0, APV2_BASE + 4096).unwrap();
