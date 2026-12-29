@@ -1624,16 +1624,73 @@ impl Session {
         channel: u8,
         transfer: ArmRttTransfer<'_>,
     ) -> Result<ArmRttReply, ProberError> {
+        self.rtt_on_route(clock_hz, MemRoute::V1(ap), control_addr, channel, transfer)
+    }
+
+    /// Transfer SEGGER RTT data via a 4 KiB-aligned SWD APv2 component.
+    /// Both directions advance target-owned state. Never replay through APSEL.
+    pub fn arm_apv2_rtt_transfer(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        control_addr: u32,
+        channel: u8,
+        transfer: ArmRttTransfer<'_>,
+    ) -> Result<ArmRttReply, ProberError> {
+        self.rtt_on_route(
+            clock_hz,
+            MemRoute::V2(base),
+            control_addr,
+            channel,
+            transfer,
+        )
+    }
+
+    fn rtt_on_route(
+        &mut self,
+        clock_hz: u32,
+        route: MemRoute,
+        control_addr: u32,
+        channel: u8,
+        transfer: ArmRttTransfer<'_>,
+    ) -> Result<ArmRttReply, ProberError> {
         self.require_initialized()?;
+        // One 24-byte header and up to 16 descriptors per direction.
+        if control_addr & 3 != 0 || control_addr.checked_add(24 * 33 - 1).is_none() {
+            return Err(ProberError::Protocol(
+                "Invalid RTT control block address".into(),
+            ));
+        }
         if channel > 15 {
             return Err(ProberError::Protocol(format!(
                 "ARM RTT channel {channel} exceeds 0..=15"
             )));
         }
-        let max_chunk = self.transport.max_payload().min(8180).saturating_sub(12);
+        let frame = self.transport.max_payload().min(8180);
+        let header = match route {
+            MemRoute::V1(_) => 12,
+            MemRoute::V2(base) => {
+                if base & 4095 != 0
+                    || base >> 52 != 0
+                    || clock_hz == 0
+                    || matches!(
+                        self.arm_native.link,
+                        Some(probex_proto::NativeDebugTransport::ArmJtag)
+                    )
+                {
+                    return Err(ProberError::Protocol("Invalid SWD APv2 RTT route".into()));
+                }
+                20
+            }
+        };
+        if frame < header {
+            return Err(ProberError::Protocol("RTT header exceeds frame".into()));
+        }
+        let max_chunk = frame - 12;
         let (down, limit, data_slice): (bool, u16, &[u8]) = match transfer {
             ArmRttTransfer::ReadUp { limit } => (false, limit.min(max_chunk as u16), &[]),
             ArmRttTransfer::WriteDown { data } => {
+                let max_chunk = frame - header;
                 if data.len() > max_chunk {
                     return Err(ProberError::Protocol(format!(
                         "ARM RTT write length {} exceeds frame limit {max_chunk}",
@@ -1643,13 +1700,34 @@ impl Session {
                 (true, data.len() as u16, data)
             }
         };
-        let mut payload = Vec::with_capacity(13 + data_slice.len());
+        if limit == 0 {
+            return Err(ProberError::Protocol("Empty RTT transfer".into()));
+        }
+        let mut payload = Vec::with_capacity(1 + header + data_slice.len());
         payload.push(ARM_OP_RTT);
         payload.extend_from_slice(&control_addr.to_le_bytes());
         payload.extend_from_slice(&clock_hz.to_le_bytes());
         payload.extend_from_slice(&limit.to_le_bytes());
-        payload.push(ap);
-        payload.push((channel & 0x0f) | if down { 0x80 } else { 0 });
+        let flags = channel | if down { 0x80 } else { 0 };
+        match route {
+            MemRoute::V1(ap) => payload.extend_from_slice(&[ap, flags]),
+            MemRoute::V2(base) => {
+                let supported = match self.arm_dfp_capabilities()? {
+                    Some(caps) if caps.has_swd_apv2_read() => caps
+                        .swd_block_flags(&mut self.arm_block_flags, |frame| {
+                            Ok(self.transport.exchange(TUNNEL_ARM, frame)?)
+                        })?,
+                    _ => 0,
+                };
+                if supported & 0x20 == 0 {
+                    return Err(ProberError::Protocol(
+                        "SWD APv2 RTT requires updated probe firmware".into(),
+                    ));
+                }
+                payload.extend_from_slice(&[0, flags | 0x40]);
+                payload.extend_from_slice(&base.to_le_bytes());
+            }
+        }
         payload.extend_from_slice(data_slice);
 
         let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
@@ -1657,18 +1735,11 @@ impl Session {
         let confirmed = u16::from_le_bytes([response[2], response[3]]);
         let peer_offset = u32::from_le_bytes(response[6..10].try_into().unwrap());
         let next_host_offset = u32::from_le_bytes(response[10..14].try_into().unwrap());
-        let data = if down {
-            Vec::new()
-        } else {
-            let expected = 14 + usize::from(confirmed);
-            if response.len() < expected {
-                return Err(ProberError::ResponseLength {
-                    expected,
-                    actual: response.len(),
-                });
-            }
-            response[14..expected].to_vec()
-        };
+        let expected = 14 + if down { 0 } else { usize::from(confirmed) };
+        if response[0] != ARM_OP_RTT || confirmed > limit || response.len() != expected {
+            return Err(ProberError::Protocol("Invalid ARM RTT receipt".into()));
+        }
+        let data = response[14..].to_vec();
         Ok(ArmRttReply {
             confirmed,
             peer_offset,
@@ -1794,33 +1865,11 @@ impl ArmDfpCapabilities {
         Ok(Some(data))
     }
 
-    /// Shared by Session and the Tauri/WASM bridge. Cache only a verified
-    /// descriptor or an explicit legacy rejection, scoped to one session.
-    #[allow(clippy::too_many_arguments)]
-    pub fn write_swd_block(
+    fn swd_block_flags(
         self,
         flags: &mut Option<u16>,
-        limit: usize,
-        clock: u32,
-        base: u64,
-        address: u32,
-        data: &[u8],
         mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
-    ) -> Result<Option<()>, ProberError> {
-        let len = u32::try_from(data.len())
-            .ok()
-            .filter(|n| *n != 0 && n % 4 == 0 && address.checked_add(n - 1).is_some());
-        let Some(len) =
-            len.filter(|_| base & 4095 == 0 && base >> 52 == 0 && address & 3 == 0 && clock != 0)
-        else {
-            return Err(ProberError::Protocol(
-                "Invalid APv2 write range or route".into(),
-            ));
-        };
-        let max_words = limit.min(8180).saturating_sub(20) / 4;
-        if max_words == 0 || !self.has_swd_apv2_read() {
-            return Ok(None);
-        }
+    ) -> Result<u16, ProberError> {
         if flags.is_none() {
             let reply = exchange(&[0x0a, 2])?;
             let bits = match reply.as_slice() {
@@ -1849,7 +1898,38 @@ impl ArmDfpCapabilities {
             };
             *flags = Some(bits);
         }
-        if flags.unwrap_or_default() & 2 == 0 {
+        Ok(flags.unwrap_or_default())
+    }
+
+    /// Shared by Session and the Tauri/WASM bridge. Cache only a verified
+    /// descriptor or an explicit legacy rejection, scoped to one session.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_swd_block(
+        self,
+        flags: &mut Option<u16>,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<()>, ProberError> {
+        let len = u32::try_from(data.len())
+            .ok()
+            .filter(|n| *n != 0 && n % 4 == 0 && address.checked_add(n - 1).is_some());
+        let Some(len) =
+            len.filter(|_| base & 4095 == 0 && base >> 52 == 0 && address & 3 == 0 && clock != 0)
+        else {
+            return Err(ProberError::Protocol(
+                "Invalid APv2 write range or route".into(),
+            ));
+        };
+        let max_words = limit.min(8180).saturating_sub(20) / 4;
+        if max_words == 0 || !self.has_swd_apv2_read() {
+            return Ok(None);
+        }
+        let supported = self.swd_block_flags(flags, &mut exchange)?;
+        if supported & 2 == 0 {
             return Ok(None);
         }
         // Fence each mutation. Never queue a later write past a failed frame.
@@ -1958,6 +2038,10 @@ mod tests {
                         assert_eq!(payload[2..], expected.to_le_bytes());
                     }
                     Ok(reply)
+                }
+                (TUNNEL_ARM, ARM_OP_RTT) | (TUNNEL_ARM, 0x0a) if payload.len() > 1 => {
+                    assert_eq!(payload, self.stream_frames.remove(0));
+                    Ok(self.stream_frames.remove(0))
                 }
                 (TUNNEL_ARM, 0x0a) => {
                     // Only SWD advertises 32 reads in this fixture.
@@ -2185,6 +2269,69 @@ mod tests {
         }));
         session.init().unwrap();
         session
+    }
+
+    #[test]
+    fn rtt_route_is_explicit_and_negotiated_once() {
+        let base = 0x1234_0000_4000;
+        let up = ArmRttTransfer::ReadUp { limit: 2 };
+        let mut read = vec![
+            8, 0, 0, 0, 32, 1, 0, 0, 0, 2, 0, 0, 0x43, 0, 64, 0, 0, 52, 18, 0, 0,
+        ];
+        let mut write = read.clone();
+        write[12] |= 0x80;
+        write.extend([65, 66]);
+        let mut receipt = vec![8, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0];
+        let mut data = receipt.clone();
+        data.extend([65, 66]);
+        let mut s = swo_session(vec![
+            vec![10, 2],
+            vec![10, 0, 2, 16, 35, 0, 0, 128, 0, 0, 32, 78, 0, 0],
+            read.clone(),
+            data.clone(),
+            write,
+            receipt.clone(),
+        ]);
+        s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20000, 0x8000, 0)));
+        let reply = s.arm_apv2_rtt_transfer(1, base, 0x20000000, 3, up).unwrap();
+        assert_eq!(reply.data, [65, 66]);
+        assert_eq!((reply.peer_offset, reply.next_host_offset), (3, 4));
+        let reply = s
+            .arm_apv2_rtt_transfer(
+                1,
+                base,
+                0x20000000,
+                3,
+                ArmRttTransfer::WriteDown { data: b"AB" },
+            )
+            .unwrap();
+        assert_eq!(reply.confirmed, 2);
+        assert!(reply.data.is_empty());
+        for flags in [0, 3, 31] {
+            s.arm_block_flags = Some(flags);
+            assert!(s
+                .arm_apv2_rtt_transfer(1, base, 0, 0, ArmRttTransfer::ReadUp { limit: 1 })
+                .unwrap_err()
+                .to_string()
+                .contains("firmware"));
+        }
+        read.truncate(13);
+        read[11] = 5;
+        read[12] = 3;
+        receipt[2] = 3;
+        receipt.extend([0; 3]);
+        for bad in [receipt, vec![8, 2], vec![8, 0], vec![8; 16], vec![0; 14]] {
+            let mut s = swo_session(vec![read.clone(), data.clone(), read.clone(), bad]);
+            assert_eq!(
+                s.arm_rtt_transfer(1, 5, 0x20000000, 3, ArmRttTransfer::ReadUp { limit: 2 })
+                    .unwrap()
+                    .data,
+                b"AB"
+            );
+            assert!(s
+                .arm_rtt_transfer(1, 5, 0x20000000, 3, ArmRttTransfer::ReadUp { limit: 2 })
+                .is_err());
+        }
     }
 
     #[test]
