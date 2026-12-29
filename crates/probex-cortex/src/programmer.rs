@@ -2519,6 +2519,26 @@ impl<'a> Arm<'a> {
         }
     }
 
+    /// Bind an already validated debug route to a fresh, short-lived adapter.
+    /// The owning session verifies identity at attach. Rebinding must not issue
+    /// a second attach, run pack code, or grant access to a loader's peer bus.
+    pub fn bind_debug_route(&mut self, ap: u8, port: crate::apv2::Route) -> Result<(), String> {
+        self.require_dap()?;
+        if self.ap != ap
+            || port
+                .validate(matches!(self.link, ArmLink::Swd), true)
+                .is_err()
+            || port.base & 0xfff != 0
+            || port.base >> 52 != 0
+            || self.dfp_ports.active.is_some()
+            || self.dfp_ports.apv2.is_some_and(|base| base != port.base)
+        {
+            return Err("Incompatible APv2 debug route".into());
+        }
+        self.dfp_ports.apv2 = Some(port.base);
+        Ok(())
+    }
+
     fn core_apv2_transfer(
         &mut self,
         ap: u64,
@@ -2539,11 +2559,19 @@ impl<'a> Arm<'a> {
             && address.is_multiple_of(4)
             && bytes.len().is_multiple_of(4)
             && u64::from(address) + bytes.len() as u64 <= 0x2200_0000
-            && matches!(self.link, ArmLink::Swd)
-            && caps.has_swd_apv2_read()
+            && match self.link {
+                ArmLink::Swd => caps.has_swd_apv2_read(),
+                ArmLink::Jtag { .. } => caps.has_jtag_apv2(),
+            }
         {
             if !read {
-                match self.wire.arm_apv2_mem_write(self.clock, ap, address, bytes) {
+                let result = match self.link {
+                    ArmLink::Swd => self.wire.arm_apv2_mem_write(self.clock, ap, address, bytes),
+                    ArmLink::Jtag { .. } => self
+                        .wire
+                        .arm_jtag_apv2_mem_write(self.clock, ap, address, bytes),
+                };
+                match result {
                     Ok(Some(())) => return Ok(()),
                     Ok(None) => {}
                     Err(failure) => {
@@ -2551,17 +2579,22 @@ impl<'a> Arm<'a> {
                         return Err(error(failure));
                     }
                 }
-            } else if let Some(data) = self
-                .wire
-                .arm_apv2_mem_read(self.clock, ap, address, (bytes.len() / 4) as u32)
-                .map_err(|failure| self.block_read_failed(failure))?
-            {
-                if data.len() != bytes.len() {
-                    self.dap_uncertain = true;
-                    return Err("Short APv2 SRAM read".into());
+            } else {
+                let words = (bytes.len() / 4) as u32;
+                let result = match self.link {
+                    ArmLink::Swd => self.wire.arm_apv2_mem_read(self.clock, ap, address, words),
+                    ArmLink::Jtag { .. } => self
+                        .wire
+                        .arm_jtag_apv2_mem_read(self.clock, ap, address, words),
+                };
+                if let Some(data) = result.map_err(|failure| self.block_read_failed(failure))? {
+                    if data.len() != bytes.len() {
+                        self.dap_uncertain = true;
+                        return Err("Short APv2 SRAM read".into());
+                    }
+                    bytes.copy_from_slice(&data);
+                    return Ok(());
                 }
-                bytes.copy_from_slice(&data);
-                return Ok(());
             }
         }
         // Bound each batch by the full extended operation's deadline reservation.
@@ -5534,6 +5567,26 @@ mod tests {
         assert_eq!(arm.dfp_ports.apv2, Some(0x2000));
         arm.dfp_ports.apv2 = None;
         assert!(arm.on_peer(|_| Ok(())).is_err());
+    }
+
+    #[cfg(feature = "catalog")]
+    #[test]
+    fn short_lived_debug_route_checks_selector_and_never_reconfigures_the_wire() {
+        let wire = Dap::default();
+        let commands = wire.commands.clone();
+        let mut arm = test_arm(wire);
+        let port = crate::apv2::Route::direct(0, APV2_BASE).unwrap();
+        assert!(arm.bind_debug_route(arm.ap ^ 1, port).is_err());
+        arm.link = ArmLink::Jtag { bypass_ir_bits: 0 };
+        arm.bind_debug_route(arm.ap, port).unwrap();
+        assert_eq!(arm.dfp_ports.apv2, Some(APV2_BASE));
+        arm.link = ArmLink::Swd;
+        arm.bind_debug_route(arm.ap, port).unwrap();
+        let other = crate::apv2::Route::direct(0, APV2_BASE + 4096).unwrap();
+        assert!(arm.bind_debug_route(arm.ap, other).is_err());
+        assert_eq!(arm.dfp_ports.apv2, Some(APV2_BASE));
+        assert!(arm.bus.is_none());
+        assert!(commands.lock().unwrap().is_empty());
     }
 
     #[test]

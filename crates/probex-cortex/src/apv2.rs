@@ -43,7 +43,9 @@ impl Route {
     }
 
     pub fn validate(self, swd: bool, secure: bool) -> Result<Self, String> {
-        if !swd || !secure {
+        // A board guard compares a SWD DPIDR. A JTAG IDCODE cannot
+        // satisfy that identity check. Direct pack routes have no guard.
+        if (!swd && self.guard.is_some()) || !secure {
             return Err("Unsupported transport or security view for this APv2 route".into());
         }
         Ok(self)
@@ -264,7 +266,7 @@ mod tests {
         selected
             .verify(None, |_| panic!("unexpected board read"), str::to_owned)
             .unwrap();
-        assert!(selected.validate(false, true).is_err());
+        assert!(selected.validate(false, true).is_ok());
         assert!(selected.validate(true, false).is_err());
         assert!(route("<device><debug __ap='3'/></device>", None).is_none());
         assert!(route(

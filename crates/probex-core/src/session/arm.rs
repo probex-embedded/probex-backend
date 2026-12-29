@@ -450,6 +450,31 @@ pub fn resolve_arm_core_reg_selector(name: &str) -> Result<u8, ProberError> {
     Ok(sel)
 }
 
+impl ProberError {
+    /// Decode the optional 53 01 receipt before interpreting register counts
+    /// or memory payload lengths. Older probes can return an empty IO_FAULT.
+    /// That is different from a sampled, all-zero ACK.
+    pub fn arm_swd_protocol_error(opcode: u8, status: u8, body: &[u8]) -> Option<Self> {
+        if status != FirmwareStatus::IoFault as u8
+            || !matches!(
+                opcode,
+                ARM_OP_MEM_READ | ARM_OP_MEM_WRITE | ARM_OP_CORE_REGISTER_BATCH
+            )
+        {
+            return None;
+        }
+        let &[0x53, 1, request @ 0..=31, ack @ (0 | 3 | 5 | 6 | 7)] = body else {
+            return None;
+        };
+        Some(Self::FirmwareError {
+            status: FirmwareStatus::IoFault,
+            tunnel: TUNNEL_ARM,
+            opcode,
+            message: format!("SWD request {request:#04x}, ACK {ack:#04x}"),
+        })
+    }
+}
+
 pub(super) fn register_packets<'a>(
     clock_hz: u32,
     ap: u8,
@@ -497,6 +522,19 @@ pub(super) fn register_packets<'a>(
             });
         }
         let outer_status = response[1];
+        if let Some(error) = ProberError::arm_swd_protocol_error(
+            ARM_OP_CORE_REGISTER_BATCH,
+            outer_status,
+            &response[2..],
+        ) {
+            return Err(error);
+        }
+        if response.len() == 2 && outer_status == 0 {
+            return Err(ProberError::ResponseLength {
+                expected: 3 + chunk.len() * 5,
+                actual: response.len(),
+            });
+        }
         if response.len() == 2 {
             return Err(ProberError::FirmwareError {
                 status: FirmwareStatus::from_u8(outer_status)
@@ -585,6 +623,13 @@ pub(super) fn check_arm_basic(
         });
     }
     if response[1] != 0 {
+        if response[0] == opcode {
+            if let Some(error) =
+                ProberError::arm_swd_protocol_error(opcode, response[1], &response[2..])
+            {
+                return Err(error);
+            }
+        }
         let message = if opcode == ARM_OP_STRICT_DUMP
             && response[1] == FirmwareStatus::Timeout as u8
             && response.len() == 10
@@ -896,7 +941,14 @@ impl Session {
         self.arm_read_words(clock_hz, MemRoute::V1(ap), address, words)
     }
 
-    /// SWD only. None means no read was issued and the caller can use DAP batches.
+    pub(crate) fn apv2_link(&self) -> ArmDapBatchTransport {
+        match self.arm_native.link {
+            Some(probex_proto::NativeDebugTransport::ArmJtag) => ArmDapBatchTransport::Jtag,
+            _ => ArmDapBatchTransport::Swd,
+        }
+    }
+
+    /// None means no read was issued and the caller can use DAP batches.
     pub fn arm_apv2_mem_read(
         &mut self,
         clock_hz: u32,
@@ -907,16 +959,13 @@ impl Session {
         if base & 0xfff != 0 || base >> 52 != 0 {
             return Err(ProberError::Protocol("Invalid APv2 MEM-AP base".into()));
         }
-        if matches!(
-            self.arm_native.link,
-            Some(probex_proto::NativeDebugTransport::ArmJtag)
-        ) {
+        let Some(caps) = self.arm_dfp_capabilities()? else {
             return Ok(None);
-        }
-        if !self
-            .arm_dfp_capabilities()?
-            .is_some_and(ArmDfpCapabilities::has_swd_apv2_read)
-            || self.transport.max_payload() < 20
+        };
+        if self.transport.max_payload() < 20
+            || !caps.can_read_block(self.apv2_link(), &mut self.arm_block_flags, |frame| {
+                Ok(self.transport.exchange(TUNNEL_ARM, frame)?)
+            })?
         {
             return Ok(None);
         }
@@ -932,16 +981,11 @@ impl Session {
         address: u32,
         data: &[u8],
     ) -> Result<Option<()>, ProberError> {
-        if matches!(
-            self.arm_native.link,
-            Some(probex_proto::NativeDebugTransport::ArmJtag)
-        ) {
-            return Ok(None);
-        }
         let Some(caps) = self.arm_dfp_capabilities()? else {
             return Ok(None);
         };
-        caps.write_swd_block(
+        caps.write_apv2_block(
+            self.apv2_link(),
             &mut self.arm_block_flags,
             self.transport.max_payload(),
             clock,
@@ -1579,16 +1623,66 @@ impl Session {
         channel: u8,
         transfer: ArmRttTransfer<'_>,
     ) -> Result<ArmRttReply, ProberError> {
+        self.rtt_on_route(clock_hz, MemRoute::V1(ap), control_addr, channel, transfer)
+    }
+
+    /// Transfer SEGGER RTT data via a 4 KiB-aligned SWD or JTAG APv2 component.
+    /// Both directions advance target-owned state. Never replay through APSEL.
+    pub fn arm_apv2_rtt_transfer(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        control_addr: u32,
+        channel: u8,
+        transfer: ArmRttTransfer<'_>,
+    ) -> Result<ArmRttReply, ProberError> {
+        self.rtt_on_route(
+            clock_hz,
+            MemRoute::V2(base),
+            control_addr,
+            channel,
+            transfer,
+        )
+    }
+
+    fn rtt_on_route(
+        &mut self,
+        clock_hz: u32,
+        route: MemRoute,
+        control_addr: u32,
+        channel: u8,
+        transfer: ArmRttTransfer<'_>,
+    ) -> Result<ArmRttReply, ProberError> {
         self.require_initialized()?;
+        // One 24-byte header and up to 16 descriptors per direction.
+        if control_addr & 3 != 0 || control_addr.checked_add(24 * 33 - 1).is_none() {
+            return Err(ProberError::Protocol(
+                "Invalid RTT control block address".into(),
+            ));
+        }
         if channel > 15 {
             return Err(ProberError::Protocol(format!(
                 "ARM RTT channel {channel} exceeds 0..=15"
             )));
         }
-        let max_chunk = self.transport.max_payload().min(8180).saturating_sub(12);
+        let frame = self.transport.max_payload().min(8180);
+        let header = match route {
+            MemRoute::V1(_) => 12,
+            MemRoute::V2(base) => {
+                if base & 4095 != 0 || base >> 52 != 0 || clock_hz == 0 {
+                    return Err(ProberError::Protocol("Invalid APv2 RTT route".into()));
+                }
+                20
+            }
+        };
+        if frame < header {
+            return Err(ProberError::Protocol("RTT header exceeds frame".into()));
+        }
+        let max_chunk = frame - 12;
         let (down, limit, data_slice): (bool, u16, &[u8]) = match transfer {
             ArmRttTransfer::ReadUp { limit } => (false, limit.min(max_chunk as u16), &[]),
             ArmRttTransfer::WriteDown { data } => {
+                let max_chunk = frame - header;
                 if data.len() > max_chunk {
                     return Err(ProberError::Protocol(format!(
                         "ARM RTT write length {} exceeds frame limit {max_chunk}",
@@ -1598,13 +1692,39 @@ impl Session {
                 (true, data.len() as u16, data)
             }
         };
-        let mut payload = Vec::with_capacity(13 + data_slice.len());
+        if limit == 0 {
+            return Err(ProberError::Protocol("Empty RTT transfer".into()));
+        }
+        let mut payload = Vec::with_capacity(1 + header + data_slice.len());
         payload.push(ARM_OP_RTT);
         payload.extend_from_slice(&control_addr.to_le_bytes());
         payload.extend_from_slice(&clock_hz.to_le_bytes());
         payload.extend_from_slice(&limit.to_le_bytes());
-        payload.push(ap);
-        payload.push((channel & 0x0f) | if down { 0x80 } else { 0 });
+        let flags = channel | if down { 0x80 } else { 0 };
+        match route {
+            MemRoute::V1(ap) => payload.extend_from_slice(&[ap, flags]),
+            MemRoute::V2(base) => {
+                let link = self.apv2_link();
+                let (required, route_bit) = match link {
+                    ArmDapBatchTransport::Swd => (1 << 5, 0x40),
+                    ArmDapBatchTransport::Jtag => (1 << 6, 0x20),
+                };
+                let supported = match self.arm_dfp_capabilities()? {
+                    Some(caps) if caps.supports_apv2_link(link) => caps
+                        .block_flags(&mut self.arm_block_flags, |frame| {
+                            Ok(self.transport.exchange(TUNNEL_ARM, frame)?)
+                        })?,
+                    _ => 0,
+                };
+                if supported & required == 0 {
+                    return Err(ProberError::Protocol(format!(
+                        "{link:?} APv2 RTT requires updated probe firmware"
+                    )));
+                }
+                payload.extend_from_slice(&[0, flags | route_bit]);
+                payload.extend_from_slice(&base.to_le_bytes());
+            }
+        }
         payload.extend_from_slice(data_slice);
 
         let response = self.transport.exchange(TUNNEL_ARM, &payload)?;
@@ -1612,18 +1732,11 @@ impl Session {
         let confirmed = u16::from_le_bytes([response[2], response[3]]);
         let peer_offset = u32::from_le_bytes(response[6..10].try_into().unwrap());
         let next_host_offset = u32::from_le_bytes(response[10..14].try_into().unwrap());
-        let data = if down {
-            Vec::new()
-        } else {
-            let expected = 14 + usize::from(confirmed);
-            if response.len() < expected {
-                return Err(ProberError::ResponseLength {
-                    expected,
-                    actual: response.len(),
-                });
-            }
-            response[14..expected].to_vec()
-        };
+        let expected = 14 + if down { 0 } else { usize::from(confirmed) };
+        if response[0] != ARM_OP_RTT || confirmed > limit || response.len() != expected {
+            return Err(ProberError::Protocol("Invalid ARM RTT receipt".into()));
+        }
+        let data = response[14..].to_vec();
         Ok(ArmRttReply {
             confirmed,
             peer_offset,
@@ -1635,7 +1748,7 @@ impl Session {
     fn arm_rtt_read_mem(
         &mut self,
         clock_hz: u32,
-        ap: u8,
+        route: MemRoute,
         address: u64,
         length: usize,
     ) -> Result<Vec<u8>, hpm_rtt::SoftRttError> {
@@ -1647,9 +1760,19 @@ impl Session {
         if words == 0 {
             return Ok(Vec::new());
         }
-        let raw = self
-            .arm_mem_read(clock_hz, ap, aligned, words)
-            .map_err(|e| hpm_rtt::SoftRttError::new(e.to_string()))?;
+        let raw = match route {
+            MemRoute::V1(ap) => self.arm_mem_read(clock_hz, ap, aligned, words),
+            MemRoute::V2(base) => self
+                .arm_apv2_mem_read(clock_hz, base, aligned, words)
+                .and_then(|data| {
+                    data.ok_or_else(|| {
+                        ProberError::Protocol(
+                            "APv2 RTT discovery requires MEM-AP block reads".into(),
+                        )
+                    })
+                }),
+        }
+        .map_err(|e| hpm_rtt::SoftRttError::new(e.to_string()))?;
         Ok(raw[skip..skip + length].to_vec())
     }
 
@@ -1661,8 +1784,29 @@ impl Session {
         start: u32,
         length: u32,
     ) -> Result<Option<u32>, ProberError> {
+        self.rtt_scan_on_route(clock_hz, MemRoute::V1(ap), start, length)
+    }
+
+    /// Use the full component address for every discovery read on the attached link.
+    pub fn arm_apv2_rtt_scan(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        start: u32,
+        length: u32,
+    ) -> Result<Option<u32>, ProberError> {
+        self.rtt_scan_on_route(clock_hz, MemRoute::V2(base), start, length)
+    }
+
+    fn rtt_scan_on_route(
+        &mut self,
+        clock_hz: u32,
+        route: MemRoute,
+        start: u32,
+        length: u32,
+    ) -> Result<Option<u32>, ProberError> {
         hpm_rtt::scan(u64::from(start), length as usize, |address, len| {
-            self.arm_rtt_read_mem(clock_hz, ap, address, len)
+            self.arm_rtt_read_mem(clock_hz, route, address, len)
         })
         .map(|found| found.map(|cb| cb.address as u32))
         .map_err(|e| ProberError::Protocol(format!("ARM RTT scan failed: {e}")))
@@ -1675,8 +1819,27 @@ impl Session {
         ap: u8,
         control_addr: u32,
     ) -> Result<RttControlBlock, ProberError> {
+        self.rtt_channels_on_route(clock_hz, MemRoute::V1(ap), control_addr)
+    }
+
+    /// Use the full component address for every discovery read on the attached link.
+    pub fn arm_apv2_rtt_channels(
+        &mut self,
+        clock_hz: u32,
+        base: u64,
+        control_addr: u32,
+    ) -> Result<RttControlBlock, ProberError> {
+        self.rtt_channels_on_route(clock_hz, MemRoute::V2(base), control_addr)
+    }
+
+    fn rtt_channels_on_route(
+        &mut self,
+        clock_hz: u32,
+        route: MemRoute,
+        control_addr: u32,
+    ) -> Result<RttControlBlock, ProberError> {
         hpm_rtt::read_control_block(u64::from(control_addr), |address, len| {
-            self.arm_rtt_read_mem(clock_hz, ap, address, len)
+            self.arm_rtt_read_mem(clock_hz, route, address, len)
         })
         .map_err(|e| ProberError::Protocol(format!("ARM RTT control block read failed: {e}")))
     }
@@ -1707,10 +1870,56 @@ fn strict_arm_decoder_keeps_absolute_time_across_wire_index_rollover() {
 }
 
 impl ArmDfpCapabilities {
+    fn supports_apv2_link(self, link: ArmDapBatchTransport) -> bool {
+        match link {
+            ArmDapBatchTransport::Swd => self.has_swd_apv2_read(),
+            ArmDapBatchTransport::Jtag => self.has_jtag_apv2(),
+        }
+    }
+
+    fn can_read_block(
+        self,
+        link: ArmDapBatchTransport,
+        flags: &mut Option<u16>,
+        exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<bool, ProberError> {
+        // SWD read predates descriptor v2. Do not add a round trip there.
+        match link {
+            ArmDapBatchTransport::Swd => Ok(self.has_swd_apv2_read()),
+            ArmDapBatchTransport::Jtag => {
+                Ok(self.has_jtag_apv2() && self.block_flags(flags, exchange)? & 4 != 0)
+            }
+        }
+    }
+
     /// Sequential exchange for bridges without a queued transport. Session
     /// uses the same frame encoder with its pipelined reader.
     pub fn read_swd_block(
         self,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        words: u32,
+        exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<Vec<u8>>, ProberError> {
+        self.read_apv2_block(
+            ArmDapBatchTransport::Swd,
+            &mut None,
+            limit,
+            clock,
+            base,
+            address,
+            words,
+            exchange,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn read_apv2_block(
+        self,
+        link: ArmDapBatchTransport,
+        flags: &mut Option<u16>,
         limit: usize,
         clock: u32,
         base: u64,
@@ -1727,7 +1936,7 @@ impl ArmDfpCapabilities {
         {
             return Err(ProberError::Protocol("Invalid APv2 block read".into()));
         }
-        if !self.has_swd_apv2_read() || limit < 20 {
+        if limit < 20 || !self.can_read_block(link, flags, &mut exchange)? {
             return Ok(None);
         }
         let mut data = Vec::new();
@@ -1749,38 +1958,17 @@ impl ArmDfpCapabilities {
         Ok(Some(data))
     }
 
-    /// Shared by Session and the Tauri/WASM bridge. Cache only a verified
-    /// descriptor or an explicit legacy rejection, scoped to one session.
-    #[allow(clippy::too_many_arguments)]
-    pub fn write_swd_block(
+    fn block_flags(
         self,
         flags: &mut Option<u16>,
-        limit: usize,
-        clock: u32,
-        base: u64,
-        address: u32,
-        data: &[u8],
         mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
-    ) -> Result<Option<()>, ProberError> {
-        let len = u32::try_from(data.len())
-            .ok()
-            .filter(|n| *n != 0 && n % 4 == 0 && address.checked_add(n - 1).is_some());
-        let Some(len) =
-            len.filter(|_| base & 4095 == 0 && base >> 52 == 0 && address & 3 == 0 && clock != 0)
-        else {
-            return Err(ProberError::Protocol(
-                "Invalid APv2 write range or route".into(),
-            ));
-        };
-        let max_words = limit.min(8180).saturating_sub(20) / 4;
-        if max_words == 0 || !self.has_swd_apv2_read() {
-            return Ok(None);
-        }
+    ) -> Result<u16, ProberError> {
         if flags.is_none() {
             let reply = exchange(&[0x0a, 2])?;
             let bits = match reply.as_slice() {
                 [0x0a, status]
                     if *status == FirmwareStatus::LengthMismatch as u8
+                        || *status == FirmwareStatus::InvalidArgument as u8
                         || *status == FirmwareStatus::UnsupportedOpcode as u8 =>
                 {
                     0
@@ -1804,7 +1992,66 @@ impl ArmDfpCapabilities {
             };
             *flags = Some(bits);
         }
-        if flags.unwrap_or_default() & 2 == 0 {
+        Ok(flags.unwrap_or_default())
+    }
+
+    /// Shared by Session and the Tauri/WASM bridge. Cache only a verified
+    /// descriptor or an explicit legacy rejection, scoped to one session.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_swd_block(
+        self,
+        flags: &mut Option<u16>,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+        exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<()>, ProberError> {
+        self.write_apv2_block(
+            ArmDapBatchTransport::Swd,
+            flags,
+            limit,
+            clock,
+            base,
+            address,
+            data,
+            exchange,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_apv2_block(
+        self,
+        link: ArmDapBatchTransport,
+        flags: &mut Option<u16>,
+        limit: usize,
+        clock: u32,
+        base: u64,
+        address: u32,
+        data: &[u8],
+        mut exchange: impl FnMut(&[u8]) -> Result<Vec<u8>, ProberError>,
+    ) -> Result<Option<()>, ProberError> {
+        let len = u32::try_from(data.len())
+            .ok()
+            .filter(|n| *n != 0 && n % 4 == 0 && address.checked_add(n - 1).is_some());
+        let Some(len) =
+            len.filter(|_| base & 4095 == 0 && base >> 52 == 0 && address & 3 == 0 && clock != 0)
+        else {
+            return Err(ProberError::Protocol(
+                "Invalid APv2 write range or route".into(),
+            ));
+        };
+        let max_words = limit.min(8180).saturating_sub(20) / 4;
+        if max_words == 0 || !self.supports_apv2_link(link) {
+            return Ok(None);
+        }
+        let supported = self.block_flags(flags, &mut exchange)?;
+        let required = match link {
+            ArmDapBatchTransport::Swd => 1 << 1,
+            ArmDapBatchTransport::Jtag => 1 << 3,
+        };
+        if supported & required == 0 {
             return Ok(None);
         }
         // Fence each mutation. Never queue a later write past a failed frame.
@@ -1914,9 +2161,19 @@ mod tests {
                     }
                     Ok(reply)
                 }
+                (TUNNEL_ARM, ARM_OP_RTT) | (TUNNEL_ARM, 0x0a) if payload.len() > 1 => {
+                    assert_eq!(payload, self.stream_frames.remove(0));
+                    Ok(self.stream_frames.remove(0))
+                }
                 (TUNNEL_ARM, 0x0a) => {
                     // Only SWD advertises 32 reads in this fixture.
                     Ok(vec![0x0a, 0, 1, 16, 0, 0, 0, 0x40, 0, 0, 1, 0, 0, 0])
+                }
+                (TUNNEL_ARM, ARM_OP_MEM_WRITE)
+                    if payload.len() > 20 && payload[12] == 1 && self.stream_frames.len() == 2 =>
+                {
+                    assert_eq!(payload, self.stream_frames.remove(0));
+                    Ok(self.stream_frames.remove(0))
                 }
                 (TUNNEL_ARM, ARM_OP_TRANSFER_SWD | ARM_OP_MEM_WRITE) => {
                     Ok(self.stream_frames.remove(0))
@@ -1934,6 +2191,10 @@ mod tests {
                     Ok(reply)
                 }
                 (0x03, 0x01) => Ok(vec![0x01, 0x08, 0x04]), // SWD FAULT + ACK 0x04 preserved
+                (TUNNEL_ARM, ARM_OP_MEM_READ) if !self.stream_frames.is_empty() => {
+                    assert_eq!(payload, self.stream_frames.remove(0));
+                    Ok(self.stream_frames.remove(0))
+                }
                 (0x03, 0x03) => {
                     let words = u16::from_le_bytes(payload[9..11].try_into().unwrap());
                     let mut r = vec![0x03, 0x00];
@@ -2143,6 +2404,147 @@ mod tests {
     }
 
     #[test]
+    fn apv2_discovery_keeps_the_component_address_on_both_links() {
+        let base = 0x1234_0000_4000u64;
+        let address = 0x20000000;
+        let mut header = [0u8; 48];
+        header[..10].copy_from_slice(b"SEGGER RTT");
+        header[16] = 1;
+        header[28..32].copy_from_slice(&0x20001000u32.to_le_bytes());
+        header[32] = 64;
+        for link in [
+            probex_proto::NativeDebugTransport::ArmSwd,
+            probex_proto::NativeDebugTransport::ArmJtag,
+        ] {
+            let mut frames = Vec::new();
+            // Scan, validate header and descriptor table, then enumerate directly.
+            for words in [12, 6, 12, 6, 12] {
+                let mut request = vec![3, 1, 0, 0, 0, 0, 0, 0, 32, words, 0, 0, 1];
+                request.extend(base.to_le_bytes());
+                frames.push(request);
+                let mut response = vec![3, 0];
+                response.extend_from_slice(&header[..usize::from(words) * 4]);
+                frames.push(response);
+            }
+            let mut write = vec![4, 1, 0, 0, 0, 0, 0, 0, 32, 1, 0, 0, 1];
+            write.extend(base.to_le_bytes());
+            write.extend(*b"test");
+            frames.extend([write, vec![4, 0]]);
+            let mut s = swo_session(frames);
+            s.arm_native.link = Some(link);
+            s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(
+                16, 20000, 0x8000, 0x200,
+            )));
+            s.arm_block_flags = Some(0x7f);
+            assert_eq!(
+                s.arm_apv2_rtt_scan(1, base, address, 48).unwrap(),
+                Some(address)
+            );
+            let channels = s.arm_apv2_rtt_channels(1, base, address).unwrap();
+            assert_eq!(channels.up.len(), 1);
+            assert!(channels.down.is_empty());
+            assert_eq!(
+                s.arm_apv2_mem_write(1, base, address, b"test").unwrap(),
+                Some(())
+            );
+        }
+    }
+
+    #[test]
+    fn jtag_apv2_negotiates_its_own_rtt_and_memory_bits() {
+        let mut s = swo_session(vec![
+            vec![10, 2],
+            vec![10, 0, 2, 16, 0x4c, 0, 0, 0, 0, 2, 32, 78, 0, 0],
+            vec![
+                8, 0, 0, 0, 32, 1, 0, 0, 0, 2, 0, 0, 0x23, 0, 64, 0, 0, 52, 18, 0, 0,
+            ],
+            vec![8, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 65, 66],
+        ]);
+        s.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20000, 0, 0x200)));
+        let base = 0x1234_0000_4000;
+        let up = ArmRttTransfer::ReadUp { limit: 2 };
+        assert_eq!(
+            s.arm_apv2_rtt_transfer(1, base, 0x20000000, 3, up)
+                .unwrap()
+                .data,
+            b"AB"
+        );
+        assert_eq!(
+            s.arm_apv2_mem_read(1, base, 0x20000000, 2).unwrap(),
+            Some(vec![0xab; 8])
+        );
+        s.arm_block_flags = Some(0x23);
+        assert!(s.arm_apv2_rtt_transfer(1, base, 0x20000000, 3, up).is_err());
+        assert!(s.arm_apv2_rtt_scan(1, base, 0x20000000, 128).is_err());
+        assert!(s.arm_apv2_rtt_channels(1, base, 0x20000000).is_err());
+        assert_eq!(s.arm_apv2_mem_write(1, base, 0, &[0; 4]).unwrap(), None);
+    }
+
+    #[test]
+    fn rtt_route_is_explicit_and_negotiated_once() {
+        let base = 0x1234_0000_4000;
+        let up = ArmRttTransfer::ReadUp { limit: 2 };
+        let mut read = vec![
+            8, 0, 0, 0, 32, 1, 0, 0, 0, 2, 0, 0, 0x43, 0, 64, 0, 0, 52, 18, 0, 0,
+        ];
+        let mut write = read.clone();
+        write[12] |= 0x80;
+        write.extend([65, 66]);
+        let mut receipt = vec![8, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0];
+        let mut data = receipt.clone();
+        data.extend([65, 66]);
+        let mut s = swo_session(vec![
+            vec![10, 2],
+            vec![10, 0, 2, 16, 35, 0, 0, 128, 0, 0, 32, 78, 0, 0],
+            read.clone(),
+            data.clone(),
+            write,
+            receipt.clone(),
+        ]);
+        s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20000, 0x8000, 0)));
+        let reply = s.arm_apv2_rtt_transfer(1, base, 0x20000000, 3, up).unwrap();
+        assert_eq!(reply.data, [65, 66]);
+        assert_eq!((reply.peer_offset, reply.next_host_offset), (3, 4));
+        let reply = s
+            .arm_apv2_rtt_transfer(
+                1,
+                base,
+                0x20000000,
+                3,
+                ArmRttTransfer::WriteDown { data: b"AB" },
+            )
+            .unwrap();
+        assert_eq!(reply.confirmed, 2);
+        assert!(reply.data.is_empty());
+        for flags in [0, 3, 31] {
+            s.arm_block_flags = Some(flags);
+            assert!(s
+                .arm_apv2_rtt_transfer(1, base, 0, 0, ArmRttTransfer::ReadUp { limit: 1 })
+                .unwrap_err()
+                .to_string()
+                .contains("firmware"));
+        }
+        read.truncate(13);
+        read[11] = 5;
+        read[12] = 3;
+        receipt[2] = 3;
+        receipt.extend([0; 3]);
+        for bad in [receipt, vec![8, 2], vec![8, 0], vec![8; 16], vec![0; 14]] {
+            let mut s = swo_session(vec![read.clone(), data.clone(), read.clone(), bad]);
+            assert_eq!(
+                s.arm_rtt_transfer(1, 5, 0x20000000, 3, ArmRttTransfer::ReadUp { limit: 2 })
+                    .unwrap()
+                    .data,
+                b"AB"
+            );
+            assert!(s
+                .arm_rtt_transfer(1, 5, 0x20000000, 3, ArmRttTransfer::ReadUp { limit: 2 })
+                .is_err());
+        }
+    }
+
+    #[test]
     fn swo_preview_cannot_switch_a_live_link_or_uncertain_receiver() {
         let mut session = swo_session(vec![]);
         session.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
@@ -2315,6 +2717,30 @@ mod tests {
     }
 
     #[test]
+    fn tagged_swd_errors_are_not_register_counts_or_memory_data() {
+        let ops = [ArmCoreRegOp::Read(15)];
+        for ack in [0, 3, 5, 6, 7] {
+            let reply = vec![ARM_OP_CORE_REGISTER_BATCH, 8, 0x53, 1, 0x18, ack];
+            let err = register_packets(10_000_000, 0, Some(0x2000), &ops, ops.chunks(1), |_| {
+                Ok(reply.clone())
+            })
+            .unwrap_err();
+            let detail = format!("SWD request 0x18, ACK {ack:#04x}");
+            assert!(err.to_string().contains(&detail));
+            for opcode in [ARM_OP_MEM_READ, ARM_OP_MEM_WRITE] {
+                let response = [opcode, 8, 0x53, 1, 0x18, ack];
+                let err = check_arm_basic(opcode, &response, 2, "memory").unwrap_err();
+                assert!(err.to_string().contains(&detail));
+            }
+        }
+        let err = register_packets(10_000_000, 0, None, &ops, ops.chunks(1), |_| {
+            Ok(vec![ARM_OP_CORE_REGISTER_BATCH, 0])
+        })
+        .unwrap_err();
+        assert!(matches!(err, ProberError::ResponseLength { .. }));
+    }
+
+    #[test]
     fn core_batch_negotiates_read_limit_per_link() {
         use probex_proto::NativeDebugTransport::{ArmJtag, ArmSwd};
         let mut s = Session::new(Box::new(ArmMockTransport {
@@ -2483,19 +2909,18 @@ mod tests {
         }));
         s.init().unwrap();
         s.arm_native.link = Some(probex_proto::NativeDebugTransport::ArmJtag);
+        s.arm_dfp_caps = Some(None);
         assert_eq!(
             s.arm_apv2_mem_write(4_000_000, 0x2000, 0x20000000, &[0; 8])
                 .unwrap(),
             None
         );
-        // No capability query on a cold cache, even before a dual-link
-        // probe advertises bit 15. A sent block read would return 0xab.
+        // SWD read capability alone never authorizes a JTAG request.
         assert_eq!(
             s.arm_apv2_mem_read(4_000_000, 0x2000, 0x2000_0000, 2)
                 .unwrap(),
             None
         );
-        assert!(s.arm_dfp_caps.is_none());
         s.arm_dfp_caps = Some(Some(ArmDfpCapabilities::from_wire(16, 20_000, 0x8000, 0)));
         assert_eq!(
             s.arm_apv2_mem_read(4_000_000, 0x2000, 0x2000_0000, 2)

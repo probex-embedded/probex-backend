@@ -84,6 +84,20 @@ impl Arm<'_> {
         if !self.executor(b)? || self.peer_word(b.core_id)? != b.ids[1] {
             return Err("Expected loader executor and peer".into());
         }
+        // A download restores executable code before resuming its peer.
+        // An attached debugger leaves BKPT in shared Flash after the FLM
+        // returns. A running peer can hit it before the selected core runs,
+        // even while restore_running() is verifying DHCSR. Do not borrow
+        // and resume that peer. Check before both preflight and mutation.
+        if self.download.is_none() {
+            let status = self.peer_word(DHCSR)?;
+            if status & S_RESET_ST != 0 || needs_halt(status)? {
+                return Err(
+                    "Halt the other core before using shared Flash software breakpoints".into(),
+                );
+            }
+            return op(self);
+        }
         self.with_stopped_peer(ApPort::V2(b.peer_port), op)
     }
 

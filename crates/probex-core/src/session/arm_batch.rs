@@ -345,6 +345,12 @@ impl ArmDfpCapabilities {
         self.swd_flags & (1 << 15) != 0
     }
 
+    /// JTAG DFP APv2 register operations. Block and RTT support must
+    /// additionally be negotiated with the v2 descriptor.
+    pub fn has_jtag_apv2(self) -> bool {
+        self.jtag_flags & (1 << 9) != 0
+    }
+
     pub fn has_jtag_chain(self) -> bool {
         self.jtag_flags & (1 << 10) != 0
     }
