@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* AG32 (AGRV2K / AG32VF303 / AG32VF407) SPI XIP Code Flash loader.
  *
- * Entry table lives in entry.S (completion ebreak at offset 0x1c).
- * Compiled as pure position-independent RV32I (< 1 KiB).
+ * Entry table lives in entry.S (completion ebreak at offset 0x20).
+ * Compiled as compact position-independent RV32.
  *
  * Safety invariants:
- * - Sector erase only (4 KiB); MER / EraseChip is intentionally absent.
+ * - Supports 64 KiB block erase (CR_BER) when aligned and strictly within
+ *   safe limits, and 4 KiB sector erase (CR_SER) elsewhere; MER / EraseChip
+ *   is intentionally absent.
  * - Rejects read-protected chips (FLASH_OBR.RDPRT == 1).
  * - Hard-caps all flash accesses to [0x80000000, 0x800E7000) to protect
  *   the FPGA bitstream region and enforces the per-device capacity limit.
@@ -40,6 +42,8 @@ enum {
 
     CR_PG = 1u << 0,
     CR_SER = 1u << 1,
+    /* CR_MER (1u << 2) is intentionally forbidden to protect the FPGA bitstream. */
+    CR_BER = 1u << 3,
     CR_STRT = 1u << 6,
     CR_LOCK = 1u << 7,
     CR_FASTPG = 1u << 15,
@@ -49,7 +53,16 @@ enum {
 
     PAGE_SIZE = 256u,
     SECTOR_SIZE = 4096u,
-    BSY_POLLS = 1u << 22, /* ~4.19M polls, single-instruction lui immediate */
+    BLOCK_SIZE = 65536u,
+    BSY_POLLS = 1u << 25, /* ~33.5M polls, single-instruction lui immediate */
+
+    PIPELINE_MAGIC = 0x474E4950u,
+    PIPELINE_ABI_VERSION = 1u,
+    PIPELINE_STATE_RUNNING = 1u,
+    PIPELINE_STATE_DONE = 2u,
+    PIPELINE_STATE_FAILED = 3u,
+    PIPELINE_RESULT_CANCELLED = 0xFFFFFF01u,
+    PIPELINE_RESULT_TIMEOUT = 0xFFFFFF02u,
 
     OK = 0u,
     INVALID = 1u,
@@ -68,6 +81,19 @@ enum {
     OP_CRC32 = 6u,
 };
 
+typedef struct {
+    uint32_t magic;
+    uint32_t abi_version;
+    volatile uint32_t state;
+    volatile uint32_t cancel;
+    volatile uint32_t completed_sectors;
+    volatile uint32_t active_slot;
+    volatile uint32_t slot_sequence[2];
+    volatile uint32_t result;
+    volatile uint32_t heartbeat;
+    volatile uint32_t failure_sector;
+} ag32_pipeline_control_t;
+
 /* Zero when uninitialized; otherwise 0x40000 (303) or 0xE7000 (407). */
 static uint32_t flash_size;
 
@@ -76,6 +102,12 @@ static inline void io_fence(void)
     __asm__ volatile("fence iorw, iorw" ::: "memory");
 }
 
+static inline void mem_fence(void)
+{
+    __asm__ volatile("fence rw, rw" ::: "memory");
+}
+
+__attribute__((noinline))
 uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t op)
 {
     volatile uint32_t *f = (volatile uint32_t *)(uintptr_t)FLASH_REGS;
@@ -89,7 +121,7 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
         info[0] = cap;
         info[1] = PAGE_SIZE;
         info[2] = SECTOR_SIZE;
-        info[3] = SECTOR_SIZE;
+        info[3] = BLOCK_SIZE;
         return OK;
     }
 
@@ -198,14 +230,23 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
     while (length != 0u) {
         uint32_t chunk;
         if (op == OP_ERASE) {
+            uint32_t rel = addr - FLASH_BASE;
+            uint32_t erase_cr = CR_SER;
             chunk = SECTOR_SIZE;
+            if (((addr & (BLOCK_SIZE - 1u)) == 0u) &&
+                (length >= BLOCK_SIZE) &&
+                (rel <= cap - BLOCK_SIZE) &&
+                (rel <= FLASH_SAFE_SIZE - BLOCK_SIZE)) {
+                erase_cr = CR_BER;
+                chunk = BLOCK_SIZE;
+            }
             f[REG_AR] = addr;
-            f[REG_CR] = cr_base | CR_SER;
+            f[REG_CR] = cr_base | erase_cr;
             for (uint32_t idle = 64u; idle != 0u; --idle) {
                 __asm__ volatile("nop");
             }
             io_fence();
-            f[REG_CR] = cr_base | CR_SER | CR_STRT;
+            f[REG_CR] = cr_base | erase_cr | CR_STRT;
         } else {
             uint32_t rem = PAGE_SIZE - (addr & (PAGE_SIZE - 1u));
             chunk = length < rem ? length : rem;
@@ -233,4 +274,90 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
         length -= chunk;
     }
     return OK;
+}
+
+uint32_t code_ping_pong(
+    uint32_t flash_base,
+    uint32_t offset,
+    uint32_t ctrl_addr,
+    uint32_t buf0_addr,
+    uint32_t buf1_addr,
+    uint32_t sector_size,
+    uint32_t sector_count,
+    uint32_t wait_limit)
+{
+    uint32_t cap = flash_size;
+    ag32_pipeline_control_t *ctrl = (ag32_pipeline_control_t *)(uintptr_t)ctrl_addr;
+
+    if (flash_base != FLASH_BASE || cap == 0u ||
+        ctrl_addr == 0u || buf0_addr == 0u || buf1_addr == 0u ||
+        sector_size == 0u || sector_count == 0u || wait_limit == 0u ||
+        ((offset | sector_size | ctrl_addr | buf0_addr | buf1_addr) & 3u) != 0u ||
+        ctrl->magic != PIPELINE_MAGIC || ctrl->abi_version != PIPELINE_ABI_VERSION) {
+        return INVALID;
+    }
+    if (cap > FLASH_SAFE_SIZE || offset >= cap) {
+        return OUT_OF_RANGE;
+    }
+    uint32_t rem = cap - offset;
+    for (uint32_t i = 0u; i < sector_count; ++i) {
+        if (sector_size > rem) {
+            return OUT_OF_RANGE;
+        }
+        rem -= sector_size;
+    }
+
+    ctrl->result = OK;
+    ctrl->completed_sectors = 0u;
+    ctrl->active_slot = 0u;
+    ctrl->heartbeat = 0u;
+    ctrl->failure_sector = 0xFFFFFFFFu;
+    ctrl->state = PIPELINE_STATE_RUNNING;
+    mem_fence();
+
+    uint32_t cur_off = offset;
+    uint32_t stat = OK;
+    uint32_t sector = 0u;
+    for (; sector < sector_count; ++sector, cur_off += sector_size) {
+        uint32_t slot = sector & 1u;
+        uint32_t waits = 0u;
+        ctrl->active_slot = slot;
+        while (ctrl->slot_sequence[slot] != sector + 1u) {
+            if (ctrl->cancel != 0u) {
+                stat = PIPELINE_RESULT_CANCELLED;
+                goto failed;
+            }
+            if (++waits >= wait_limit) {
+                stat = PIPELINE_RESULT_TIMEOUT;
+                goto failed;
+            }
+            ++ctrl->heartbeat;
+            __asm__ volatile("fence r, r" ::: "memory");
+        }
+        mem_fence();
+        stat = code_dispatch(
+            flash_base,
+            cur_off,
+            slot != 0u ? buf1_addr : buf0_addr,
+            sector_size,
+            OP_PROGRAM);
+        if (stat != OK) {
+            goto failed;
+        }
+        mem_fence();
+        ctrl->completed_sectors = sector + 1u;
+        ctrl->slot_sequence[slot] = 0u;
+        ++ctrl->heartbeat;
+    }
+
+    ctrl->state = PIPELINE_STATE_DONE;
+    mem_fence();
+    return OK;
+
+failed:
+    ctrl->failure_sector = sector;
+    ctrl->result = stat;
+    ctrl->state = PIPELINE_STATE_FAILED;
+    mem_fence();
+    return stat;
 }

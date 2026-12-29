@@ -11,6 +11,7 @@ entries:
     j stub_info
     j stub_deinit
     j stub_crc32
+    j code_ping_pong
     ebreak
 
 stub_init:

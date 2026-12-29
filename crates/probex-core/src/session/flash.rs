@@ -142,6 +142,7 @@ impl Session {
             phase = LoaderLoanPhase::ContextRestore;
             self.restore_loader_context(&context)
         })();
+        self.ag32_loan_sba_verified = false;
         match restored {
             Ok(()) => outcome,
             Err(cleanup) => {
@@ -168,7 +169,12 @@ impl Session {
 
     // Loader code and buffers use CPU-local addresses. In particular, an SBA
     // access to HPM6700 ILM 0 is not an access to the selected CPU's ILM.
+    // On AG32, once CPU-local vs SBA SRAM identity has been proven for the
+    // active loan, bulk SRAM transfers use fast SBA directly.
     fn flashloader_memory_method(&self) -> Option<probex_proto::MemoryReadMethod> {
+        if self.ag32_loan_sba_verified {
+            return Some(probex_proto::MemoryReadMethod::Sba);
+        }
         let required = crate::protocol::CAP_MEMORY_METHOD | crate::CAP_PROGBUF_MEMORY;
         self.interface_info
             .as_ref()
@@ -207,21 +213,21 @@ impl Session {
         }
     }
 
-    // Board manifests advertise qualified, noncacheable ILM addresses for SBA. Use
-    // that same physical RAM path for loan restoration, after independently
-    // proving the mapping. The original backup always uses CPU-local access:
-    // a stale/bad alias must never lose the bytes needed to recover from it.
-    fn flashloader_loan_sba(&self, manifest: &flashloader::Manifest) -> Option<u64> {
-        let sba_base = *manifest.loader_sba_bases.get(self.selected_hart as usize)?;
+    // Board manifests advertise qualified, noncacheable ILM/SRAM addresses for
+    // SBA. Use that same physical RAM path for loan transfers after proving
+    // CPU-local <-> SBA visibility.
+    pub(in crate::session) fn flashloader_loan_sba(&self, manifest: &flashloader::Manifest) -> Option<u64> {
         let info = self.interface_info.as_ref()?;
+        if info.capabilities & crate::protocol::CAP_MEMORY_SBA_ONLY == 0 {
+            return None;
+        }
         if manifest.load_address != 0
-            || info.capabilities & crate::protocol::CAP_MEMORY_SBA_ONLY == 0
+            && !matches!(manifest.code_flash, Some(flashloader::CodeFlash::Ag32(_)))
         {
             return None;
         }
         let range = manifest.borrowed_range();
-        sba_base.checked_add(range.base)?.checked_add(range.len)?;
-        Some(u64::from(sba_base) + u64::from(range.base))
+        manifest.sba_address_for(self.selected_hart, range.base, range.len)
     }
 
     fn read_flashloader_loan_ram(
@@ -487,7 +493,6 @@ impl Session {
             });
         }
 
-        let range = loader.borrowed_range();
         let hart = self.selected_hart;
 
         progress_callback(FlashPhase::LoaderSetup, 0, image.len())?;
@@ -506,12 +511,13 @@ impl Session {
             ));
         }
         let registers = self.save_flashloader_registers(&loader)?;
-        let saved = self.read_flashloader_ram(u64::from(range.base), 4, range.len as usize)?;
+        let (saved, mut loan_sba) = self.backup_flashloader_ram(&loader, &registers)?;
 
-        let mut loan_sba = None;
         let mut deinit_pending = false;
         let outcome = (|| {
-            loan_sba = self.verify_flashloader_loan_sba(loader.manifest())?;
+            if loan_sba.is_none() {
+                loan_sba = self.verify_flashloader_loan_sba(loader.manifest())?;
+            }
             loader.upload(self)?;
             deinit_pending = true;
             loader.initialize(self, hart)?;
@@ -584,6 +590,52 @@ impl Session {
         self.write_flashloader_ram(address, access_size, data)
     }
 
+    fn backup_flashloader_ram(
+        &mut self,
+        loader: &flashloader::Loader,
+        registers: &super::loader_context::LoaderContext,
+    ) -> Result<(Vec<u8>, Option<u64>), ProberError> {
+        let range = loader.borrowed_range();
+        let is_ag32 = matches!(
+            loader.manifest().code_flash,
+            Some(flashloader::CodeFlash::Ag32(_))
+        );
+        if is_ag32 && self.flashloader_loan_sba(loader.manifest()).is_some() {
+            // Prove CPU-local <-> SBA identity on a single word at workspace,
+            // restore that word, then back up the full borrowed SRAM over fast SBA.
+            let workspace = loader.manifest().workspace_address()?;
+            let probe_saved = self.read_flashloader_ram(u64::from(workspace), 4, 4)?;
+            let probe_result = self.verify_flashloader_loan_sba(loader.manifest());
+            let restore_probe = self.write_flashloader_ram(u64::from(workspace), 4, &probe_saved);
+            return match (probe_result, restore_probe) {
+                (Ok(verified), Ok(())) => {
+                    if verified.is_some() {
+                        self.ag32_loan_sba_verified = true;
+                    }
+                    match self.read_flashloader_loan_ram(
+                        loader.manifest(),
+                        verified,
+                        range.len as usize,
+                    ) {
+                        Ok(bytes) => Ok((bytes, verified)),
+                        Err(err) => {
+                            self.ag32_loan_sba_verified = false;
+                            let _ = self.restore_loader_context(registers);
+                            Err(err)
+                        }
+                    }
+                }
+                (Err(err), _) | (_, Err(err)) => {
+                    self.ag32_loan_sba_verified = false;
+                    let _ = self.restore_loader_context(registers);
+                    Err(err)
+                }
+            };
+        }
+        let saved = self.read_flashloader_ram(u64::from(range.base), 4, range.len as usize)?;
+        Ok((saved, None))
+    }
+
     pub(super) fn with_flash_loader<T>(
         &mut self,
         body: impl FnOnce(&mut Self, &flashloader::Loader, u32) -> Result<T, ProberError>,
@@ -612,13 +664,13 @@ impl Session {
             ));
         }
         let registers = self.save_flashloader_registers(&loader)?;
-        let range = loader.borrowed_range();
-        let saved = self.read_flashloader_ram(u64::from(range.base), 4, range.len as usize)?;
+        let (saved, mut loan_sba) = self.backup_flashloader_ram(&loader, &registers)?;
 
-        let mut loan_sba = None;
         let mut deinit_pending = false;
         let outcome = (|| -> Result<T, ProberError> {
-            loan_sba = self.verify_flashloader_loan_sba(loader.manifest())?;
+            if loan_sba.is_none() {
+                loan_sba = self.verify_flashloader_loan_sba(loader.manifest())?;
+            }
             loader.upload(self)?;
             deinit_pending = true;
             loader.initialize(self, hart)?;
@@ -846,6 +898,9 @@ impl Session {
                          window {flash_base:#010x}..{flash_end:#010x}"
                     ),
                 });
+            }
+            if let Some(flashloader::CodeFlash::Ag32(profile)) = loader.manifest().code_flash {
+                flashloader::ag32::validate_range(profile, start, (end - start) as usize)?;
             }
             // Round once for both modes. Since capacity is sector-aligned,
             // rounding the exclusive end cannot escape the checked window.

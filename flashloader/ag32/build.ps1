@@ -23,8 +23,8 @@ try {
     & $objcopy -j .loader -O binary $elf $OutImage
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $size = (Get-Item $OutImage).Length
-    if ($size -ge 1024) {
-        throw "AG32 loader image is $size bytes (must be < 1024 bytes)"
+    if ($size -gt 2048) {
+        throw "AG32 loader image is $size bytes (must be <= 2048 bytes)"
     }
     $hash = (Get-FileHash -Algorithm SHA256 $OutImage).Hash.ToLowerInvariant()
     Write-Output "$hash  $OutImage ($size bytes)"

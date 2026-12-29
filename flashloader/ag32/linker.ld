@@ -12,4 +12,4 @@ SECTIONS
     }
     /DISCARD/ : { *(.comment .eh_frame .riscv.attributes .note.*) }
 }
-ASSERT(SIZEOF(.loader) < 0x400, "AG32 Code Flash loader must be smaller than 1 KiB")
+ASSERT(SIZEOF(.loader) <= 0x800, "AG32 Code Flash loader must be <= 2 KiB")

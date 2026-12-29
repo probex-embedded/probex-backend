@@ -305,8 +305,8 @@ impl Manifest {
                     Ag32CodeFlash::DPIDR,
                     "ag32/code_flash.bin",
                     crate::ag32::IMAGE_SHA256,
-                    0x4000,
-                    0x400,
+                    0x8000,
+                    0x800,
                 ),
             };
         let load_address = 0x2000_0000;
@@ -323,9 +323,15 @@ impl Manifest {
         ];
         let completion_offset = if matches!(profile, CodeFlash::Ag32(_)) {
             entry_list.push(Entry::VerifyChecksum);
-            "0x1c"
+            entry_list.push(Entry::ProgramPingPong);
+            "0x20"
         } else {
             "0x18"
+        };
+        let loader_sba_bases = if matches!(profile, CodeFlash::Ag32(_)) {
+            vec![load_address]
+        } else {
+            Vec::new()
         };
         let entries = entry_list
             .into_iter()
@@ -337,17 +343,12 @@ impl Manifest {
                         entry_offset: format!("{:#x}", index * 4),
                         completion_offset: completion_offset.into(),
                         stack_pointer: format!("{stack_top:#x}"),
-                        timeout_seconds: if matches!(
-                            (profile, entry),
+                        timeout_seconds: match (profile, entry) {
+                            (CodeFlash::Ag32(_), Entry::ProgramPingPong) => 60,
+                            (CodeFlash::Ag32(_), Entry::Erase) => 15,
                             (CodeFlash::Gd32vf103(_), Entry::Erase)
-                                | (
-                                    CodeFlash::Ag32(_),
-                                    Entry::Erase | Entry::Program | Entry::VerifyChecksum
-                                )
-                        ) {
-                            10
-                        } else {
-                            5
+                            | (CodeFlash::Ag32(_), Entry::Program | Entry::VerifyChecksum) => 10,
+                            _ => 5,
                         },
                     },
                 )
@@ -358,7 +359,7 @@ impl Manifest {
             expected_idcode,
             xlen_bytes: 4,
             load_address,
-            loader_sba_bases: Vec::new(),
+            loader_sba_bases,
             program_aligned_images_direct: false,
             loader_hart_only: false,
             max_size,
@@ -392,6 +393,16 @@ impl Manifest {
             ));
         }
         Ok(self.workspace_address)
+    }
+
+    /// Translates a CPU address within the borrowed loader region to its
+    /// qualified SBA address for `hart`, if the manifest advertises one.
+    pub fn sba_address_for(&self, hart: u32, cpu_address: u32, len: u32) -> Option<u64> {
+        let sba_base = *self.loader_sba_bases.get(hart as usize)?;
+        let offset = cpu_address.checked_sub(self.load_address)?;
+        let sba_start = sba_base.checked_add(offset)?;
+        sba_start.checked_add(len)?;
+        Some(u64::from(sba_start))
     }
 
     fn spec(&self, entry: Entry) -> Result<&EntrySpec, ManifestError> {
@@ -649,5 +660,35 @@ mod tests {
             sha256_hex(b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+    }
+
+    #[test]
+    fn sba_address_for_translates_hpm_and_ag32_loader_regions() {
+        let mut hpm = Manifest::from_json(MANIFEST).unwrap();
+        hpm.loader_sba_bases = vec![0x0100_0000];
+        assert_eq!(hpm.load_address, 0);
+        assert_eq!(hpm.sba_address_for(0, 0, 0x4000), Some(0x0100_0000));
+        assert_eq!(hpm.sba_address_for(0, 0x1000, 8256), Some(0x0100_1000));
+        assert_eq!(hpm.sba_address_for(1, 0x1000, 8256), None);
+
+        let ag32 = Manifest::code_flash(CodeFlash::Ag32(crate::Ag32CodeFlash::Ag32vf407));
+        assert_eq!(ag32.load_address, 0x2000_0000);
+        assert_eq!(ag32.loader_sba_bases, vec![0x2000_0000]);
+        assert_eq!(ag32.workspace_size, 0x8000);
+        assert_eq!(ag32.workspace_address().unwrap(), 0x2000_1000);
+        assert_eq!(
+            ag32.sba_address_for(0, ag32.borrowed_range().base, ag32.borrowed_range().len),
+            Some(0x2000_0000)
+        );
+        assert_eq!(
+            ag32.sba_address_for(0, ag32.workspace_address().unwrap(), 8256),
+            Some(0x2000_1000)
+        );
+        // Addresses below load_address cannot translate.
+        assert_eq!(ag32.sba_address_for(0, 0x1FFF_F000, 4), None);
+        assert!(ag32.has_entry(Entry::ProgramPingPong));
+        assert_eq!(ag32.entry_address(Entry::ProgramPingPong).unwrap(), 0x2000_001c);
+        assert_eq!(ag32.completion_address(Entry::ProgramPingPong).unwrap(), 0x2000_0020);
+        assert_eq!(ag32.timeout_seconds(Entry::ProgramPingPong).unwrap(), 60);
     }
 }

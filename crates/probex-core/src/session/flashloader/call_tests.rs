@@ -114,7 +114,9 @@ impl TunnelTransport for Transport {
                     m.run_flash_entry();
                 }
                 if m.geometry_entry == m.registers.get(&REG_PC).copied() {
-                    let at = m.workspace as usize;
+                    let at = (m.workspace as usize)
+                        .checked_sub(0x2000_0000)
+                        .unwrap_or(m.workspace as usize);
                     for (i, value) in m.geometry.into_iter().enumerate() {
                         m.ram[at + 4 * i..at + 4 * i + 4].copy_from_slice(&value.to_le_bytes());
                     }
@@ -177,22 +179,40 @@ impl TunnelTransport for Transport {
                 reply.extend(vec![0; u16::from_le_bytes([p[1], p[2]]) as usize]);
                 Ok(reply)
             }
-            0x12 => {
-                let at = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+            0x12 | 0x1e => {
+                let raw = u64::from_le_bytes(p[4..12].try_into().unwrap());
                 let len = usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]);
                 let mut reply = vec![p[0], 0];
-                reply.extend_from_slice(&m.ram[at..at + len]);
+                if raw == crate::session::flashloader::Ag32CodeFlash::DEVICE_ID_ADDRESS && len == 4
+                {
+                    reply.extend_from_slice(
+                        &crate::session::flashloader::Ag32CodeFlash::DEVICE_ID.to_le_bytes(),
+                    );
+                } else if raw == crate::session::flashloader::Ag32CodeFlash::FLASH_OBR_ADDRESS
+                    && len == 4
+                {
+                    reply.extend_from_slice(&0x03FF_FFFDu32.to_le_bytes());
+                } else {
+                    let at = (raw as usize)
+                        .checked_sub(0x2000_0000)
+                        .unwrap_or(raw as usize);
+                    reply.extend_from_slice(&m.ram[at..at + len]);
+                }
                 Ok(reply)
             }
-            0x13 => {
+            0x13 | 0x1f => {
                 assert_eq!(m.flags, 1, "RAM restoration while running");
-                let at = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                let raw = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                let at = raw.checked_sub(0x2000_0000).unwrap_or(raw);
                 m.ram[at..at + p.len() - 12].copy_from_slice(&p[12..]);
                 Ok(vec![p[0], 0])
             }
             0x27 | 0x28 => {
                 let address = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
-                let at = address.checked_sub(0x0100_0000).unwrap_or(address);
+                let at = address
+                    .checked_sub(0x2000_0000)
+                    .or_else(|| address.checked_sub(0x0100_0000))
+                    .unwrap_or(address);
                 let len = usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]);
                 if p[0] == 0x27 {
                     let mut reply = vec![p[0], 0];

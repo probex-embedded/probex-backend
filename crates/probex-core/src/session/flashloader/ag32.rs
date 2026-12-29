@@ -174,10 +174,10 @@ mod tests {
     }
 
     #[test]
-    fn bundled_ag32_loader_is_under_1kib_has_verify_crc_and_forbids_erase_chip() {
+    fn bundled_ag32_loader_supports_ping_pong_sba_workspace_and_forbids_erase_chip() {
         assert!(
-            IMAGE.len() < 1024,
-            "AG32 flashloader binary must be < 1 KiB, got {} bytes",
+            IMAGE.len() <= 2048,
+            "AG32 flashloader binary must be <= 2 KiB, got {} bytes",
             IMAGE.len()
         );
         for profile in [Ag32CodeFlash::Ag32vf303, Ag32CodeFlash::Ag32vf407] {
@@ -185,6 +185,8 @@ mod tests {
             assert_eq!(loader.ag32_profile(), Some(profile));
             assert_eq!(loader.manifest().flash_base, Ag32CodeFlash::BASE);
             assert_eq!(loader.manifest().expected_idcode, Ag32CodeFlash::DPIDR);
+            assert_eq!(loader.manifest().loader_sba_bases, vec![0x2000_0000]);
+            assert_eq!(loader.manifest().workspace_size, 0x8000);
 
             let init = loader.plan(FlashloaderEntry::Init, &[]).unwrap();
             assert_eq!(
@@ -192,8 +194,8 @@ mod tests {
                 [Ag32CodeFlash::BASE, profile.size(), Ag32CodeFlash::DEVICE_ID]
             );
             assert_eq!(init.entry_address, 0x2000_0000);
-            assert_eq!(init.completion_address, 0x2000_001c);
-            assert_eq!(loader.image()[0x1c..0x20], [0x73, 0x00, 0x10, 0x00]);
+            assert_eq!(init.completion_address, 0x2000_0020);
+            assert_eq!(loader.image()[0x20..0x24], [0x73, 0x00, 0x10, 0x00]);
 
             // Verify all expected entries exist at 4-byte spacing.
             for (index, entry) in [
@@ -204,19 +206,45 @@ mod tests {
                 FlashloaderEntry::GetInfo,
                 FlashloaderEntry::Deinit,
                 FlashloaderEntry::VerifyChecksum,
+                FlashloaderEntry::ProgramPingPong,
             ]
             .into_iter()
             .enumerate()
             {
                 let plan = loader.plan(entry, &[]).unwrap();
                 assert_eq!(plan.entry_address, 0x2000_0000 + (index as u32) * 4);
-                assert_eq!(plan.completion_address, 0x2000_001c);
+                assert_eq!(plan.completion_address, 0x2000_0020);
             }
 
             // EraseChip / MER MUST NOT exist.
             assert!(!loader.manifest().has_entry(FlashloaderEntry::EraseChip));
             assert!(loader.plan(FlashloaderEntry::EraseChip, &[]).is_err());
         }
+    }
+
+    #[test]
+    fn ag32_pipeline_and_sba_loan_enable_with_sba_capability() {
+        let mut session = make_ag32_session(0x4020_0001, 0x03FF_FFFD);
+        session.interface_info.as_mut().unwrap().capabilities |=
+            crate::protocol::CAP_MEMORY_SBA_ONLY;
+        let loader = Loader::for_ag32(Ag32CodeFlash::Ag32vf303).unwrap();
+
+        assert_eq!(session.flashloader_loan_sba(loader.manifest()), Some(0x2000_0000));
+        let pipeline = session
+            .prepare_flash_pipeline(&loader, 0, Ag32CodeFlash::SECTOR_SIZE)
+            .unwrap()
+            .expect("AG32 pipeline should activate when CAP_MEMORY_SBA_ONLY is set");
+        assert_eq!(pipeline.cpu, 0x2000_1000);
+        assert_eq!(pipeline.sba, 0x2000_1000);
+
+        // Without CAP_MEMORY_SBA_ONLY both gracefully fall back to serial mode.
+        session.interface_info.as_mut().unwrap().capabilities &=
+            !crate::protocol::CAP_MEMORY_SBA_ONLY;
+        assert_eq!(session.flashloader_loan_sba(loader.manifest()), None);
+        assert!(session
+            .prepare_flash_pipeline(&loader, 0, Ag32CodeFlash::SECTOR_SIZE)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

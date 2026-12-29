@@ -38,6 +38,7 @@ impl Model {
             1,
         ));
         let at = args[0] as usize;
+        let ram_idx = |addr: u32| (addr as usize).checked_sub(0x2000_0000).unwrap_or(addr as usize);
         match entry {
             Entry::VerifyChecksum => {
                 let mut crc = u32::MAX;
@@ -48,19 +49,20 @@ impl Model {
                     }
                 }
                 let crc = !crc;
-                self.ram[args[2] as usize..args[2] as usize + 4]
-                    .copy_from_slice(&crc.to_le_bytes());
+                let dst = ram_idx(args[2]);
+                self.ram[dst..dst + 4].copy_from_slice(&crc.to_le_bytes());
             }
             Entry::Read => {
                 let offset = args[1] as usize;
-                self.ram[at..at + args[2] as usize]
+                let dst = ram_idx(args[0]);
+                self.ram[dst..dst + args[2] as usize]
                     .copy_from_slice(&f.bytes[offset..offset + args[2] as usize]);
             }
             Entry::Erase => f.bytes[at..at + args[1] as usize].fill(0xff),
             Entry::Program => {
-                f.bytes[at..at + args[2] as usize].copy_from_slice(
-                    &self.ram[args[1] as usize..args[1] as usize + args[2] as usize],
-                );
+                let src = ram_idx(args[1]);
+                f.bytes[at..at + args[2] as usize]
+                    .copy_from_slice(&self.ram[src..src + args[2] as usize]);
             }
             Entry::ProgramPingPong => {
                 f.pipeline = Some(args);
@@ -75,7 +77,9 @@ impl Model {
             self.ram[0] ^= 1;
         }
         if let Some(args) = self.flash.as_ref().and_then(|f| f.pipeline.clone()) {
-            let workspace = args[1] as usize;
+            let workspace = (args[1] as usize)
+                .checked_sub(0x2000_0000)
+                .unwrap_or(args[1] as usize);
             if len == 4 && at >= workspace + 24 && at < workspace + 32 {
                 self.consume_flash_slot((at - workspace - 24) / 4);
             } else if len > 4 && self.flash.as_ref().unwrap().corrupt_staging {
@@ -87,13 +91,17 @@ impl Model {
     fn consume_flash_slot(&mut self, slot: usize) {
         let f = self.flash.as_mut().unwrap();
         let args = f.pipeline.clone().unwrap();
-        let workspace = args[1] as usize;
+        let workspace = (args[1] as usize)
+            .checked_sub(0x2000_0000)
+            .unwrap_or(args[1] as usize);
         let sequence_at = workspace + 24 + slot * 4;
         let sequence =
             u32::from_le_bytes(self.ram[sequence_at..sequence_at + 4].try_into().unwrap());
         assert!(sequence > 0);
         let offset = (args[0] + (sequence - 1) * args[4]) as usize;
-        let buffer = args[2 + slot] as usize;
+        let buffer = (args[2 + slot] as usize)
+            .checked_sub(0x2000_0000)
+            .unwrap_or(args[2 + slot] as usize);
         f.bytes[offset..offset + args[4] as usize]
             .copy_from_slice(&self.ram[buffer..buffer + args[4] as usize]);
         self.ram[sequence_at..sequence_at + 4].fill(0);
@@ -828,4 +836,111 @@ fn restricted_window_cannot_authorize_a_whole_chip_erase() {
             [Entry::Init, Entry::GetInfo, Entry::Deinit]
         );
     }
+}
+
+#[test]
+fn ag32_flash_uses_sba_loan_backup_64k_erase_group_and_ping_pong_pipeline() {
+    let ag32_loader = Loader::for_ag32(Ag32CodeFlash::Ag32vf303).unwrap();
+    let (mut s, model) = session(true, vec![]);
+    let original_ram: Vec<u8> = (0..65536).map(|i| (i ^ (i >> 5) ^ 0x5c) as u8).collect();
+    {
+        let mut m = model.lock().unwrap();
+        m.flags = 1;
+        m.return_a0 = 0;
+        m.ram.copy_from_slice(&original_ram);
+        m.geometry = [
+            Ag32CodeFlash::Ag32vf303.size(),
+            Ag32CodeFlash::PAGE_SIZE,
+            Ag32CodeFlash::SECTOR_SIZE,
+            Ag32CodeFlash::BLOCK_SIZE,
+        ];
+        m.geometry_entry = Some(
+            ag32_loader
+                .plan(Entry::GetInfo, &[])
+                .unwrap()
+                .entry_address,
+        );
+        m.workspace = ag32_loader.manifest().workspace_address().unwrap();
+        m.flash = Some(FlashModel {
+            loader: ag32_loader.clone(),
+            bytes: vec![0xff; 256 * 1024],
+            calls: vec![],
+            pipeline: None,
+            corrupt_staging: false,
+            incomplete_pipeline: false,
+            corrupt_loan_restore: false,
+        });
+    }
+    let info = s.interface_info.as_mut().unwrap();
+    info.transport = 7;
+    info.idcode = Ag32CodeFlash::DPIDR;
+    info.capabilities |= crate::protocol::CAP_MEMORY_SBA_ONLY
+        | crate::protocol::CAP_MEMORY_METHOD
+        | crate::CAP_PROGBUF_MEMORY;
+    info.capabilities_ext[0] |= (crate::CAP_GUARDED_FENCE_I >> 32) as u32;
+    s.configured_transport = Some((7, 20_000_000));
+    s.dm = Some(crate::DmInfo {
+        version: 2,
+        hartsel_bits: 0,
+        dmstatus: 0,
+        abstractcs: 0,
+        sbcs: 0,
+        capabilities: 0,
+        datacount: 1,
+        progbufsize: 2,
+        sbasize: 32,
+        sbaccess_mask: 4,
+    });
+    s.set_flash_loader(ag32_loader).unwrap();
+
+    // 128 KiB image exercises a single 128 KiB Erase call (2x 64 KiB BER on target)
+    // and a single 32-sector ProgramPingPong batch over SBA.
+    let image: Vec<u8> = (0..128 * 1024u32)
+        .map(|i| (i.wrapping_mul(17) ^ (i >> 8)) as u8)
+        .collect();
+    let report = s
+        .flash(&image, Ag32CodeFlash::BASE as u64, true, |_, _, _| {})
+        .unwrap()
+        .unwrap();
+    assert!(report.mismatches.is_empty());
+    assert!(!s.ag32_loan_sba_verified);
+
+    let m = model.lock().unwrap();
+    let f = m.flash.as_ref().unwrap();
+    assert_eq!(&f.bytes[..image.len()], image.as_slice());
+    assert_eq!(m.ram, original_ram);
+    // Single 128 KiB Erase call enables 64 KiB CR_BER on target.
+    let erases: Vec<_> = f
+        .calls
+        .iter()
+        .filter(|(e, _)| *e == Entry::Erase)
+        .map(|(_, a)| (a[0], a[1]))
+        .collect();
+    assert_eq!(erases, [(0, 128 * 1024)]);
+    // Single 32-sector ProgramPingPong call at workspace 0x2000_1000.
+    let pp: Vec<_> = f
+        .calls
+        .iter()
+        .filter(|(e, _)| *e == Entry::ProgramPingPong)
+        .map(|(_, a)| (a[0], a[1], a[2], a[3], a[4], a[5]))
+        .collect();
+    assert_eq!(
+        pp,
+        [(
+            0,
+            0x2000_1000,
+            0x2000_1040,
+            0x2000_2040,
+            Ag32CodeFlash::SECTOR_SIZE,
+            32
+        )]
+    );
+    // Bulk SRAM backup/upload/restore must use SBA (0x27/0x28), never bulk ProgBuf (0x1e/0x1f > 4B).
+    assert!(m.frames.iter().any(|p| p[0] == 0x27));
+    assert!(m.frames.iter().any(|p| p[0] == 0x28));
+    assert!(m
+        .frames
+        .iter()
+        .filter(|p| matches!(p[0], 0x1e | 0x1f))
+        .all(|p| usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]) <= 4));
 }

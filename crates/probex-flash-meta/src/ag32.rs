@@ -4,7 +4,7 @@
 use probex_proto::TransportType;
 
 /// Expected SHA-256 digest of `flashloader/ag32/code_flash.bin`.
-pub const IMAGE_SHA256: &str = "4291b43512a7eb15b5ea442d441663ba5e96a57399d5dfcde4f9a6b3e4e4610c";
+pub const IMAGE_SHA256: &str = "bbd14f2739782bad69731a98d2b2599e340ec00ca58efe255d05d1384f65d3cd";
 
 /// Supported AG32 Code Flash profiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,8 +20,10 @@ impl Ag32CodeFlash {
     pub const BASE: u32 = 0x8000_0000;
     /// Hard upper bound protecting the AG32 FPGA static bitstream and high region.
     pub const SAFE_END: u32 = 0x800E_7000;
-    /// Erase sector size in bytes (4 KiB).
+    /// Erase sector size in bytes (4 KiB, `FLASH_CR_SER = 0x02`).
     pub const SECTOR_SIZE: u32 = 4096;
+    /// Erase block size in bytes (64 KiB, `FLASH_CR_BER = 0x08`).
+    pub const BLOCK_SIZE: u32 = 65536;
     /// Fast program page size in bytes (256 B).
     pub const PAGE_SIZE: u32 = 256;
     /// Expected ARM SWD DPIDR reported by `GET_INTERFACE_INFO` over `ArmMemapDmi (0x07)`.
@@ -90,6 +92,16 @@ impl Ag32CodeFlash {
         }
     }
 
+    /// Returns whether a 64 KiB block erase (`FLASH_CR_BER = 0x08`) starting at `address`
+    /// is aligned, covered by `remaining`, and strictly within this profile's safe window
+    /// (`<= min(BASE + size, 0x800E_7000)`). Unaligned or tail ranges must use 4 KiB `SER`.
+    pub fn can_block_erase(self, address: u64, remaining: usize) -> bool {
+        let block = Self::BLOCK_SIZE as usize;
+        (address & (u64::from(Self::BLOCK_SIZE) - 1)) == 0
+            && remaining >= block
+            && self.flash_address(address, block).is_some()
+    }
+
     /// Returns the debug transports supported by this family.
     pub fn transports(self) -> &'static [TransportType] {
         &[TransportType::ArmMemapDmi]
@@ -122,5 +134,26 @@ mod tests {
         assert_eq!(vf407.flash_address(0x0000_0000, 4), None);
         assert_eq!(vf407.flash_address(0x7FFF_FFFC, 8), None);
         assert_eq!(vf407.flash_address(0x8000_0000, 0), None);
+    }
+
+    #[test]
+    fn ag32_block_erase_requires_64k_alignment_and_respects_safe_limits() {
+        let vf303 = Ag32CodeFlash::Ag32vf303;
+        let vf407 = Ag32CodeFlash::Ag32vf407;
+
+        // AG32VF303: 4 aligned 64 KiB blocks [0x8000_0000..0x8004_0000).
+        assert!(vf303.can_block_erase(0x8000_0000, 256 * 1024));
+        assert!(vf303.can_block_erase(0x8003_0000, 64 * 1024));
+        assert!(!vf303.can_block_erase(0x8003_1000, 64 * 1024)); // unaligned
+        assert!(!vf303.can_block_erase(0x8003_0000, 60 * 1024)); // < 64 KiB
+        assert!(!vf303.can_block_erase(0x8004_0000, 64 * 1024)); // exceeds 256 KiB
+
+        // AG32VF407: 14 aligned 64 KiB blocks [0x8000_0000..0x800E_0000);
+        // tail [0x800E_0000..0x800E_7000) is 28 KiB and must NEVER block-erase into FPGA region.
+        assert!(vf407.can_block_erase(0x8000_0000, 924 * 1024));
+        assert!(vf407.can_block_erase(0x800D_0000, 64 * 1024));
+        assert!(!vf407.can_block_erase(0x800E_0000, 64 * 1024));
+        assert!(!vf407.can_block_erase(0x800E_0000, 28 * 1024));
+        assert!(!vf407.can_block_erase(0x800E_7000, 64 * 1024));
     }
 }

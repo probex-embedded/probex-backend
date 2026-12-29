@@ -308,6 +308,9 @@ pub struct Session {
 
     /// The target-side flashloader, once a caller has supplied one.
     flash_loader: Option<flashloader::Loader>,
+    /// True only while inside an active AG32 flashloader session after
+    /// CPU-local vs SBA SRAM coherency has been verified.
+    ag32_loan_sba_verified: bool,
     flash_runtime: flash_runtime::RuntimeState,
     flash_store: Option<flash_recovery::Store>,
 
@@ -401,6 +404,7 @@ impl Session {
             watchpoint_probe_restore: None,
             dm: None,
             flash_loader: None,
+            ag32_loan_sba_verified: false,
             flash_runtime: Default::default(),
             flash_store: None,
             configured_transport: None,
