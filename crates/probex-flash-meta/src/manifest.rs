@@ -687,8 +687,14 @@ mod tests {
         // Addresses below load_address cannot translate.
         assert_eq!(ag32.sba_address_for(0, 0x1FFF_F000, 4), None);
         assert!(ag32.has_entry(Entry::ProgramPingPong));
-        assert_eq!(ag32.entry_address(Entry::ProgramPingPong).unwrap(), 0x2000_001c);
-        assert_eq!(ag32.completion_address(Entry::ProgramPingPong).unwrap(), 0x2000_0020);
+        assert_eq!(
+            ag32.entry_address(Entry::ProgramPingPong).unwrap(),
+            0x2000_001c
+        );
+        assert_eq!(
+            ag32.completion_address(Entry::ProgramPingPong).unwrap(),
+            0x2000_0020
+        );
         assert_eq!(ag32.timeout_seconds(Entry::ProgramPingPong).unwrap(), 60);
     }
 }

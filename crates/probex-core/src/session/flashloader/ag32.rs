@@ -6,46 +6,67 @@ use crate::{ProberError, Session};
 
 const IMAGE: &[u8] = include_bytes!("../../../../../flashloader/ag32/code_flash.bin");
 
+/// Per-transaction FPGA bitstream protection derived from AG32 Option Bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::session) struct FpgaProtection {
+    /// Valid Option Bytes FPGA bitstream address (`0x8100_0030..3C`), if present.
+    pub fpga_addr: Option<u32>,
+    /// Exclusive 4 KiB-sector-aligned safe upper bound (`<= BASE + profile.size()`).
+    pub safe_end: u32,
+}
+
 /// Enforces AG32 flash address safety bounds on the host side before touching target flash.
 ///
-/// Rejects any range below `0x8000_0000`, at/above `0x800E_7000` (FPGA static bitstream area),
-/// or exceeding the selected AG32 profile capacity (`256 KiB` for `AG32VF303`, `924 KiB` for `AG32VF407`).
+/// Rejects any range below `0x8000_0000`, exceeding chip capacity (`256 KiB` for `AG32VF303`,
+/// `1 MiB` for `AG32VF407`), or overlapping an Option Bytes FPGA bitstream region when one
+/// is configured on the target.
 pub(in crate::session) fn validate_range(
     profile: Ag32CodeFlash,
     base: u64,
     len: usize,
+    protection: Option<FpgaProtection>,
 ) -> Result<u32, ProberError> {
-    let end = base.checked_add(len as u64).ok_or_else(|| {
-        ProberError::InvalidArgument {
+    let end = base
+        .checked_add(len as u64)
+        .ok_or_else(|| ProberError::InvalidArgument {
             reason: format!(
                 "{} flash range overflow at {base:#010x} ({len} bytes)",
                 profile.name()
             ),
-        }
-    })?;
-    if end > u64::from(Ag32CodeFlash::SAFE_END) {
-        return Err(ProberError::InvalidArgument {
-            reason: format!(
-                "{} flash range {base:#010x}..{end:#010x} enters the protected FPGA bitstream region (>= {:#010x})",
-                profile.name(),
-                Ag32CodeFlash::SAFE_END
-            ),
-        });
-    }
-    profile
-        .flash_address(base, len)
-        .ok_or_else(|| ProberError::InvalidArgument {
+        })?;
+    let address = profile.flash_address(base, len).ok_or_else(|| {
+        ProberError::InvalidArgument {
             reason: format!(
                 "{} flash range {base:#010x}..{end:#010x} is outside usable code flash ({:#010x}..{:#010x})",
                 profile.name(),
                 Ag32CodeFlash::BASE,
                 Ag32CodeFlash::BASE + profile.size()
             ),
-        })
+        }
+    })?;
+    if let Some(prot) = protection {
+        if end > u64::from(prot.safe_end) {
+            let source = match prot.fpga_addr {
+                Some(fpga_addr) => format!(
+                    "Option Bytes FPGA bitstream at {fpga_addr:#010x}, sector-aligned limit {:#010x}",
+                    prot.safe_end
+                ),
+                None => format!("safe limit {:#010x}", prot.safe_end),
+            };
+            return Err(ProberError::InvalidArgument {
+                reason: format!(
+                    "{} flash range {base:#010x}..{end:#010x} overlaps the protected FPGA bitstream region ({source})",
+                    profile.name()
+                ),
+            });
+        }
+    }
+    Ok(address)
 }
 
-/// Checks AG32 silicon device ID (`0x0300_0100 == 0x4020_0001`) and read protection
-/// (`FLASH_OBR 0x4000_101C` bit 1 `RDPRT == 0`) while the hart is halted, before lending RAM.
+/// Checks AG32 silicon device ID (`0x0300_0100 == 0x4020_0001`), read protection
+/// (`FLASH_OBR 0x4000_101C` bit 1 `RDPRT == 0`), and Option Bytes FPGA configuration
+/// (`0x8100_0030..0x8100_0040`) while the hart is halted, before lending RAM.
 pub(in crate::session) fn identify(
     profile: Ag32CodeFlash,
     session: &mut Session,
@@ -82,6 +103,21 @@ pub(in crate::session) fn identify(
             profile.name()
         )));
     }
+    let opt_raw = session.read_flashloader_ram(Ag32CodeFlash::OPTION_FPGA_CONFIG_ADDRESS, 4, 16)?;
+    let mut opt_words = [u32::MAX; 4];
+    for (index, slot) in opt_words.iter_mut().enumerate() {
+        *slot = u32::from_le_bytes(
+            opt_raw[index * 4..index * 4 + 4]
+                .try_into()
+                .map_err(|_| ProberError::Protocol("short AG32 Option Bytes read".into()))?,
+        );
+    }
+    let fpga_addr = profile.parse_option_fpga_address(opt_words);
+    let safe_end = profile.safe_end_for_fpga_address(fpga_addr);
+    session.ag32_fpga_protection = Some(FpgaProtection {
+        fpga_addr,
+        safe_end,
+    });
     Ok(())
 }
 
@@ -142,17 +178,20 @@ mod tests {
         fn set_session_nonce(&mut self, _nonce: u32) {}
     }
 
-    fn make_read_reply(opcode: u8, word: u32) -> Vec<u8> {
+    fn make_read_reply(opcode: u8, words: &[u32]) -> Vec<u8> {
         let mut reply = vec![opcode, 0];
-        reply.extend_from_slice(&word.to_le_bytes());
+        for word in words {
+            reply.extend_from_slice(&word.to_le_bytes());
+        }
         reply
     }
 
-    fn make_ag32_session(device_id: u32, obr: u32) -> Session {
+    fn make_ag32_session(device_id: u32, obr: u32, option_fpga: [u32; 4]) -> Session {
         let transport = ScriptedTransport {
             replies: VecDeque::from([
-                make_read_reply(0x12, device_id),
-                make_read_reply(0x12, obr),
+                make_read_reply(0x12, &[device_id]),
+                make_read_reply(0x12, &[obr]),
+                make_read_reply(0x12, &option_fpga),
             ]),
         };
         let mut session = Session::new(Box::new(transport));
@@ -191,7 +230,11 @@ mod tests {
             let init = loader.plan(FlashloaderEntry::Init, &[]).unwrap();
             assert_eq!(
                 init.arguments[..3],
-                [Ag32CodeFlash::BASE, profile.size(), Ag32CodeFlash::DEVICE_ID]
+                [
+                    Ag32CodeFlash::BASE,
+                    profile.size(),
+                    Ag32CodeFlash::DEVICE_ID
+                ]
             );
             assert_eq!(init.entry_address, 0x2000_0000);
             assert_eq!(init.completion_address, 0x2000_0020);
@@ -224,12 +267,15 @@ mod tests {
 
     #[test]
     fn ag32_pipeline_and_sba_loan_enable_with_sba_capability() {
-        let mut session = make_ag32_session(0x4020_0001, 0x03FF_FFFD);
+        let mut session = make_ag32_session(0x4020_0001, 0x03FF_FFFD, [u32::MAX; 4]);
         session.interface_info.as_mut().unwrap().capabilities |=
             crate::protocol::CAP_MEMORY_SBA_ONLY;
         let loader = Loader::for_ag32(Ag32CodeFlash::Ag32vf303).unwrap();
 
-        assert_eq!(session.flashloader_loan_sba(loader.manifest()), Some(0x2000_0000));
+        assert_eq!(
+            session.flashloader_loan_sba(loader.manifest()),
+            Some(0x2000_0000)
+        );
         let pipeline = session
             .prepare_flash_pipeline(&loader, 0, Ag32CodeFlash::SECTOR_SIZE)
             .unwrap()
@@ -248,35 +294,134 @@ mod tests {
     }
 
     #[test]
-    fn ag32_validate_range_blocks_fpga_bitstream_and_303_overflow() {
+    fn ag32_validate_range_enforces_dynamic_option_bytes_and_chip_limits() {
+        // 1) Option Bytes = 0xFFFF_FFFF: AG32VF407 allows full 1 MiB, blocks >= 0x8010_0000.
+        let mut open_407 = make_ag32_session(0x4020_0001, 0x03FF_FFFD, [u32::MAX; 4]);
+        identify(Ag32CodeFlash::Ag32vf407, &mut open_407).unwrap();
         assert_eq!(
-            validate_range(Ag32CodeFlash::Ag32vf303, 0x8000_0000, 256 * 1024).unwrap(),
+            open_407.ag32_fpga_protection,
+            Some(FpgaProtection {
+                fpga_addr: None,
+                safe_end: 0x8010_0000,
+            })
+        );
+        assert_eq!(
+            validate_range(
+                Ag32CodeFlash::Ag32vf407,
+                0x8000_0000,
+                1024 * 1024,
+                open_407.ag32_fpga_protection,
+            )
+            .unwrap(),
             0x8000_0000
         );
-        assert!(validate_range(Ag32CodeFlash::Ag32vf303, 0x8000_0000, 256 * 1024 + 4).is_err());
-        assert!(validate_range(Ag32CodeFlash::Ag32vf303, 0x8004_0000, 4).is_err());
+        assert!(validate_range(
+            Ag32CodeFlash::Ag32vf407,
+            0x8010_0000,
+            4,
+            open_407.ag32_fpga_protection,
+        )
+        .is_err());
+        assert!(validate_range(
+            Ag32CodeFlash::Ag32vf407,
+            0x8000_0000,
+            1024 * 1024 + 4,
+            open_407.ag32_fpga_protection,
+        )
+        .is_err());
 
+        // 2) Option Bytes pointing to 0x800E_8100 (both uncompressed and compressed slots):
+        // dynamically tightens to 0x800E_8000 and blocks any overlap >= 0x800E_8000.
+        for opt_words in [
+            [0x800E_8100, !0x800E_8100, u32::MAX, u32::MAX],
+            [u32::MAX, u32::MAX, 0x800E_8100, !0x800E_8100],
+        ] {
+            let mut protected_407 = make_ag32_session(0x4020_0001, 0x03FF_FFFD, opt_words);
+            identify(Ag32CodeFlash::Ag32vf407, &mut protected_407).unwrap();
+            assert_eq!(
+                protected_407.ag32_fpga_protection,
+                Some(FpgaProtection {
+                    fpga_addr: Some(0x800E_8100),
+                    safe_end: 0x800E_8000,
+                })
+            );
+            assert_eq!(
+                validate_range(
+                    Ag32CodeFlash::Ag32vf407,
+                    0x8000_0000,
+                    0xE_8000,
+                    protected_407.ag32_fpga_protection,
+                )
+                .unwrap(),
+                0x8000_0000
+            );
+            let fpga_err = validate_range(
+                Ag32CodeFlash::Ag32vf407,
+                0x800E_8000,
+                4,
+                protected_407.ag32_fpga_protection,
+            )
+            .unwrap_err();
+            let msg = fpga_err.to_string();
+            assert!(
+                msg.contains("FPGA bitstream")
+                    && msg.contains("0x800e8100")
+                    && msg.contains("0x800e8000"),
+                "unexpected error: {msg}"
+            );
+            assert!(validate_range(
+                Ag32CodeFlash::Ag32vf407,
+                0x800E_7000,
+                0x2000,
+                protected_407.ag32_fpga_protection,
+            )
+            .is_err());
+        }
+
+        // 3) AG32VF303 always blocks >= 0x8004_0000 (even with Option Bytes = 0xFFFF_FFFF).
+        let mut open_303 = make_ag32_session(0x4020_0001, 0x03FF_FFFD, [u32::MAX; 4]);
+        identify(Ag32CodeFlash::Ag32vf303, &mut open_303).unwrap();
         assert_eq!(
-            validate_range(Ag32CodeFlash::Ag32vf407, 0x8000_0000, 924 * 1024).unwrap(),
+            validate_range(
+                Ag32CodeFlash::Ag32vf303,
+                0x8000_0000,
+                256 * 1024,
+                open_303.ag32_fpga_protection,
+            )
+            .unwrap(),
             0x8000_0000
         );
-        let fpga_err = validate_range(Ag32CodeFlash::Ag32vf407, 0x800E_7000, 4).unwrap_err();
-        assert!(
-            fpga_err.to_string().contains("FPGA bitstream"),
-            "unexpected error: {fpga_err}"
-        );
-        assert!(validate_range(Ag32CodeFlash::Ag32vf407, 0x800E_6000, 0x2000).is_err());
-        assert!(validate_range(Ag32CodeFlash::Ag32vf407, 0x7FFF_F000, 0x1000).is_err());
+        assert!(validate_range(
+            Ag32CodeFlash::Ag32vf303,
+            0x8000_0000,
+            256 * 1024 + 4,
+            open_303.ag32_fpga_protection,
+        )
+        .is_err());
+        assert!(validate_range(
+            Ag32CodeFlash::Ag32vf303,
+            0x8004_0000,
+            4,
+            open_303.ag32_fpga_protection,
+        )
+        .is_err());
+        assert!(validate_range(
+            Ag32CodeFlash::Ag32vf407,
+            0x7FFF_F000,
+            0x1000,
+            open_407.ag32_fpga_protection,
+        )
+        .is_err());
     }
 
     #[test]
     fn ag32_identify_checks_device_id_and_blocks_rdprt_before_flashing() {
         // Unlocked (OBR = 0x03FFFFFD, RDPRT bit 1 = 0) passes.
-        let mut ok_session = make_ag32_session(0x4020_0001, 0x03FF_FFFD);
+        let mut ok_session = make_ag32_session(0x4020_0001, 0x03FF_FFFD, [u32::MAX; 4]);
         identify(Ag32CodeFlash::Ag32vf407, &mut ok_session).unwrap();
 
         // Read protected (OBR = 0x03FFFFFF, RDPRT bit 1 = 1) fails with clear message.
-        let mut rdprt_session = make_ag32_session(0x4020_0001, 0x03FF_FFFF);
+        let mut rdprt_session = make_ag32_session(0x4020_0001, 0x03FF_FFFF, [u32::MAX; 4]);
         let err = identify(Ag32CodeFlash::Ag32vf407, &mut rdprt_session).unwrap_err();
         assert!(
             err.to_string().contains("RDPRT") && err.to_string().contains("0x03ffffff"),
@@ -284,7 +429,7 @@ mod tests {
         );
 
         // Wrong SYS_DEVICE_ID fails.
-        let mut bad_id = make_ag32_session(0x1234_5678, 0x03FF_FFFD);
+        let mut bad_id = make_ag32_session(0x1234_5678, 0x03FF_FFFD, [u32::MAX; 4]);
         assert!(identify(Ag32CodeFlash::Ag32vf303, &mut bad_id).is_err());
     }
 }

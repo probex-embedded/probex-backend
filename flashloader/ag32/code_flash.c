@@ -9,15 +9,17 @@
  *   safe limits, and 4 KiB sector erase (CR_SER) elsewhere; MER / EraseChip
  *   is intentionally absent.
  * - Rejects read-protected chips (FLASH_OBR.RDPRT == 1).
- * - Hard-caps all flash accesses to [0x80000000, 0x800E7000) to protect
- *   the FPGA bitstream region and enforces the per-device capacity limit.
+ * - Dynamically protects any FPGA bitstream configured in AG32 Option Bytes
+ *   (0x81000030..0x8100003F, uncompressed or compressed complement pairs) by
+ *   capping all flash accesses to [0x80000000, min(chip_end, fpga_addr & ~0xFFF)).
  */
 #include <stdint.h>
 
 enum {
     FLASH_BASE = 0x80000000u,
-    FLASH_SAFE_SIZE = 0x000E7000u, /* 924 KiB: protects >= 0x800E7000 FPGA bitstream */
-    FLASH_SIZE_303 = 0x00040000u,  /* 256 KiB */
+    FLASH_SIZE_303 = 0x00040000u, /* 256 KiB */
+    FLASH_SIZE_407 = 0x00100000u, /* 1 MiB */
+    FLASH_OPTION_FPGA = 0x81000030u, /* FPGA_CONFIG/n (0x30/0x34), COMPRESSED/n (0x38/0x3C) */
 
     SYS_BASE = 0x03000000u,
     SYS_CLK_CNTL = 3u,   /* +0x0C */
@@ -94,8 +96,10 @@ typedef struct {
     volatile uint32_t failure_sector;
 } ag32_pipeline_control_t;
 
-/* Zero when uninitialized; otherwise 0x40000 (303) or 0xE7000 (407). */
+/* Zero when uninitialized; otherwise 0x40000 (303) or 0x100000 (407). */
 static uint32_t flash_size;
+/* Dynamic writable upper bound (bytes from FLASH_BASE), <= flash_size. */
+static uint32_t flash_safe_size;
 
 static inline void io_fence(void)
 {
@@ -141,6 +145,7 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
             __asm__ volatile(".word 0x0000100f" ::: "memory");
             (void)*(volatile uint32_t *)(uintptr_t)FLASH_BASE;
             flash_size = 0u;
+            flash_safe_size = 0u;
         }
         return OK;
     }
@@ -157,7 +162,7 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
         if (a2 != AG32_DEVICE_ID || sys[SYS_DEVICE_ID] != AG32_DEVICE_ID) {
             return INVALID;
         }
-        if (a1 != FLASH_SIZE_303 && a1 != FLASH_SAFE_SIZE) {
+        if (a1 != FLASH_SIZE_303 && a1 != FLASH_SIZE_407) {
             return OUT_OF_RANGE;
         }
         /* Halt debug timers and boost HSI when running on HSI. */
@@ -174,18 +179,34 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
         if ((f[REG_CR] & CR_LOCK) != 0u) {
             return LOCKED;
         }
+        uint32_t chip_end = FLASH_BASE + a1;
+        uint32_t safe_end = chip_end;
+        const volatile uint32_t *ob =
+            (const volatile uint32_t *)(uintptr_t)FLASH_OPTION_FPGA;
+        for (uint32_t i = 0u; i < 4u; i += 2u) {
+            uint32_t cfg = ob[i];
+            uint32_t cfg_n = ob[i + 1u];
+            if (cfg != 0xFFFFFFFFu && cfg == ~cfg_n && cfg > FLASH_BASE && cfg < chip_end) {
+                uint32_t aligned = cfg & ~(SECTOR_SIZE - 1u);
+                if (aligned < safe_end) {
+                    safe_end = aligned;
+                }
+            }
+        }
         flash_size = a1;
+        flash_safe_size = safe_end - FLASH_BASE;
         return OK;
     }
 
     /* READ passes (base, dst, offset, len); ERASE/PROGRAM/CRC32 pass (base, offset, ...). */
     uint32_t offset = (op == OP_READ) ? a2 : a1;
     uint32_t length = (op == OP_PROGRAM || op == OP_READ) ? a3 : a2;
+    uint32_t safe_cap = flash_safe_size;
     if (cap == 0u || length == 0u) {
         return INVALID;
     }
-    /* Hard safety guard: strictly within [0x80000000, 0x800E7000) and device cap. */
-    if (cap > FLASH_SAFE_SIZE || offset >= cap || length > cap - offset) {
+    /* Hard safety guard: strictly within [0x80000000, safe_end) and chip cap. */
+    if (safe_cap > cap || offset >= safe_cap || length > safe_cap - offset) {
         return OUT_OF_RANGE;
     }
 
@@ -235,8 +256,7 @@ uint32_t code_dispatch(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint3
             chunk = SECTOR_SIZE;
             if (((addr & (BLOCK_SIZE - 1u)) == 0u) &&
                 (length >= BLOCK_SIZE) &&
-                (rel <= cap - BLOCK_SIZE) &&
-                (rel <= FLASH_SAFE_SIZE - BLOCK_SIZE)) {
+                (rel <= safe_cap - BLOCK_SIZE)) {
                 erase_cr = CR_BER;
                 chunk = BLOCK_SIZE;
             }
@@ -287,6 +307,7 @@ uint32_t code_ping_pong(
     uint32_t wait_limit)
 {
     uint32_t cap = flash_size;
+    uint32_t safe_cap = flash_safe_size;
     ag32_pipeline_control_t *ctrl = (ag32_pipeline_control_t *)(uintptr_t)ctrl_addr;
 
     if (flash_base != FLASH_BASE || cap == 0u ||
@@ -296,10 +317,10 @@ uint32_t code_ping_pong(
         ctrl->magic != PIPELINE_MAGIC || ctrl->abi_version != PIPELINE_ABI_VERSION) {
         return INVALID;
     }
-    if (cap > FLASH_SAFE_SIZE || offset >= cap) {
+    if (safe_cap > cap || offset >= safe_cap) {
         return OUT_OF_RANGE;
     }
-    uint32_t rem = cap - offset;
+    uint32_t rem = safe_cap - offset;
     for (uint32_t i = 0u; i < sector_count; ++i) {
         if (sector_size > rem) {
             return OUT_OF_RANGE;

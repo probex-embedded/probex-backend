@@ -43,7 +43,7 @@
       "memory": [
         {"type": "ram", "label": "ITIM", "start": "0x10000000", "length": "0x4000"},
         {"type": "ram", "label": "SRAM", "start": "0x20000000", "length": "0x20000"},
-        {"type": "flash", "label": "Code Flash", "start": "0x80000000", "length": "0xe7000", "blocksize": "0x1000"}
+        {"type": "flash", "label": "Code Flash", "start": "0x80000000", "length": "0x100000", "blocksize": "0x1000"}
       ]
     },
     "ch32v407vet6": {

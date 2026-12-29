@@ -33,6 +33,7 @@ struct Model {
     workspace: u32,
     fail_fence: bool,
     bad_alias_read: bool,
+    ag32_option_fpga_words: [u32; 4],
     flash: Option<flash_delta_tests::FlashModel>,
 }
 impl Model {
@@ -192,6 +193,13 @@ impl TunnelTransport for Transport {
                     && len == 4
                 {
                     reply.extend_from_slice(&0x03FF_FFFDu32.to_le_bytes());
+                } else if raw
+                    == crate::session::flashloader::Ag32CodeFlash::OPTION_FPGA_CONFIG_ADDRESS
+                    && len == 16
+                {
+                    for word in m.ag32_option_fpga_words {
+                        reply.extend_from_slice(&word.to_le_bytes());
+                    }
                 } else {
                     let at = (raw as usize)
                         .checked_sub(0x2000_0000)
@@ -281,6 +289,7 @@ fn session(wait: bool, events: Vec<Event>) -> (Session, Arc<Mutex<Model>>) {
         workspace: 0,
         fail_fence: false,
         bad_alias_read: false,
+        ag32_option_fpga_words: [u32::MAX; 4],
         flash: None,
     }));
     let mut session = Session::new(Box::new(Transport(model.clone())));

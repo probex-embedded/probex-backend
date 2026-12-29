@@ -311,6 +311,9 @@ pub struct Session {
     /// True only while inside an active AG32 flashloader session after
     /// CPU-local vs SBA SRAM coherency has been verified.
     ag32_loan_sba_verified: bool,
+    /// Dynamic Option Bytes FPGA bitstream upper bound detected during
+    /// `ag32::identify` for the active flashloader transaction.
+    ag32_fpga_protection: Option<flashloader::ag32::FpgaProtection>,
     flash_runtime: flash_runtime::RuntimeState,
     flash_store: Option<flash_recovery::Store>,
 
@@ -405,6 +408,7 @@ impl Session {
             dm: None,
             flash_loader: None,
             ag32_loan_sba_verified: false,
+            ag32_fpga_protection: None,
             flash_runtime: Default::default(),
             flash_store: None,
             configured_transport: None,

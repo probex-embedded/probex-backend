@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
 param(
-    [string]$ToolchainBin = "F:\toolchains\riscv64-unknown-elf-gcc-11.1.0\bin",
+    [string]$ToolchainBin = "",
     [string]$Prefix = "riscv64-unknown-elf",
     [string]$OutImage = (Join-Path $PSScriptRoot "code_flash.bin")
 )
 
 $ErrorActionPreference = "Stop"
-$gcc = Join-Path $ToolchainBin "$Prefix-gcc.exe"
-$objcopy = Join-Path $ToolchainBin "$Prefix-objcopy.exe"
+$gcc = if ($ToolchainBin) { Join-Path $ToolchainBin "$Prefix-gcc.exe" } else { "$Prefix-gcc" }
+$objcopy = if ($ToolchainBin) { Join-Path $ToolchainBin "$Prefix-objcopy.exe" } else { "$Prefix-objcopy" }
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("probex-ag32-loader-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 try {

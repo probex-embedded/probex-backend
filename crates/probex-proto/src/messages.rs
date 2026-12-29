@@ -1206,6 +1206,7 @@ impl IpcRequest {
 /// IPC response types
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum IpcResponse {
     SamplingStatus {
         status: crate::SamplingStatus,

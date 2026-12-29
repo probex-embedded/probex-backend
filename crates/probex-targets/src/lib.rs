@@ -682,27 +682,47 @@ mod tests {
         );
 
         let (p407, addr407) = boards
-            .code_flash_program("ag32vf407", TransportType::ArmMemapDmi, 0x8000_0000, 924 * 1024)
+            .code_flash_program(
+                "ag32vf407",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                1024 * 1024,
+            )
             .unwrap()
             .unwrap();
         assert_eq!(p407.name(), "AG32VF407");
         assert_eq!(addr407, 0x8000_0000);
-        // Reject >= 0x800E7000 FPGA bitstream region.
+        // Reject >= 0x8010_0000 (beyond 1 MiB chip capacity).
         assert!(boards
-            .code_flash_program("ag32vf407", TransportType::ArmMemapDmi, 0x800E_7000, 4)
+            .code_flash_program("ag32vf407", TransportType::ArmMemapDmi, 0x8010_0000, 4)
             .is_err());
         assert!(boards
-            .code_flash_program("ag32vf407", TransportType::ArmMemapDmi, 0x8000_0000, 924 * 1024 + 4)
+            .code_flash_program(
+                "ag32vf407",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                1024 * 1024 + 4
+            )
             .is_err());
 
         // Reject > 256 KiB on AG32VF303.
         let (p303, _) = boards
-            .code_flash_program("ag32vf303", TransportType::ArmMemapDmi, 0x8000_0000, 256 * 1024)
+            .code_flash_program(
+                "ag32vf303",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                256 * 1024,
+            )
             .unwrap()
             .unwrap();
         assert_eq!(p303.name(), "AG32VF303");
         assert!(boards
-            .code_flash_program("ag32vf303", TransportType::ArmMemapDmi, 0x8000_0000, 256 * 1024 + 4)
+            .code_flash_program(
+                "ag32vf303",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                256 * 1024 + 4
+            )
             .is_err());
 
         // Reject wrong transport.

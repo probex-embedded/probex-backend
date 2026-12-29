@@ -81,7 +81,7 @@ impl Session {
         let info = self.interface_info().ok_or(ProberError::NotInitialized)?;
         let caps = info.capability_mask();
         // Older Direct DMI firmware has only the individual register commands.
-        if matches!(info.transport, 5 | 6 | 7) && caps & required != required {
+        if matches!(info.transport, 5..=7) && caps & required != required {
             return Ok(false);
         }
         if !matches!(info.transport, 1 | 2 | 5 | 6 | 7) || self.target_xlen()? != 32 {
@@ -2208,7 +2208,9 @@ mod explicit_path_tests {
         });
 
         // Multi-chunk SBA write (0x28) and read (0x27) pipeline through exchange_queued.
-        let pattern: Vec<u8> = (0..4096u32).map(|i| (i.wrapping_mul(37) ^ 0xa5) as u8).collect();
+        let pattern: Vec<u8> = (0..4096u32)
+            .map(|i| (i.wrapping_mul(37) ^ 0xa5) as u8)
+            .collect();
         session
             .write_memory_via(0x100, 4, &pattern, MemoryReadMethod::Sba)
             .unwrap();

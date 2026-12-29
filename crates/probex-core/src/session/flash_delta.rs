@@ -40,10 +40,8 @@ impl Session {
             return Ok(None);
         }
         let needed = CONTROL_SIZE + 2 * u64::from(sector_size);
-        let allow_nonzero_load = matches!(
-            manifest.code_flash,
-            Some(flashloader::CodeFlash::Ag32(_))
-        );
+        let allow_nonzero_load =
+            matches!(manifest.code_flash, Some(flashloader::CodeFlash::Ag32(_)));
         if (manifest.load_address != 0 && !allow_nonzero_load)
             || needed > u64::from(manifest.workspace_size)
         {

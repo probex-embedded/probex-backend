@@ -38,7 +38,11 @@ impl Model {
             1,
         ));
         let at = args[0] as usize;
-        let ram_idx = |addr: u32| (addr as usize).checked_sub(0x2000_0000).unwrap_or(addr as usize);
+        let ram_idx = |addr: u32| {
+            (addr as usize)
+                .checked_sub(0x2000_0000)
+                .unwrap_or(addr as usize)
+        };
         match entry {
             Entry::VerifyChecksum => {
                 let mut crc = u32::MAX;
@@ -854,12 +858,7 @@ fn ag32_flash_uses_sba_loan_backup_64k_erase_group_and_ping_pong_pipeline() {
             Ag32CodeFlash::SECTOR_SIZE,
             Ag32CodeFlash::BLOCK_SIZE,
         ];
-        m.geometry_entry = Some(
-            ag32_loader
-                .plan(Entry::GetInfo, &[])
-                .unwrap()
-                .entry_address,
-        );
+        m.geometry_entry = Some(ag32_loader.plan(Entry::GetInfo, &[]).unwrap().entry_address);
         m.workspace = ag32_loader.manifest().workspace_address().unwrap();
         m.flash = Some(FlashModel {
             loader: ag32_loader.clone(),
@@ -935,12 +934,101 @@ fn ag32_flash_uses_sba_loan_backup_64k_erase_group_and_ping_pong_pipeline() {
             32
         )]
     );
-    // Bulk SRAM backup/upload/restore must use SBA (0x27/0x28), never bulk ProgBuf (0x1e/0x1f > 4B).
+    // Bulk SRAM backup/upload/restore must use SBA (0x27/0x28), never bulk ProgBuf (0x1e/0x1f) to SRAM.
     assert!(m.frames.iter().any(|p| p[0] == 0x27));
     assert!(m.frames.iter().any(|p| p[0] == 0x28));
     assert!(m
         .frames
         .iter()
-        .filter(|p| matches!(p[0], 0x1e | 0x1f))
+        .filter(|p| {
+            matches!(p[0], 0x1e | 0x1f)
+                && u64::from_le_bytes(p[4..12].try_into().unwrap()) >= 0x2000_0000
+                && u64::from_le_bytes(p[4..12].try_into().unwrap()) < 0x2002_0000
+        })
         .all(|p| usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]) <= 4));
+}
+
+#[test]
+fn ag32vf407_session_enforces_dynamic_option_bytes_fpga_protection() {
+    let setup = |option_words: [u32; 4]| {
+        let loader = Loader::for_ag32(Ag32CodeFlash::Ag32vf407).unwrap();
+        let (mut s, model) = session(true, vec![]);
+        {
+            let mut m = model.lock().unwrap();
+            m.flags = 1;
+            m.return_a0 = 0;
+            m.ag32_option_fpga_words = option_words;
+            m.geometry = [
+                Ag32CodeFlash::Ag32vf407.size(),
+                Ag32CodeFlash::PAGE_SIZE,
+                Ag32CodeFlash::SECTOR_SIZE,
+                Ag32CodeFlash::BLOCK_SIZE,
+            ];
+            m.geometry_entry = Some(loader.plan(Entry::GetInfo, &[]).unwrap().entry_address);
+            m.workspace = loader.manifest().workspace_address().unwrap();
+            m.flash = Some(FlashModel {
+                loader: loader.clone(),
+                bytes: vec![0xff; 1024 * 1024],
+                calls: vec![],
+                pipeline: None,
+                corrupt_staging: false,
+                incomplete_pipeline: false,
+                corrupt_loan_restore: false,
+            });
+        }
+        let info = s.interface_info.as_mut().unwrap();
+        info.transport = 7;
+        info.idcode = Ag32CodeFlash::DPIDR;
+        info.capabilities |= crate::protocol::CAP_MEMORY_SBA_ONLY
+            | crate::protocol::CAP_MEMORY_METHOD
+            | crate::CAP_PROGBUF_MEMORY;
+        info.capabilities_ext[0] |= (crate::CAP_GUARDED_FENCE_I >> 32) as u32;
+        s.configured_transport = Some((7, 20_000_000));
+        s.dm = Some(crate::DmInfo {
+            version: 2,
+            hartsel_bits: 0,
+            dmstatus: 0,
+            abstractcs: 0,
+            sbcs: 0,
+            capabilities: 0,
+            datacount: 1,
+            progbufsize: 2,
+            sbasize: 32,
+            sbaccess_mask: 4,
+        });
+        s.set_flash_loader(loader).unwrap();
+        (s, model)
+    };
+
+    // With Option Bytes pointing to 0x800E_8100 (compressed slot), erasing/flashing >= 0x800E_8000 is blocked.
+    let (mut protected, model) = setup([u32::MAX, u32::MAX, 0x800E_8100, !0x800E_8100]);
+    let err = protected
+        .flash_erase_range(0x800E_8000, 0x1000)
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("0x800e8100") && msg.contains("0x800e8000"),
+        "expected Option Bytes FPGA error, got: {msg}"
+    );
+    assert!(protected.ag32_fpga_protection.is_none());
+    assert!(model
+        .lock()
+        .unwrap()
+        .flash
+        .as_ref()
+        .unwrap()
+        .calls
+        .iter()
+        .all(|(e, _)| *e != Entry::Erase));
+
+    // With Option Bytes = 0xFFFF_FFFF, AG32VF407 can flash up to 0x8010_0000 and blocks >= 0x8010_0000.
+    let (mut full, _) = setup([u32::MAX; 4]);
+    let sector_image = vec![0x5Au8; 4096];
+    let report = full
+        .flash(&sector_image, 0x800F_F000, true, |_, _, _| {})
+        .unwrap()
+        .unwrap();
+    assert!(report.mismatches.is_empty());
+    assert!(full.ag32_fpga_protection.is_none());
+    assert!(full.flash_erase_range(0x8010_0000, 0x1000).is_err());
 }

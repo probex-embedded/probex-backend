@@ -143,6 +143,7 @@ impl Session {
             self.restore_loader_context(&context)
         })();
         self.ag32_loan_sba_verified = false;
+        self.ag32_fpga_protection = None;
         match restored {
             Ok(()) => outcome,
             Err(cleanup) => {
@@ -216,7 +217,10 @@ impl Session {
     // Board manifests advertise qualified, noncacheable ILM/SRAM addresses for
     // SBA. Use that same physical RAM path for loan transfers after proving
     // CPU-local <-> SBA visibility.
-    pub(in crate::session) fn flashloader_loan_sba(&self, manifest: &flashloader::Manifest) -> Option<u64> {
+    pub(in crate::session) fn flashloader_loan_sba(
+        &self,
+        manifest: &flashloader::Manifest,
+    ) -> Option<u64> {
         let info = self.interface_info.as_ref()?;
         if info.capabilities & crate::protocol::CAP_MEMORY_SBA_ONLY == 0 {
             return None;
@@ -620,6 +624,7 @@ impl Session {
                         Ok(bytes) => Ok((bytes, verified)),
                         Err(err) => {
                             self.ag32_loan_sba_verified = false;
+                            self.ag32_fpga_protection = None;
                             let _ = self.restore_loader_context(registers);
                             Err(err)
                         }
@@ -627,6 +632,7 @@ impl Session {
                 }
                 (Err(err), _) | (_, Err(err)) => {
                     self.ag32_loan_sba_verified = false;
+                    self.ag32_fpga_protection = None;
                     let _ = self.restore_loader_context(registers);
                     Err(err)
                 }
@@ -900,7 +906,12 @@ impl Session {
                 });
             }
             if let Some(flashloader::CodeFlash::Ag32(profile)) = loader.manifest().code_flash {
-                flashloader::ag32::validate_range(profile, start, (end - start) as usize)?;
+                flashloader::ag32::validate_range(
+                    profile,
+                    start,
+                    (end - start) as usize,
+                    session.ag32_fpga_protection,
+                )?;
             }
             // Round once for both modes. Since capacity is sector-aligned,
             // rounding the exclusive end cannot escape the checked window.
@@ -981,7 +992,12 @@ impl Session {
 
         let code_flash = loader.manifest().code_flash;
         if let Some(flashloader::CodeFlash::Ag32(profile)) = code_flash {
-            flashloader::ag32::validate_range(profile, base_addr, requested_bytes)?;
+            flashloader::ag32::validate_range(
+                profile,
+                base_addr,
+                requested_bytes,
+                self.ag32_fpga_protection,
+            )?;
         }
         if code_flash.is_some() && (!erase || !verify) {
             return Err(ProberError::Protocol(
