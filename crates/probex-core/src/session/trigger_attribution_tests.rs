@@ -1151,3 +1151,38 @@ fn x315_native_data_points_are_rejected_before_install() {
         assert!(t.lock().unwrap().frames.iter().all(|f| f[0] != 0x3a));
     }
 }
+
+#[test]
+fn ch572d_fixed_dmode_watchpoint_attributes_while_ch585m_keeps_dmode() {
+    for (mimpid, dmode_bit, expected) in [
+        (0xdc68_8002, false, true),  // CH572D: fixed-zero DMODE
+        (0xdc68_8001, false, false), // CH585M: DMODE=0 must not be waived
+        (0xdc68_8001, true, true),   // CH585M: standard DMODE=1 works natively
+    ] {
+        let (mut s, t) = decoded_fixture(32, BreakpointKind::WatchWrite);
+        s.wch_chip_id = Some(0);
+        {
+            let mut t = t.lock().unwrap();
+            t.dcsr = (2 << 6) | 3;
+            t.registers.insert(0xf12, 0xdc68_d863);
+            t.registers.insert(0xf13, mimpid);
+            let slot = t.slots.get_mut(&(0, 0)).unwrap();
+            slot.mode = 1;
+            if !dmode_bit {
+                slot.control &= !(1 << 27);
+            }
+        }
+        let result = s.attribute_trigger_stop(0, Some(0x4000)).unwrap();
+        assert_eq!(
+            matches!(
+                result,
+                Attribution::Inferred {
+                    point: 0x1200008,
+                    access: Some(_)
+                }
+            ),
+            expected,
+            "mimpid={mimpid:#x}, dmode={dmode_bit}: {result:?}"
+        );
+    }
+}
