@@ -5012,6 +5012,15 @@
     ],
     "output": "hpm6e00-validation.hpscript"
   },
+  "hpm6e8y": {
+    "board": "hpm6e8y",
+    "flash_banks": [
+      ["flash", "bank", "xpi0", "hpm_xpi", "0x80000000", "0x400000", "1", "1", "$_TARGET0", "0xF3000000", "0x7", "0x1000"]
+    ],
+    "flash_configurations": [
+      [2147483648, 4076863488, 4244176898, 7, 4096]
+    ]
+  },
   "hpm6e00evk": {
     "board": "hpm6e00evk",
     "soc_selection": "boards/hpm6e00evk/hpm6e00evk.yaml",

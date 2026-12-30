@@ -72,7 +72,7 @@ fn composed_soc_scripts_parse() {
             count += 1;
         }
     }
-    assert_eq!(count, 27);
+    assert_eq!(count, BUNDLED_TARGET_SCRIPTS.len());
 }
 #[test]
 fn documented_api_declarations_match_and_compose_with_every_target() {
