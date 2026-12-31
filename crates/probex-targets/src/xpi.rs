@@ -74,6 +74,11 @@ impl XpiConfig {
                     // SBA reaches core 0's ILM directly, even while the hart runs.
                     manifest["loader_sba_bases"] = serde_json::json!([ilm.start]);
                     manifest["program_aligned_images_direct"] = true.into();
+                } else if matches!(target, "hpm6e00evk" | "hpm6e8y") {
+                    // HPM6E00 CORE0_ILM_SYSTEM_BASE (SDK hpm_misc.h).
+                    // Hart 1 has a different local map. Leave it on serial access.
+                    manifest["loader_sba_bases"] = serde_json::json!([0x0118_0000]);
+                    manifest["program_aligned_images_direct"] = true.into();
                 } else if !ilm.sba_start.is_empty() {
                     manifest["loader_sba_bases"] = serde_json::json!(ilm.sba_start);
                 }
@@ -674,6 +679,15 @@ mod tests {
         assert!(manifest.get("dlm_workspace").is_none());
         assert_eq!(manifest["program_aligned_images_direct"], true);
         assert_eq!(loader_ram_bytes(), 0x50a0);
+
+        for board in ["hpm6e00evk", "hpm6e8y"] {
+            let bank = default_bank(board).unwrap();
+            let json = bank.board_manifest(board).unwrap();
+            let loader = probex_flash_meta::Manifest::from_json(&json).unwrap();
+            assert_eq!(loader.loader_sba_bases, [0x0118_0000]);
+            assert!(loader.program_aligned_images_direct);
+            assert_eq!(loader.window_size, Some(bank.length));
+        }
 
         let bank = default_bank("hpm6750evk2").unwrap();
         let manifest: serde_json::Value =
