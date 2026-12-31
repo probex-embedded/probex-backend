@@ -107,6 +107,7 @@ impl Session {
         if (dcsr >> 6) & 7 != 2
             || !(dcsr & 3 == 3
                 || (dcsr & 3 == 0
+                    && self.trigger_modes() == 1 | 4
                     && self
                         .wch_core_identity()?
                         .is_some_and(|core| core.execution_and_data())))

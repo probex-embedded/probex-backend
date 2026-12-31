@@ -1184,5 +1184,17 @@ fn ch572d_fixed_dmode_watchpoint_attributes_while_ch585m_keeps_dmode() {
             expected,
             "mimpid={mimpid:#x}, dmode={dmode_bit}: {result:?}"
         );
+        if mimpid == 0xdc68_8002 {
+            assert_eq!(
+                s.data_points_at_instruction(0, 0x4000).unwrap(),
+                [0x1200008]
+            );
+            t.lock().unwrap().dcsr = 2 << 6;
+            assert!(s.data_points_at_instruction(0, 0x4000).unwrap().is_empty());
+            assert_eq!(
+                s.attribute_trigger_stop(0, Some(0x4000)).unwrap(),
+                Attribution::Unavailable
+            );
+        }
     }
 }
