@@ -61,13 +61,19 @@ impl Session {
         let Some(pc) = pc.filter(|_| has_data) else {
             return Ok(execution_inference(execution));
         };
-        // This V407 revision uses direct addressing in U mode and
-        // hardwires DMODE to zero. Keep the full ownership and PC checks.
-        let v407 = self
+        // Verified fixed-zero DMODE WCH revisions (CH32V407 and CH572D)
+        // hardwire DMODE to zero; CH32V407 also enables U-mode triggering.
+        // Keep the full ownership and PC checks.
+        let fixed_dmode = self
             .wch_core_identity()?
             .is_some_and(|core| core.execution_and_data());
-        let privilege = if v407 { 0x48 } else { 0x40 };
-        if !self.matching_trigger_stop(hart, pc, v407)? {
+        let allow_user_mode = fixed_dmode && self.trigger_modes() == 1 | 4;
+        let privilege = if self.trigger_modes() == 1 | 4 {
+            0x48
+        } else {
+            0x40
+        };
+        if !self.matching_trigger_stop(hart, pc, allow_user_mode)? {
             return Ok(execution_inference(execution));
         }
         // Enumerate this stopped hart afresh, rather than trusting a count
@@ -100,7 +106,7 @@ impl Session {
                     | u64::from(point.kind);
                 blocked |= point.trigger_type != 2
                     || point.control >> (xlen - 4) != 2
-                    || (point.control & (1 << (xlen - 5)) == 0) != v407
+                    || (point.control & (1 << (xlen - 5)) == 0) != fixed_dmode
                     || point.control & 0x58 != privilege
                     || point.control & !allowed != 0
                     || self.breakpoints[&addr]
@@ -130,7 +136,7 @@ impl Session {
         }
         candidates.sort_unstable();
         candidates.dedup();
-        if !self.matching_trigger_stop(hart, pc, v407)? {
+        if !self.matching_trigger_stop(hart, pc, allow_user_mode)? {
             return Ok(Attribution::Unavailable);
         }
         Ok(match candidates.as_slice() {

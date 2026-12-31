@@ -18,6 +18,10 @@ const COMPACT_SDI_SWITCH_HZ: u32 = 1_000_000;
 const X315_ID: u32 = 0x3150_0010;
 
 const V407_ID: u32 = 0x4670_0010;
+const DUAL_MODE_CPBR_MASK: u32 = 0xffff_84cd;
+const DUAL_MODE_CPBR_X315_V407: u32 = 0x1153_8401;
+const DUAL_MODE_CPBR_CH585: u32 = 0x1103_8401;
+const DUAL_MODE_CPBR_CH572: u32 = 0x1183_8401;
 
 pub const RVSWD_MAX_HZ: u32 = 30_000_000;
 pub const X315_SDI_HZ: [u32; 6] = [
@@ -127,13 +131,27 @@ fn wch_clocks(
 }
 
 fn dual_mode(id: u32) -> bool {
-    WchTarget::from_id(id).is_some()
+    matches!(
+        WchTarget::from_id(id),
+        Some(WchTarget::CH32X315 | WchTarget::CH32V407)
+    )
 }
 
 fn dual_mode_cpbr(value: u32) -> bool {
     // Bits 7:6 and 3:2 are zero even when the divider varies. The
     // version alone survives an interrupted packet with a pulled-up tail.
-    value & 0xffff_84cd == 0x1153_8401
+    matches!(
+        value & DUAL_MODE_CPBR_MASK,
+        DUAL_MODE_CPBR_X315_V407 | DUAL_MODE_CPBR_CH585 | DUAL_MODE_CPBR_CH572
+    )
+}
+
+fn dual_mode_target(id: u32, cpbr: u32) -> bool {
+    match cpbr & DUAL_MODE_CPBR_MASK {
+        DUAL_MODE_CPBR_X315_V407 => dual_mode(id),
+        DUAL_MODE_CPBR_CH585 | DUAL_MODE_CPBR_CH572 => id == 0,
+        _ => false,
+    }
 }
 
 /// Raw vendor DMI ID and RISC-V identification CSRs from the selected hart.
@@ -145,9 +163,11 @@ pub struct WchCoreIdentity {
 }
 
 impl WchCoreIdentity {
-    // Board-tested quirk, not a decoding rule for the QingKe family.
+    // Board-tested fixed-zero DMODE quirk, not a decoding rule for the QingKe family.
+    // CH585M (mimpid 0xdc68_8001) supports DMODE=1 natively and does not belong here.
     pub fn execution_and_data(self) -> bool {
-        self.chip_id == V407_ID && self.marchid == 0xdc68_d876 && self.mimpid == 0xdc68_8003
+        (self.chip_id == V407_ID && self.marchid == 0xdc68_d876 && self.mimpid == 0xdc68_8003)
+            || (self.chip_id == 0 && self.marchid == 0xdc68_d863 && self.mimpid == 0xdc68_8002)
     }
 
     // X315 retains load/store enables without stopping.
@@ -174,7 +194,7 @@ impl Session {
 
     pub(super) fn trigger_modes(&self) -> u8 {
         // M-only execution triggers do not fire in WCH user mode.
-        if self.wch_chip_id.is_some_and(dual_mode) {
+        if self.wch_chip_id.and_then(WchTarget::from_id).is_some() {
             1 | 4
         } else {
             1
@@ -201,7 +221,7 @@ impl Session {
     // Called only with the requested hart already halted. Never stop a
     // running application just to identify a core during discovery.
     pub(super) fn wch_core_identity(&mut self) -> Result<Option<WchCoreIdentity>, ProberError> {
-        let Some(chip_id) = self.wch_chip_id.filter(|id| dual_mode(*id)) else {
+        let Some(chip_id) = self.wch_chip_id.filter(|&id| dual_mode(id) || id == 0) else {
             return Ok(None);
         };
         let (marchid, mimpid) = if self
@@ -284,12 +304,13 @@ impl Session {
                     return Err(error);
                 };
                 self.try_wch_clocks(RVSWD, &[hz])?;
-                if !dual_mode_cpbr(self.dmi_read(0x7c)?) {
+                let cpbr = self.dmi_read(0x7c)?;
+                if !dual_mode_cpbr(cpbr) {
                     return Err(error);
                 }
                 let id = self.dmi_read(0x7f)?;
                 check_identity(expected, Some(id))?;
-                if !dual_mode(id) {
+                if !dual_mode_target(id, cpbr) {
                     return Err(error);
                 }
                 self.restore_wch_sdi = Some((id, recommended_hz));
@@ -306,12 +327,13 @@ impl Session {
                     }
                     result => result?,
                 };
-                if !dual_mode_cpbr(self.wch_reg_read(0x7c)?) {
+                let cpbr = self.wch_reg_read(0x7c)?;
+                if !dual_mode_cpbr(cpbr) {
                     return Err(error);
                 }
                 let id = self.dmi_read(0x7f)?;
                 check_identity(expected, Some(id))?;
-                if !dual_mode(id) {
+                if !dual_mode_target(id, cpbr) {
                     return Err(error);
                 }
                 self.wch_reg_write(0x7e, 0x0401)?;
@@ -558,10 +580,34 @@ mod tests {
 
     #[test]
     fn interrupted_cpbr_cannot_authorize_a_mode_switch() {
+        const X035_F8U6_ID: u32 = 0x035e_0631;
         assert!(dual_mode_cpbr(0x1153_8401));
         assert!(dual_mode_cpbr(0x1153_8403));
+        assert!(dual_mode_cpbr(0x1103_8401));
+        assert!(dual_mode_cpbr(0x1103_8403));
+        assert!(dual_mode_cpbr(0x1183_8401));
+        assert!(dual_mode_cpbr(0x1183_8403));
         assert!(!dual_mode_cpbr(0x1153_ffff));
         assert!(!dual_mode_cpbr(0x1153_bfff));
+        assert!(!dual_mode_cpbr(0x1103_ffff));
+        assert!(!dual_mode_cpbr(0x1183_ffff));
+        assert!(dual_mode_target(0, 0x1103_8403));
+        assert!(dual_mode_target(0, 0x1183_8403));
+        assert!(!dual_mode_target(0, 0x1153_8403));
+        assert!(!dual_mode_target(X035_F8U6_ID, 0x1103_8403));
+        assert_eq!(WchTarget::from_id(X035_F8U6_ID), Some(WchTarget::CH32X035));
+        assert!(!WchCoreIdentity {
+            chip_id: 0,
+            marchid: 0xdc68_d863,
+            mimpid: 0xdc68_8001,
+        }
+        .execution_and_data());
+        assert!(WchCoreIdentity {
+            chip_id: 0,
+            marchid: 0xdc68_d863,
+            mimpid: 0xdc68_8002,
+        }
+        .execution_and_data());
     }
 
     enum Fault {
@@ -574,9 +620,23 @@ mod tests {
     struct Wire {
         fault: Fault,
         id: u32,
+        cpbr: u32,
         direct: bool,
         compact: bool,
         phase: u8,
+    }
+
+    impl Wire {
+        fn new(id: u32, direct: bool, compact: bool, phase: u8, fault: Fault) -> Self {
+            Self {
+                fault,
+                id,
+                cpbr: 0x1153_8401,
+                direct,
+                compact,
+                phase,
+            }
+        }
     }
 
     impl TunnelTransport for Wire {
@@ -648,12 +708,15 @@ mod tests {
                     };
                     Ok([&[3, 0][..], &id.to_le_bytes()].concat())
                 }
-                (TUNNEL_RISCV, [3, 0x7c, 0, 0, 0]) => Ok(vec![3, 0, 3, 0x84, 0x53, 0x11]),
-                (TUNNEL_WCH, [1, 0x7c]) => Ok(vec![1, 0, 1, 0x84, 0x53, 0x11]),
+                (TUNNEL_RISCV, [3, 0x7c, 0, 0, 0]) => {
+                    let cpbr = self.cpbr | 2;
+                    Ok([&[3, 0][..], &cpbr.to_le_bytes()].concat())
+                }
+                (TUNNEL_WCH, [1, 0x7c]) => Ok([&[1, 0][..], &self.cpbr.to_le_bytes()].concat()),
                 (TUNNEL_CONTROL, [0x23]) => {
                     assert_eq!(
                         self.phase,
-                        if self.direct || !dual_mode(self.id) {
+                        if self.direct || !dual_mode_target(self.id, self.cpbr) {
                             0
                         } else {
                             4
@@ -662,7 +725,7 @@ mod tests {
                     Ok(vec![0x23, 0])
                 }
                 _ => {
-                    assert!(dual_mode(self.id));
+                    assert!(dual_mode_target(self.id, self.cpbr));
                     assert!(!self.direct);
                     match (self.phase, tunnel, p) {
                         (0, TUNNEL_WCH, [2, 0x7e, 1, 4])
@@ -696,13 +759,7 @@ mod tests {
 
     #[test]
     fn fixed_sdi_retries_only_the_requested_clock_and_discards_shadow_echo() {
-        let mut session = Session::new(Box::new(Wire {
-            id: X315_ID,
-            direct: false,
-            compact: false,
-            phase: 0,
-            fault: Fault::SdiIo,
-        }));
+        let mut session = Session::new(Box::new(Wire::new(X315_ID, false, false, 0, Fault::SdiIo)));
         session.hello_complete = true;
         session.interface_info = Some(session.interface_info_from_firmware().unwrap());
         assert_eq!(
@@ -714,13 +771,13 @@ mod tests {
 
     #[test]
     fn reject_probe_rounding_after_clock_selection() {
-        let mut session = Session::new(Box::new(Wire {
-            id: X315_ID,
-            direct: true,
-            compact: false,
-            phase: 0,
-            fault: Fault::WrongClock,
-        }));
+        let mut session = Session::new(Box::new(Wire::new(
+            X315_ID,
+            true,
+            false,
+            0,
+            Fault::WrongClock,
+        )));
         session.hello_complete = true;
         session.interface_info = Some(session.interface_info_from_firmware().unwrap());
         let err = session.configure_transport(RVSWD, 20_000_000).unwrap_err();
@@ -732,13 +789,7 @@ mod tests {
 
     #[test]
     fn auto_sdi_recovers_an_interrupted_two_wire_session() {
-        let mut session = Session::new(Box::new(Wire {
-            id: X315_ID,
-            direct: false,
-            compact: false,
-            phase: 2,
-            fault: Fault::None,
-        }));
+        let mut session = Session::new(Box::new(Wire::new(X315_ID, false, false, 2, Fault::None)));
         session.hello_complete = true;
         session.interface_info = Some(session.interface_info_from_firmware().unwrap());
         assert!(session.configure_transport(SDI, 8_000_000).is_err());
@@ -749,13 +800,7 @@ mod tests {
 
     #[test]
     fn release_recovers_at_one_mhz_after_failed_high_speed_switch() {
-        let mut session = Session::new(Box::new(Wire {
-            id: X315_ID,
-            direct: false,
-            compact: false,
-            phase: 0,
-            fault: Fault::None,
-        }));
+        let mut session = Session::new(Box::new(Wire::new(X315_ID, false, false, 0, Fault::None)));
         session.hello_complete = true;
         session.interface_info = Some(session.interface_info_from_firmware().unwrap());
         assert!(session.configure_transport(RVSWD, 15_000_000).is_err());
@@ -775,13 +820,7 @@ mod tests {
             (0x1234_0010, false, false),
             (0x1234_0010, true, false),
         ] {
-            let mut s = Session::new(Box::new(Wire {
-                id,
-                direct,
-                compact,
-                phase: 0,
-                fault: Fault::None,
-            }));
+            let mut s = Session::new(Box::new(Wire::new(id, direct, compact, 0, Fault::None)));
             s.hello_complete = true;
             s.interface_info = Some(s.interface_info_from_firmware().unwrap());
             let result = s.configure_transport(RVSWD, 20_000_000);
@@ -806,5 +845,65 @@ mod tests {
             s.release_transport().unwrap();
             assert!(s.restore_wch_sdi.is_none());
         }
+    }
+
+    #[test]
+    fn ch585_and_ch572_dual_mode_handoff_and_ch32x035_direct_attach() {
+        for cpbr in [DUAL_MODE_CPBR_CH585, DUAL_MODE_CPBR_CH572] {
+            let mut s = Session::new(Box::new(Wire {
+                fault: Fault::None,
+                id: 0,
+                cpbr,
+                direct: false,
+                compact: false,
+                phase: 0,
+            }));
+            s.hello_complete = true;
+            s.interface_info = Some(s.interface_info_from_firmware().unwrap());
+            assert_eq!(
+                s.configure_transport(RVSWD, 20_000_000).unwrap(),
+                20_000_000
+            );
+            assert_eq!(s.wch_chip_id, Some(0));
+            assert_eq!(s.trigger_modes(), 1);
+            assert_eq!(s.restore_wch_sdi, Some((0, 8_000_000)));
+            s.release_transport().unwrap();
+            assert!(s.restore_wch_sdi.is_none());
+
+            // Auto SDI recovers a stranded two-wire CH585M/CH572D back to SDI.
+            let mut recover = Session::new(Box::new(Wire {
+                fault: Fault::None,
+                id: 0,
+                cpbr,
+                direct: false,
+                compact: false,
+                phase: 2,
+            }));
+            recover.hello_complete = true;
+            recover.interface_info = Some(recover.interface_info_from_firmware().unwrap());
+            assert_eq!(recover.configure_transport(SDI, 0).unwrap(), 8_000_000);
+            recover.release_transport().unwrap();
+        }
+
+        // CH32X035F8U6 is RVSWD-only: direct attach sets M|U trigger modes and
+        // never triggers an SDI handoff or restore.
+        let mut x035 = Session::new(Box::new(Wire {
+            fault: Fault::None,
+            id: 0x035e_0631,
+            cpbr: 0,
+            direct: true,
+            compact: false,
+            phase: 0,
+        }));
+        x035.hello_complete = true;
+        x035.interface_info = Some(x035.interface_info_from_firmware().unwrap());
+        assert_eq!(
+            x035.configure_transport(RVSWD, 15_000_000).unwrap(),
+            15_000_000
+        );
+        assert_eq!(x035.wch_chip_id, Some(0x035e_0631));
+        assert_eq!(x035.trigger_modes(), 5);
+        assert!(x035.restore_wch_sdi.is_none());
+        x035.release_transport().unwrap();
     }
 }
