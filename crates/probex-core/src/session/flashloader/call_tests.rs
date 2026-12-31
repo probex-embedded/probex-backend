@@ -28,6 +28,8 @@ struct Model {
     halt_polls_used: u8,
     return_a0: u32,
     ram: Vec<u8>,
+    ram_base: usize,
+    mmio: HashMap<usize, u32>,
     geometry_entry: Option<u32>,
     geometry: [u32; 4],
     workspace: u32,
@@ -115,9 +117,7 @@ impl TunnelTransport for Transport {
                     m.run_flash_entry();
                 }
                 if m.geometry_entry == m.registers.get(&REG_PC).copied() {
-                    let at = (m.workspace as usize)
-                        .checked_sub(0x2000_0000)
-                        .unwrap_or(m.workspace as usize);
+                    let at = m.workspace as usize - m.ram_base;
                     for (i, value) in m.geometry.into_iter().enumerate() {
                         m.ram[at + 4 * i..at + 4 * i + 4].copy_from_slice(&value.to_le_bytes());
                     }
@@ -184,6 +184,7 @@ impl TunnelTransport for Transport {
                 let raw = u64::from_le_bytes(p[4..12].try_into().unwrap());
                 let len = usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]);
                 let mut reply = vec![p[0], 0];
+                let at = raw as usize;
                 if raw == crate::session::flashloader::Ag32CodeFlash::DEVICE_ID_ADDRESS && len == 4
                 {
                     reply.extend_from_slice(
@@ -200,18 +201,18 @@ impl TunnelTransport for Transport {
                     for word in m.ag32_option_fpga_words {
                         reply.extend_from_slice(&word.to_le_bytes());
                     }
+                } else if let Some(word) = m.mmio.get(&at) {
+                    assert_eq!((p[1], len), (4, 4));
+                    reply.extend_from_slice(&word.to_le_bytes());
                 } else {
-                    let at = (raw as usize)
-                        .checked_sub(0x2000_0000)
-                        .unwrap_or(raw as usize);
-                    reply.extend_from_slice(&m.ram[at..at + len]);
+                    let offset = at - m.ram_base;
+                    reply.extend_from_slice(&m.ram[offset..offset + len]);
                 }
                 Ok(reply)
             }
             0x13 | 0x1f => {
                 assert_eq!(m.flags, 1, "RAM restoration while running");
-                let raw = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
-                let at = raw.checked_sub(0x2000_0000).unwrap_or(raw);
+                let at = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize - m.ram_base;
                 m.ram[at..at + p.len() - 12].copy_from_slice(&p[12..]);
                 Ok(vec![p[0], 0])
             }
@@ -284,6 +285,8 @@ fn session(wait: bool, events: Vec<Event>) -> (Session, Arc<Mutex<Model>>) {
         halt_polls_used: 1,
         return_a0: 42,
         ram: vec![0; 65536],
+        ram_base: 0,
+        mmio: HashMap::new(),
         geometry_entry: None,
         geometry: [1024 * 1024, 256, 4096, 65536],
         workspace: 0,

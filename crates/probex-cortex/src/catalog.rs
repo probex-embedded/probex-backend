@@ -158,7 +158,7 @@ const GD32_W515_SECURE: usize = 14;
 #[cfg(feature = "bundled-catalog")]
 pub(super) const GD32_W515_SECURE_BASE: u32 = 0x0c00_0000;
 #[cfg(feature = "bundled-catalog")]
-const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 15] = [
+const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 16] = [
     (
         "ProbeX GD32F10x",
         "ProbeX-GD32F10x-MD.FLM",
@@ -233,6 +233,11 @@ const GD32_MAIN_FLASH: [(&str, &str, &[u8]); 15] = [
         "ProbeX GD32W515",
         "ProbeX-GD32W515-TZ-S.FLM",
         include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32W515-TZ-S.FLM"),
+    ),
+    (
+        "ProbeX GD32F503",
+        "ProbeX-GD32F503.FLM",
+        include_bytes!("../../../assets/gd32-main-flash/ProbeX-GD32F503.FLM"),
     ),
 ];
 
@@ -1865,6 +1870,22 @@ impl Catalog {
             .iter_mut()
             .filter(|device| device.vendor == "GigaDevice")
         {
+            // GD32F503xx datasheet tables 2-1/2-2. The supplemental catalog
+            // supplies the order code and SRAM but no main Flash region.
+            if device.family == "GD32F503" && device.core == "Cortex-M33" {
+                let kib = match device.name.as_bytes().get(9) {
+                    Some(b'C') => 256,
+                    Some(b'E') => 512,
+                    Some(b'G') => 1024,
+                    _ => continue,
+                };
+                if device.flash_regions.is_empty() {
+                    device.flash_regions.push(Range {
+                        start: GD32_MAIN_BASE,
+                        size: kib << 10,
+                    });
+                }
+            }
             let Some(flash) = device
                 .flash_regions
                 .iter()
@@ -1942,6 +1963,7 @@ impl Catalog {
                 ("GD32F130" | "GD32F150" | "GD32F170" | "GD32F190", "Cortex-M3") => (4, false),
                 ("GD32F310" | "GD32F330" | "GD32F350", "Cortex-M4") => (5, false),
                 ("GD32F403", "Cortex-M4") => (6, true),
+                ("GD32F503", "Cortex-M33") => (15, true),
                 ("GD32E503" | "GD32E505" | "GD32E507" | "GD32E508", "Cortex-M33") => (7, true),
                 ("GD32F205" | "GD32F207", "Cortex-M3") => (8, true),
                 ("GD32F450" | "GD32F470", "Cortex-M4") if flash.size == 1 << 20 => {

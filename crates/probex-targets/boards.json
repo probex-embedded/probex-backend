@@ -1229,7 +1229,7 @@
         {
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "type": "flash",
@@ -1272,7 +1272,7 @@
           "cpu_cache": "pma_dependent",
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "label": "Share RAM",
@@ -1452,7 +1452,7 @@
         {
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "type": "flash",
@@ -1495,7 +1495,7 @@
           "cpu_cache": "pma_dependent",
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "label": "Share RAM",
@@ -1674,7 +1674,7 @@
         {
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "type": "flash",
@@ -1717,7 +1717,7 @@
           "cpu_cache": "pma_dependent",
           "type": "ram",
           "start": "0x01080000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "label": "Share RAM",
@@ -2061,7 +2061,7 @@
         {
           "type": "ram",
           "start": "0x01200000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "type": "flash",
@@ -2096,7 +2096,7 @@
           "cpu_cache": "pma_dependent",
           "type": "ram",
           "start": "0x01200000",
-          "length": "0x000C0000"
+          "length": "0x000FC000"
         },
         {
           "label": "Share RAM",

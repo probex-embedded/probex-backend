@@ -74,6 +74,11 @@ impl XpiConfig {
                     // SBA reaches core 0's ILM directly, even while the hart runs.
                     manifest["loader_sba_bases"] = serde_json::json!([ilm.start]);
                     manifest["program_aligned_images_direct"] = true.into();
+                } else if matches!(target, "hpm6e00evk" | "hpm6e8y") {
+                    // HPM6E00 CORE0_ILM_SYSTEM_BASE (SDK hpm_misc.h).
+                    // Hart 1 has a different local map. Leave it on serial access.
+                    manifest["loader_sba_bases"] = serde_json::json!([0x0118_0000]);
+                    manifest["program_aligned_images_direct"] = true.into();
                 } else if !ilm.sba_start.is_empty() {
                     manifest["loader_sba_bases"] = serde_json::json!(ilm.sba_start);
                 }
@@ -585,6 +590,31 @@ mod tests {
     }
 
     #[test]
+    fn hpm6e8y_sip_uses_second_pin_group_and_a_four_mib_window() {
+        let boards = crate::Boards::bundled();
+        for part in ["HPM6E8Y", "HPM6E8YxGNx", "HPM6E8YxVMx"] {
+            assert_eq!(boards.resolve_device(part).unwrap(), "hpm6e8y");
+            assert_eq!(
+                boards.board_for(part, "HPM6E00").as_deref(),
+                Some("hpm6e8y")
+            );
+        }
+        let bank = default_bank("hpm6e8y").unwrap();
+        assert_eq!(bank.length, 0x400000);
+        assert_eq!(
+            bank.config.script_arguments(),
+            [0x80000000, 0xf3000000, 0xfcf90002, 7, 0x1000]
+        );
+        assert!(boards
+            .memory_map("hpm6e8y")
+            .unwrap()
+            .contains("length=\"0x400000\""));
+        assert!(bank_for_range("hpm6e8y", 0x803fffff, 1).is_ok());
+        assert!(bank_for_range("hpm6e8y", 0x803fffff, 2).is_err());
+        assert_eq!(default_bank("hpm6e00evk").unwrap().length, 0x1000000);
+    }
+
+    #[test]
     fn every_sdk_bank_has_matching_generated_arguments() {
         for board in known_boards() {
             for bank in banks(&board).unwrap() {
@@ -649,6 +679,15 @@ mod tests {
         assert!(manifest.get("dlm_workspace").is_none());
         assert_eq!(manifest["program_aligned_images_direct"], true);
         assert_eq!(loader_ram_bytes(), 0x50a0);
+
+        for board in ["hpm6e00evk", "hpm6e8y"] {
+            let bank = default_bank(board).unwrap();
+            let json = bank.board_manifest(board).unwrap();
+            let loader = probex_flash_meta::Manifest::from_json(&json).unwrap();
+            assert_eq!(loader.loader_sba_bases, [0x0118_0000]);
+            assert!(loader.program_aligned_images_direct);
+            assert_eq!(loader.window_size, Some(bank.length));
+        }
 
         let bank = default_bank("hpm6750evk2").unwrap();
         let manifest: serde_json::Value =

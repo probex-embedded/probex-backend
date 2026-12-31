@@ -43,6 +43,7 @@ use probex_proto::{
 use serde::{Deserialize, Serialize};
 
 pub mod catalog;
+mod gd32vw553;
 pub mod wch;
 pub mod xpi;
 
@@ -227,7 +228,7 @@ fn one_core() -> u8 {
     1
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct Board {
     /// **Defaulted, because reset and memory are this entry's primary job.** A
     /// board added without an identity still resets and still lists its
@@ -238,6 +239,9 @@ struct Board {
     part_number: String,
     #[serde(default)]
     family: String,
+    /// A sibling can have a different Flash capacity even with the same DTM ID.
+    #[serde(default)]
+    require_exact_part: bool,
     #[serde(default)]
     xpi_controller: String,
     /// How many harts this board's part has. Absent means one: the daemon does
@@ -277,8 +281,19 @@ impl Boards {
     /// The board values this build carries.
     #[must_use]
     pub fn bundled() -> Self {
-        let file: BoardFile =
+        let mut file: BoardFile =
             serde_json::from_str(BUNDLED).expect("the bundled board values are not valid JSON");
+        // Same dual-hart SoC map and reset sequence, with XPI0 routed to SiP NOR.
+        let mut sip = file.boards["hpm6e00evk"].clone();
+        sip.part_number = "HPM6E8YxGNx".into();
+        sip.require_exact_part = true;
+        for region in sip.memory.iter_mut().chain(&mut sip.workspace) {
+            if region.kind == RegionKind::Flash && region.start == "0x80000000" {
+                region.length = "0x00400000".into();
+            }
+        }
+        file.boards.insert("hpm6e8y".into(), sip);
+        gd32vw553::add_boards(&mut file.boards);
         Boards {
             boards: file.boards,
         }
@@ -300,6 +315,9 @@ impl Boards {
             .find(|(name, _)| name.eq_ignore_ascii_case(device))
         {
             return Ok(name);
+        }
+        if device.eq_ignore_ascii_case("HPM6E8YxVMx") {
+            return Ok("hpm6e8y");
         }
         let matches: Vec<_> = self
             .known()
@@ -580,12 +598,18 @@ impl Boards {
 
     /// **The board a part belongs to**, or `None` when this build carries none.
     ///
-    /// An exact part number first, then the family - so a person who picked
+    /// An exact part number first, then the family where allowed. A user who picked
     /// `HPM6750xANx` still gets the `hpm6750evkmini` that carries its sibling,
     /// and a part from a family no board here carries gets an honest `None`
     /// rather than the first board in the list.
     #[must_use]
     pub fn board_for(&self, part_number: &str, family: &str) -> Option<String> {
+        if ["HPM6E8Y", "HPM6E8YxGNx", "HPM6E8YxVMx"]
+            .iter()
+            .any(|part| part.eq_ignore_ascii_case(part_number))
+        {
+            return Some("hpm6e8y".into());
+        }
         let names = self.known();
         let mut by_family = None;
         for name in &names {
@@ -593,7 +617,7 @@ impl Boards {
             if !part_number.is_empty() && board.part_number == part_number {
                 return Some((*name).to_string());
             }
-            if by_family.is_none() && board.family == family {
+            if by_family.is_none() && !board.require_exact_part && board.family == family {
                 by_family = Some((*name).to_string());
             }
         }
@@ -757,6 +781,16 @@ mod tests {
                 "GD32VF103R-START",
                 "GD32VF103T-START",
                 "GD32VF103V-EVAL",
+                "GD32VW553H-EVAL",
+                "GD32VW553HIQ6",
+                "GD32VW553HIQ7",
+                "GD32VW553HMQ6",
+                "GD32VW553HMQ7",
+                "GD32VW553K-START",
+                "GD32VW553KIQ6",
+                "GD32VW553KIQ7",
+                "GD32VW553KMQ6",
+                "GD32VW553KMQ7",
                 "ag32vf303",
                 "ag32vf407",
                 "ch32v407vet6",
@@ -772,6 +806,7 @@ mod tests {
                 "hpm6750evkmini",
                 "hpm6800evk",
                 "hpm6e00evk",
+                "hpm6e8y",
                 "hpm6p00evk",
             ]
         );

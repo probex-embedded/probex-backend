@@ -2,6 +2,8 @@
 use super::*;
 use crate::FlashPhase;
 
+mod gd32vw553_tests;
+
 pub(super) struct FlashModel {
     loader: Loader,
     bytes: Vec<u8>,
@@ -27,7 +29,11 @@ impl Model {
             Entry::Deinit,
         ]
         .into_iter()
-        .find(|e| f.loader.plan(*e, &[]).unwrap().entry_address == pc)
+        .find(|e| {
+            f.loader
+                .plan(*e, &[])
+                .is_ok_and(|plan| plan.entry_address == pc)
+        })
         .unwrap();
         let args: Vec<_> = (1..8)
             .map(|i| *self.registers.get(&(REG_A0 + i)).unwrap_or(&0))
@@ -38,11 +44,7 @@ impl Model {
             1,
         ));
         let at = args[0] as usize;
-        let ram_idx = |addr: u32| {
-            (addr as usize)
-                .checked_sub(0x2000_0000)
-                .unwrap_or(addr as usize)
-        };
+        let ram_idx = |addr: u32| addr as usize - self.ram_base;
         match entry {
             Entry::VerifyChecksum => {
                 let mut crc = u32::MAX;
@@ -64,9 +66,9 @@ impl Model {
             }
             Entry::Erase => f.bytes[at..at + args[1] as usize].fill(0xff),
             Entry::Program => {
-                let src = ram_idx(args[1]);
+                let source = args[1] as usize - self.ram_base;
                 f.bytes[at..at + args[2] as usize]
-                    .copy_from_slice(&self.ram[src..src + args[2] as usize]);
+                    .copy_from_slice(&self.ram[source..source + args[2] as usize]);
             }
             Entry::ProgramPingPong => {
                 f.pipeline = Some(args);
@@ -124,6 +126,10 @@ impl Model {
 fn flash_session(corrupt_staging: bool) -> (Session, Arc<Mutex<Model>>) {
     let mut loader = loader();
     loader.manifest.loader_sba_bases = vec![0x0100_0000];
+    session_with_loader(loader, corrupt_staging)
+}
+
+fn session_with_loader(loader: Loader, corrupt_staging: bool) -> (Session, Arc<Mutex<Model>>) {
     let (mut s, model) = session(true, vec![]);
     {
         let mut m = model.lock().unwrap();
@@ -859,6 +865,7 @@ fn ag32_flash_uses_sba_loan_backup_64k_erase_group_and_ping_pong_pipeline() {
             Ag32CodeFlash::BLOCK_SIZE,
         ];
         m.geometry_entry = Some(ag32_loader.plan(Entry::GetInfo, &[]).unwrap().entry_address);
+        m.ram_base = 0x2000_0000;
         m.workspace = ag32_loader.manifest().workspace_address().unwrap();
         m.flash = Some(FlashModel {
             loader: ag32_loader.clone(),
@@ -958,6 +965,7 @@ fn ag32vf407_session_enforces_dynamic_option_bytes_fpga_protection() {
             m.flags = 1;
             m.return_a0 = 0;
             m.ag32_option_fpga_words = option_words;
+            m.ram_base = 0x2000_0000;
             m.geometry = [
                 Ag32CodeFlash::Ag32vf407.size(),
                 Ag32CodeFlash::PAGE_SIZE,

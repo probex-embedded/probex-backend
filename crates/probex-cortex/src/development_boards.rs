@@ -1278,6 +1278,41 @@ mod tests {
     }
 
     #[test]
+    fn gd32f503_main_flash_follows_density_and_bank_boundaries() {
+        let catalog = Catalog::bundled();
+        let mut counts = [0; 3];
+        for device in catalog
+            .devices
+            .iter()
+            .filter(|d| d.name.starts_with("GD32F503"))
+        {
+            let (slot, kib) = match device.name.as_bytes()[9] {
+                b'C' => (0, 256),
+                b'E' => (1, 512),
+                b'G' => (2, 1024),
+                _ => panic!("unknown density {}", device.name),
+            };
+            counts[slot] += 1;
+            assert_eq!(device.banks.len(), 1, "{}", device.name);
+            let bank = &device.banks[0];
+            assert_eq!(bank.source(), "ProbeX GD32F503");
+            let loader = catalog.loader(bank).unwrap();
+            assert_eq!(loader.flash.start, 0x0800_0000);
+            assert_eq!(loader.flash.size, kib << 10);
+            assert_eq!(device.flash_regions, [loader.flash]);
+            assert_eq!(loader.page, 1024);
+            let end = loader.flash.start + loader.flash.size;
+            assert!(loader.sector(end).is_err());
+            assert_eq!(loader.sector(end.min(0x0808_0000) - 1).unwrap().size, 2048);
+            if kib == 1024 {
+                assert_eq!(loader.sector(0x0808_0000).unwrap().size, 4096);
+                assert_eq!(loader.sector(end - 1).unwrap().start, 0x080f_f000);
+            }
+        }
+        assert_eq!(counts, [14, 14, 12]);
+    }
+
+    #[test]
     fn gd32_main_flash_additional_families_bind_their_boards_and_debug_interfaces() {
         let catalog = Catalog::bundled();
         for (source, pack, device_count, board_count, page, jtag) in GD32_PAGE_PACKS {

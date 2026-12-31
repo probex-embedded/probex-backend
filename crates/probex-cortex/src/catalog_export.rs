@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-//! Exports the currently bundled Cortex-M, HPM/RISC-V, WCH, and GD32VF103
+//! Exports the currently bundled Cortex-M, HPM/RISC-V, WCH, and GD32 RISC-V
 //! device and board catalogs into the unified [`CatalogDocument`] schema.
 //!
 //! This serves two purposes during migration:
@@ -813,7 +813,7 @@ fn export_riscv_targets(doc: &mut CatalogDocument) {
             "HPMicro"
         } else if identity.family.starts_with("CH32") {
             "WCH"
-        } else if identity.family.starts_with("GD32VF") {
+        } else if identity.family.starts_with("GD32VF") || identity.family == "GD32VW553" {
             "GigaDevice"
         } else {
             "RISC-V"
@@ -825,6 +825,11 @@ fn export_riscv_targets(doc: &mut CatalogDocument) {
             identity.part_number.clone()
         };
 
+        let source = if identity.family == "GD32VW553" {
+            "probex-targets/src/gd32vw553.rs"
+        } else {
+            "probex-targets/boards.json"
+        };
         let dev_id = format!("riscv:{}:{}", slug(vendor), slug(board_name));
         doc.devices.push(DeviceSpec {
             id: dev_id,
@@ -862,7 +867,7 @@ fn export_riscv_targets(doc: &mut CatalogDocument) {
             allowed_banks: Vec::new(),
             external_banks: Vec::new(),
             script_override: None,
-            source: Some("probex-targets/boards.json".into()),
+            source: Some(source.into()),
         });
     }
 }

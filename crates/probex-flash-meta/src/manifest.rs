@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash};
+use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash, Gd32vw553Flash};
 
 /// Error returned when parsing or validating a flashloader manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -300,6 +300,14 @@ impl Manifest {
                     0x400,
                     0x1000,
                 ),
+                CodeFlash::Gd32vw553(gd) => (
+                    gd.name(),
+                    Gd32vw553Flash::DTM_IDCODE,
+                    "gd32vw553/code_flash.bin",
+                    crate::gd32vw553::IMAGE_SHA256,
+                    Gd32vw553Flash::SECTOR_SIZE,
+                    0x1000,
+                ),
                 CodeFlash::Ag32(ag32) => (
                     ag32.name(),
                     Ag32CodeFlash::DPIDR,
@@ -348,6 +356,7 @@ impl Manifest {
                             (CodeFlash::Ag32(_), Entry::Erase) => 15,
                             (CodeFlash::Gd32vf103(_), Entry::Erase)
                             | (CodeFlash::Ag32(_), Entry::Program | Entry::VerifyChecksum) => 10,
+                            (CodeFlash::Gd32vw553(_), Entry::Erase) => 240,
                             _ => 5,
                         },
                     },

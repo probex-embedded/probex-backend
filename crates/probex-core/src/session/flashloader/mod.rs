@@ -73,11 +73,12 @@ const XLEN_BYTES: u8 = 4;
 
 pub use probex_flash_meta::{
     sha256_hex as image_sha256, Ag32CodeFlash, Borrowed, CodeFlash, Entry, Gd32vf103Flash,
-    Manifest, WchCodeFlash,
+    Gd32vw553Flash, Manifest, WchCodeFlash,
 };
 
 pub(in crate::session) mod ag32;
 mod gd32vf103;
+pub(super) mod gd32vw553;
 mod wch;
 
 pub(in crate::session) fn identify_code_flash(
@@ -88,6 +89,7 @@ pub(in crate::session) fn identify_code_flash(
         CodeFlash::Wch(profile) => wch::identify(profile, session),
         CodeFlash::Gd32vf103(profile) => gd32vf103::identify(profile, session),
         CodeFlash::Ag32(profile) => ag32::identify(profile, session),
+        CodeFlash::Gd32vw553(profile) => gd32vw553::identify(profile, session),
     }
 }
 
@@ -165,6 +167,9 @@ impl Loader {
         if let Some(profile) = Ag32CodeFlash::from_reference(manifest_json) {
             return Self::for_ag32(profile);
         }
+        if let Some(profile) = Gd32vw553Flash::from_reference(manifest_json) {
+            return Self::for_gd32vw553(profile);
+        }
         Self::new(manifest_json, BUNDLED_FLASHLOADER_IMAGE.to_vec())
     }
 
@@ -204,6 +209,7 @@ impl Loader {
                     Some(CodeFlash::Wch(profile)) => {
                         args.extend([profile.size(), profile.chip_id()])
                     }
+                    Some(CodeFlash::Gd32vw553(profile)) => args.push(profile.size()),
                     Some(CodeFlash::Gd32vf103(profile)) => {
                         args.extend([profile.size(), profile.density()])
                     }

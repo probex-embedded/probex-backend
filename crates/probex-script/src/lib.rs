@@ -62,7 +62,7 @@ impl ScriptTarget {
 impl Script {
     /// Default initialization for board profiles qualified for automatic use.
     pub fn default_board_source(board: &str) -> Option<&'static str> {
-        if board != "hpm6e00evk" {
+        if !matches!(board, "hpm6e00evk" | "hpm6e8y") {
             return None;
         }
         BUNDLED_TARGET_SCRIPTS
@@ -314,6 +314,10 @@ pub const BUNDLED_TARGET_SCRIPTS: &[(&str, &str)] = &[
     (
         "hpm6e00-validation",
         include_str!("../board/scripts/targets/hpm6e00-validation.hpscript"),
+    ),
+    (
+        "hpm6e8y",
+        include_str!("../board/scripts/targets/hpm6e8y.hpscript"),
     ),
     (
         "hpm6e00evk",
