@@ -58,8 +58,8 @@ pub use protocol::{
 pub use session::export_flash_recovery_record;
 pub use session::flashloader::{
     geometry_from_words, Borrowed as FlashloaderBorrowed, CodeFlash as RiscvCodeFlash,
-    Entry as FlashloaderEntry, FlashGeometry, Gd32vf103Flash, Loader as FlashLoader,
-    Manifest as FlashloaderManifest, WchCodeFlash,
+    Entry as FlashloaderEntry, FlashGeometry, Gd32vf103Flash, Gd32vw553Flash,
+    Loader as FlashLoader, Manifest as FlashloaderManifest, WchCodeFlash,
 };
 pub use session::gpio::{
     GpioCapabilities, GpioLease, GpioLine, GpioLineConfig, GpioRecord, GpioResult, GpioRun,

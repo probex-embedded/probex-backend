@@ -7,11 +7,15 @@
 
 pub mod flash_map;
 mod gd32vf103;
+mod gd32vw553;
 mod manifest;
 mod wch;
 
 pub use gd32vf103::{
     Gd32vf103Flash, IMAGE_SHA256 as GD32VF103_IMAGE_SHA256, PARTS as GD32VF103_PARTS,
+};
+pub use gd32vw553::{
+    Gd32vw553Flash, IMAGE_SHA256 as GD32VW553_IMAGE_SHA256, PARTS as GD32VW553_PARTS,
 };
 pub use manifest::{sha256_hex, Borrowed, Entry, Manifest, ManifestError};
 pub use wch::{WchCodeFlash, IMAGE_SHA256 as WCH_IMAGE_SHA256};
@@ -23,6 +27,8 @@ pub enum CodeFlash {
     Wch(WchCodeFlash),
     /// GigaDevice GD32VF103 internal Code Flash.
     Gd32vf103(Gd32vf103Flash),
+    /// GigaDevice GD32VW553 internal Code Flash.
+    Gd32vw553(Gd32vw553Flash),
 }
 
 impl CodeFlash {
@@ -34,6 +40,7 @@ impl CodeFlash {
         WchCodeFlash::for_part(part)
             .map(Self::Wch)
             .or_else(|| Gd32vf103Flash::for_part(part).map(Self::Gd32vf103))
+            .or_else(|| Gd32vw553Flash::for_part(part).map(Self::Gd32vw553))
     }
 
     /// Returns the canonical part/family name for this profile.
@@ -41,6 +48,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.name(),
             Self::Gd32vf103(profile) => profile.name(),
+            Self::Gd32vw553(profile) => profile.name(),
         }
     }
 
@@ -48,6 +56,11 @@ impl CodeFlash {
     pub fn geometry(self) -> (u32, u32, u32) {
         match self {
             Self::Wch(wch) => (wch.size(), WchCodeFlash::SECTOR_SIZE, 256),
+            Self::Gd32vw553(gd) => (
+                gd.size(),
+                Gd32vw553Flash::SECTOR_SIZE,
+                Gd32vw553Flash::SECTOR_SIZE,
+            ),
             Self::Gd32vf103(gd) => (
                 gd.size(),
                 Gd32vf103Flash::SECTOR_SIZE,
@@ -61,6 +74,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.flash_address(address, length),
             Self::Gd32vf103(profile) => profile.flash_address(address, length),
+            Self::Gd32vw553(profile) => profile.flash_address(address, length),
         }
     }
 
@@ -69,6 +83,10 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.transports(),
             Self::Gd32vf103(_) => &[probex_proto::TransportType::Jtag4Wire],
+            Self::Gd32vw553(_) => &[
+                probex_proto::TransportType::Jtag4Wire,
+                probex_proto::TransportType::Cjtag2WireOscan1,
+            ],
         }
     }
 
@@ -77,6 +95,7 @@ impl CodeFlash {
         match self {
             Self::Wch(profile) => profile.manifest_reference().into(),
             Self::Gd32vf103(profile) => profile.manifest_reference(),
+            Self::Gd32vw553(profile) => profile.manifest_reference(),
         }
     }
 }

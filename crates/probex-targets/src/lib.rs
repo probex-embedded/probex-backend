@@ -43,6 +43,7 @@ use probex_proto::{
 use serde::{Deserialize, Serialize};
 
 pub mod catalog;
+mod gd32vw553;
 pub mod wch;
 pub mod xpi;
 
@@ -292,6 +293,7 @@ impl Boards {
             }
         }
         file.boards.insert("hpm6e8y".into(), sip);
+        gd32vw553::add_boards(&mut file.boards);
         Boards {
             boards: file.boards,
         }
@@ -689,6 +691,16 @@ mod tests {
                 "GD32VF103R-START",
                 "GD32VF103T-START",
                 "GD32VF103V-EVAL",
+                "GD32VW553H-EVAL",
+                "GD32VW553HIQ6",
+                "GD32VW553HIQ7",
+                "GD32VW553HMQ6",
+                "GD32VW553HMQ7",
+                "GD32VW553K-START",
+                "GD32VW553KIQ6",
+                "GD32VW553KIQ7",
+                "GD32VW553KMQ6",
+                "GD32VW553KMQ7",
                 "ch32v407vet6",
                 "ch32x315",
                 "hpm5100evk",

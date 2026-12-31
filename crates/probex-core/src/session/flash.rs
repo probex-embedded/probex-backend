@@ -537,8 +537,10 @@ impl Session {
             saved,
             registers,
         )?;
-        // Cleanup is part of completion: no Done if RAM, FENCE or context restoration failed.
-        let _ = progress_callback(FlashPhase::Done, image.len(), image.len());
+        // Verification can return a diagnostic report even when readback failed.
+        if report.as_ref().is_none_or(|r| r.mismatches.is_empty()) {
+            let _ = progress_callback(FlashPhase::Done, image.len(), image.len());
+        }
         Ok(report)
     }
 
@@ -837,6 +839,7 @@ impl Session {
                     ),
                 });
             }
+            flashloader::gd32vw553::check_range(session, loader.manifest().code_flash, start, end)?;
             // Round once for both modes. Since capacity is sector-aligned,
             // rounding the exclusive end cannot escape the checked window.
             let sector = u64::from(geometry.sector_size);
@@ -920,6 +923,12 @@ impl Session {
                 "Code Flash requires erase and verify with its declared geometry".into(),
             ));
         }
+        flashloader::gd32vw553::check_range(
+            self,
+            code_flash,
+            base_addr,
+            base_addr + requested_bytes as u64,
+        )?;
         let sector = u64::from(geometry.sector_size);
         let sector_aligned = sector != 0 && (base_addr - flash_base) % sector == 0;
         let whole_sectors = sector_aligned && requested_bytes as u64 % sector == 0;

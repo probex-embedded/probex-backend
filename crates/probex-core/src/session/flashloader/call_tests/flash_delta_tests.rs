@@ -2,6 +2,8 @@
 use super::*;
 use crate::FlashPhase;
 
+mod gd32vw553_tests;
+
 pub(super) struct FlashModel {
     loader: Loader,
     bytes: Vec<u8>,
@@ -27,7 +29,11 @@ impl Model {
             Entry::Deinit,
         ]
         .into_iter()
-        .find(|e| f.loader.plan(*e, &[]).unwrap().entry_address == pc)
+        .find(|e| {
+            f.loader
+                .plan(*e, &[])
+                .is_ok_and(|plan| plan.entry_address == pc)
+        })
         .unwrap();
         let args: Vec<_> = (1..8)
             .map(|i| *self.registers.get(&(REG_A0 + i)).unwrap_or(&0))
@@ -52,15 +58,16 @@ impl Model {
                     .copy_from_slice(&crc.to_le_bytes());
             }
             Entry::Read => {
+                let at = at - self.ram_base;
                 let offset = args[1] as usize;
                 self.ram[at..at + args[2] as usize]
                     .copy_from_slice(&f.bytes[offset..offset + args[2] as usize]);
             }
             Entry::Erase => f.bytes[at..at + args[1] as usize].fill(0xff),
             Entry::Program => {
-                f.bytes[at..at + args[2] as usize].copy_from_slice(
-                    &self.ram[args[1] as usize..args[1] as usize + args[2] as usize],
-                );
+                let source = args[1] as usize - self.ram_base;
+                f.bytes[at..at + args[2] as usize]
+                    .copy_from_slice(&self.ram[source..source + args[2] as usize]);
             }
             Entry::ProgramPingPong => {
                 f.pipeline = Some(args);
@@ -112,6 +119,10 @@ impl Model {
 fn flash_session(corrupt_staging: bool) -> (Session, Arc<Mutex<Model>>) {
     let mut loader = loader();
     loader.manifest.loader_sba_bases = vec![0x0100_0000];
+    session_with_loader(loader, corrupt_staging)
+}
+
+fn session_with_loader(loader: Loader, corrupt_staging: bool) -> (Session, Arc<Mutex<Model>>) {
     let (mut s, model) = session(true, vec![]);
     {
         let mut m = model.lock().unwrap();

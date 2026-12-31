@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::{CodeFlash, Gd32vf103Flash, WchCodeFlash};
+use crate::{CodeFlash, Gd32vf103Flash, Gd32vw553Flash, WchCodeFlash};
 
 /// Error returned when parsing or validating a flashloader manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -290,6 +290,13 @@ impl Manifest {
                 crate::wch::IMAGE_SHA256,
                 0x1000,
             ),
+            CodeFlash::Gd32vw553(gd) => (
+                gd.name(),
+                Gd32vw553Flash::DTM_IDCODE,
+                "gd32vw553/code_flash.bin",
+                crate::gd32vw553::IMAGE_SHA256,
+                Gd32vw553Flash::SECTOR_SIZE,
+            ),
             CodeFlash::Gd32vf103(gd) => (
                 gd.name(),
                 Gd32vf103Flash::DTM_IDCODE,
@@ -319,13 +326,11 @@ impl Manifest {
                     entry_offset: format!("{:#x}", index * 4),
                     completion_offset: "0x18".into(),
                     stack_pointer: format!("{stack_top:#x}"),
-                    timeout_seconds: if matches!(
-                        (profile, entry),
-                        (CodeFlash::Gd32vf103(_), Entry::Erase)
-                    ) {
-                        10
-                    } else {
-                        5
+                    timeout_seconds: match (profile, entry) {
+                        (CodeFlash::Gd32vf103(_), Entry::Erase) => 10,
+                        // A range erase can cover 1024 pages at 100 ms typical per page.
+                        (CodeFlash::Gd32vw553(_), Entry::Erase) => 240,
+                        _ => 5,
                     },
                 },
             )
