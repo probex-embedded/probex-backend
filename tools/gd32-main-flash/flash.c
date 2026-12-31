@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /* Main Flash sequences and geometry from the GigaDevice user manuals for
- * GD32F10x, GD32F30x, GD32E10x, GD32F1x0, GD32F3x0, GD32F403, GD32E50x and GD32F20x.
+ * GD32F10x, GD32F30x, GD32E10x, GD32F1x0, GD32F3x0, GD32F403, GD32E50x, GD32F20x and GD32F503.
  */
 #include <stdint.h>
 
@@ -13,8 +13,9 @@
 #define F403 7
 #define E50 8
 #define F20 9
+#define F503 10
 
-#define HAS_BANK1 (FLASH_HW == F10_HD || FLASH_HW == F30 || FLASH_HW == F403 || FLASH_HW == F20)
+#define HAS_BANK1 (FLASH_HW == F10_HD || FLASH_HW == F30 || FLASH_HW == F403 || FLASH_HW == F20 || FLASH_HW == F503)
 #define HAS_BIT_PROGRAM (FLASH_HW == F30 || FLASH_HW == F3X0 || FLASH_HW == F403)
 #define HAS_FLASH_CACHE (FLASH_HW == E10 || FLASH_HW == E50)
 #define HAS_OPTION_RELOAD (FLASH_HW == F1X0 || FLASH_HW == F3X0)
@@ -37,24 +38,27 @@
 #define FLASH_NAME "ProbeX GD32E50x Main Flash"
 #elif FLASH_HW == F20
 #define FLASH_NAME "ProbeX GD32F20x Main Flash"
+#elif FLASH_HW == F503
+#define FLASH_NAME "ProbeX GD32F503 Main Flash"
 #else
 #error Unsupported GD32 Flash controller
 #endif
 
 enum {
     BASE = 0x08000000, BANK1_OFFSET = 512 * 1024, CHUNK = 1024,
-    SIZE = HAS_BANK1 ? 3 * 1024 * 1024 : FLASH_HW == E50 ? 512 * 1024 :
+    SIZE = FLASH_HW == F503 ? 1024 * 1024 : HAS_BANK1 ? 3 * 1024 * 1024 : FLASH_HW == E50 ? 512 * 1024 :
            FLASH_HW == F1X0 ? 64 * 1024 : 128 * 1024,
     PAGE0 = FLASH_HW == E50 ? 8192 : HAS_BANK1 ? 2048 : 1024, PAGE1 = 4096,
     DENSITY = 0x1ffff7e0, CPUID = 0xe000ed00u, FMC = 0x40022000,
-    WS = 0, KEY = 4, STAT = 12, CTL = 16, ADDR = 20, OBSTAT = 28,
+    WS = 0, KEY = 4, STAT = 12, CTL = 16, ADDR = 20,
+    OBSTAT = FLASH_HW == F503 ? 0x40 : 28,
     BANK1_REG_OFFSET = 0x40, WSEN = 0xfc,
     BUSY = 1, FLAGS = HAS_FLASH_CACHE ? 0x3c : 0x34, ERRORS = FLAGS & ~0x20,
     PG = 1, PER = 2, START = 0x40, LOCK = 0x80,
     ACTIVE = 0x77 | (HAS_OPTION_RELOAD ? 0x2000 : 0),
     OPTION_PROTECTION_MASK = HAS_OPTION_RELOAD ? 7 : 3,
     CORE = FLASH_HW == F10_MD || FLASH_HW == F10_HD || FLASH_HW == F1X0 || FLASH_HW == F20 ? 0xc23 :
-           FLASH_HW == E50 ? 0xd21 : 0xc24,
+           (FLASH_HW == E50 || FLASH_HW == F503) ? 0xd21 : 0xc24,
     BPEN = 2, PGW = 0x8000, CACHE_ENABLE = 0x610, CACHE_RESET = 0x1800,
     CACHE_SUSPEND = CACHE_ENABLE | (FLASH_HW == E10 ? PGW : 0),
     INVALID = 1, TIMEOUT = 2, CONTROLLER_ERROR = 3,
@@ -106,6 +110,9 @@ static uint32_t capacity(void)
 #elif FLASH_HW == F403
     const int valid = (flash == 256 && ram == 48) || (flash == 512 && ram == 96) ||
                       ((flash == 1024 || flash == 2048 || flash == 3072) && ram == 128);
+#elif FLASH_HW == F503
+    const int valid = ((flash == 256 || flash == 512) && ram == 64) ||
+                      (flash == 1024 && ram == 128);
 #elif FLASH_HW == F20
     const int valid = ((flash == 256 || flash == 512 || flash == 1024) && ram == 128) ||
                       ((flash == 1024 || flash == 3072) && ram == 256);
@@ -137,6 +144,12 @@ uint32_t Init(uint32_t address, uint32_t clock, uint32_t operation)
     (void)clock;
     (void)operation;
     const uint32_t size = capacity();
+#if FLASH_HW == F503
+    // GD32F50x UM 5.4.7: OBERR is in OBCTL1, separate from SPCL/SPCH in OBSTAT.
+    if (size == 0 || (*reg(0x1c) & 1u) != 0) {
+        return INVALID;
+    }
+#endif
     if (address != BASE || size == 0 || (*reg(OBSTAT) & OPTION_PROTECTION_MASK) != 0) {
         return INVALID;
     }

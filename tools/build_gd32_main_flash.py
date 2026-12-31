@@ -25,6 +25,7 @@ def main():
         ("GD32F403", "F403", "cortex-m4"),
         ("GD32E50x", "E50", "cortex-m33"),
         ("GD32F20x", "F20", "cortex-m3"),
+        ("GD32F503", "F503", "cortex-m33"),
     ):
         binary = build_native_loader(args.compiler, cpu, "gd32-main-flash", {"FLASH_HW": profile})
         (args.output / f"ProbeX-{name}.FLM").write_bytes(binary)
