@@ -81,10 +81,10 @@ impl Session {
         let info = self.interface_info().ok_or(ProberError::NotInitialized)?;
         let caps = info.capability_mask();
         // Older Direct DMI firmware has only the individual register commands.
-        if matches!(info.transport, 5 | 6) && caps & required != required {
+        if matches!(info.transport, 5..=7) && caps & required != required {
             return Ok(false);
         }
-        if !matches!(info.transport, 1 | 2 | 5 | 6) || self.target_xlen()? != 32 {
+        if !matches!(info.transport, 1 | 2 | 5 | 6 | 7) || self.target_xlen()? != 32 {
             return Ok(false);
         }
         if caps & required != required {
@@ -131,7 +131,7 @@ impl Session {
         self.dm
             .is_some_and(|dm| dm.progbufsize >= 3 && dm.datacount > 0)
             && self.interface_info().is_some_and(|info| {
-                matches!(info.transport, 1 | 2 | 5 | 6)
+                matches!(info.transport, 1 | 2 | 5 | 6 | 7)
                     && info.capability_mask() & required == required
             })
     }
@@ -711,13 +711,14 @@ impl Session {
             }
         }
         const JTAG: u8 = 1;
-        if opcode == 0x27
+        if (opcode == 0x27
             && access_size == 4
             && length > self.max_transfer_bytes(access_size)
             && self
                 .interface_info
                 .as_ref()
-                .is_some_and(|info| info.transport == JTAG)
+                .is_some_and(|info| info.transport == JTAG))
+            || (opcode == 0x27 && self.arm_memap_sba_queue_needed(access_size, length))
         {
             // Keep each request on explicit SBA. The next repeatable RAM
             // chunk can be queued while USB returns the previous reply.
@@ -737,6 +738,9 @@ impl Session {
                 length,
                 self.max_transfer_bytes(access_size),
             );
+        }
+        if opcode == 0x12 && self.arm_memap_sba_queue_needed(access_size, length) {
+            return self.exchange_queued_memory(opcode, address, access_size, length, None);
         }
         /*
          * One request cannot carry an arbitrary length: the firmware refuses a
@@ -961,6 +965,16 @@ impl Session {
             && length > self.max_transfer_bytes(width)
     }
 
+    fn arm_memap_sba_queue_needed(&self, width: u8, length: usize) -> bool {
+        const ARM_MEMAP_DMI: u8 = 7;
+        width == 4
+            && length > self.max_transfer_bytes(width)
+            && self.interface_info.as_ref().is_some_and(|info| {
+                info.transport == ARM_MEMAP_DMI
+                    && info.capabilities & crate::protocol::CAP_MEMORY_SBA_ONLY != 0
+            })
+    }
+
     fn exchange_queued_memory(
         &mut self,
         opcode: u8,
@@ -1105,13 +1119,15 @@ impl Session {
         }
         // Legacy SBA writes target repeatable RAM. A second packet may
         // already be in flight when the first packet reports an error.
-        if opcode == 0x28
+        if (opcode == 0x28
             && access_size == 4
             && matches!(
                 self.configured_transport,
                 Some((JTAG, 4_000_000..=30_000_000 | 60_000_000 | 75_000_000))
             )
-            && data.len() > self.max_transfer_bytes(access_size)
+            && data.len() > self.max_transfer_bytes(access_size))
+            || (matches!(opcode, 0x13 | 0x28)
+                && self.arm_memap_sba_queue_needed(access_size, data.len()))
         {
             self.exchange_queued_memory(opcode, address, access_size, data.len(), Some(data))?;
             return Ok(());
@@ -2095,5 +2111,138 @@ mod explicit_path_tests {
             .is_err());
         assert!(s.write_registers_batch_sized(&[(0x1028, 2, 0)]).is_err());
         assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn arm_memap_dmi_pipelines_multi_chunk_sba_reads_and_writes_via_exchange_queued() {
+        #[derive(Default)]
+        struct Recorded {
+            serial: Vec<u8>,
+            queued_batches: Vec<Vec<(u8, u64, usize)>>,
+            ram: Vec<u8>,
+        }
+        struct PipelinedModel(Arc<Mutex<Recorded>>);
+        impl TunnelTransport for PipelinedModel {
+            fn exchange(&mut self, tunnel: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+                assert_eq!(tunnel, TUNNEL_RISCV);
+                let mut rec = self.0.lock().unwrap();
+                rec.serial.push(p[0]);
+                let width = usize::from(p[1]);
+                let count = usize::from(u16::from_le_bytes([p[2], p[3]]));
+                let bytes = width * count;
+                let addr = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                let mut reply = vec![p[0], 0];
+                if matches!(p[0], 0x12 | 0x1e | 0x27) {
+                    reply.extend_from_slice(&rec.ram[addr..addr + bytes]);
+                } else {
+                    rec.ram[addr..addr + bytes].copy_from_slice(&p[12..12 + bytes]);
+                }
+                Ok(reply)
+            }
+            fn exchange_queued(
+                &mut self,
+                tunnel: u8,
+                requests: &mut dyn Iterator<Item = (Vec<u8>, usize)>,
+                on_reply: &mut dyn FnMut(Vec<u8>),
+            ) -> Result<(), TransportError> {
+                assert_eq!(tunnel, TUNNEL_RISCV);
+                let collected: Vec<_> = requests.collect();
+                let mut batch = Vec::with_capacity(collected.len());
+                for (p, expected) in collected {
+                    let width = usize::from(p[1]);
+                    let count = usize::from(u16::from_le_bytes([p[2], p[3]]));
+                    let bytes = width * count;
+                    let addr = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+                    batch.push((p[0], addr as u64, bytes));
+                    let mut rec = self.0.lock().unwrap();
+                    let mut reply = vec![p[0], 0];
+                    if matches!(p[0], 0x12 | 0x27) {
+                        reply.extend_from_slice(&rec.ram[addr..addr + bytes]);
+                    } else {
+                        rec.ram[addr..addr + bytes].copy_from_slice(&p[12..12 + bytes]);
+                    }
+                    assert_eq!(reply.len(), expected);
+                    drop(rec);
+                    on_reply(reply);
+                }
+                self.0.lock().unwrap().queued_batches.push(batch);
+                Ok(())
+            }
+            fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+                unreachable!()
+            }
+            fn exchange_deferred_response_with_status(
+                &mut self,
+                _: u8,
+                _: &[Vec<u8>],
+            ) -> Result<(Vec<u8>, u8), TransportError> {
+                unreachable!()
+            }
+            fn max_payload(&self) -> usize {
+                1024
+            }
+            fn set_max_payload(&mut self, _: usize) {}
+            fn set_session_nonce(&mut self, _: u32) {}
+        }
+
+        let state = Arc::new(Mutex::new(Recorded {
+            ram: vec![0; 8192],
+            ..Default::default()
+        }));
+        let mut session = Session::new(Box::new(PipelinedModel(state.clone())));
+        session.configured_transport = Some((7, 20_000_000));
+        session.interface_info = Some(crate::protocol::InterfaceInfo {
+            major: 1,
+            minor: 31,
+            transport: 7,
+            generation: 1,
+            capabilities: crate::protocol::CAP_MEMORY_SBA_ONLY
+                | crate::protocol::CAP_MEMORY_METHOD
+                | crate::CAP_PROGBUF_MEMORY,
+            capabilities_ext: [0; 3],
+            busy_response_count: None,
+            idcode: 0x2ba0_1477,
+            dtmcs: 0x0000_0071,
+            adaptive_extra_idle: 0,
+            busy_retry_limit: 0,
+        });
+
+        // Multi-chunk SBA write (0x28) and read (0x27) pipeline through exchange_queued.
+        let pattern: Vec<u8> = (0..4096u32)
+            .map(|i| (i.wrapping_mul(37) ^ 0xa5) as u8)
+            .collect();
+        session
+            .write_memory_via(0x100, 4, &pattern, MemoryReadMethod::Sba)
+            .unwrap();
+        let read_sba = session
+            .read_memory_via(0x100, 4, pattern.len(), MemoryReadMethod::Sba)
+            .unwrap();
+        assert_eq!(read_sba, pattern);
+
+        // Multi-chunk AUTO write (0x13) and read (0x12) also pipeline on ARM_MEMAP_DMI.
+        let pattern2: Vec<u8> = pattern.iter().map(|b| !b).collect();
+        session.write_memory(0x100, 4, &pattern2).unwrap();
+        let read_auto = session.read_memory(0x100, 4, pattern2.len()).unwrap();
+        assert_eq!(read_auto, pattern2);
+
+        // Single-chunk and narrow transfers stay on the serial exchange path.
+        session
+            .write_memory_via(0x0, 4, &[1, 2, 3, 4], MemoryReadMethod::Sba)
+            .unwrap();
+        assert_eq!(
+            session
+                .read_memory_via(0x0, 1, 4, MemoryReadMethod::Sba)
+                .unwrap(),
+            vec![1, 2, 3, 4]
+        );
+
+        let rec = state.lock().unwrap();
+        assert_eq!(rec.queued_batches.len(), 4);
+        assert_eq!(rec.queued_batches[0].len(), 5); // 4096 / 1008 -> 5 chunks
+        assert!(rec.queued_batches[0].iter().all(|(op, _, _)| *op == 0x28));
+        assert!(rec.queued_batches[1].iter().all(|(op, _, _)| *op == 0x27));
+        assert!(rec.queued_batches[2].iter().all(|(op, _, _)| *op == 0x13));
+        assert!(rec.queued_batches[3].iter().all(|(op, _, _)| *op == 0x12));
+        assert_eq!(rec.serial, vec![0x28, 0x27]);
     }
 }

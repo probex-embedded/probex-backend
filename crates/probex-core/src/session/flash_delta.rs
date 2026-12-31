@@ -10,9 +10,9 @@ const MAX_BATCH_BYTES: usize = 256 * 1024;
 const CHECKSUM_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
-pub(super) struct FlashPipeline {
-    cpu: u32,
-    sba: u64,
+pub(in crate::session) struct FlashPipeline {
+    pub(in crate::session) cpu: u32,
+    pub(in crate::session) sba: u64,
 }
 
 fn error(message: impl Into<String>) -> ProberError {
@@ -20,7 +20,7 @@ fn error(message: impl Into<String>) -> ProberError {
 }
 
 impl Session {
-    pub(super) fn prepare_flash_pipeline(
+    pub(in crate::session) fn prepare_flash_pipeline(
         &self,
         loader: &flashloader::Loader,
         hart: u32,
@@ -40,18 +40,17 @@ impl Session {
             return Ok(None);
         }
         let needed = CONTROL_SIZE + 2 * u64::from(sector_size);
-        if manifest.load_address != 0 || needed > u64::from(manifest.workspace_size) {
+        let allow_nonzero_load =
+            matches!(manifest.code_flash, Some(flashloader::CodeFlash::Ag32(_)));
+        if (manifest.load_address != 0 && !allow_nonzero_load)
+            || needed > u64::from(manifest.workspace_size)
+        {
             return Ok(None);
         }
         let cpu = manifest.workspace_address()?;
         Ok(manifest
-            .loader_sba_bases
-            .get(hart as usize)
-            .and_then(|base| base.checked_add(cpu))
-            .map(|sba| FlashPipeline {
-                cpu,
-                sba: u64::from(sba),
-            }))
+            .sba_address_for(hart, cpu, needed as u32)
+            .map(|sba| FlashPipeline { cpu, sba }))
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -154,7 +154,7 @@ fn parse(bytes: &[u8], token: u32) -> Result<Snapshot, ProberError> {
     if bytes[0] != OPCODE || bytes[1] != 0 {
         return Err(malformed("not a reset transaction reply"));
     }
-    if (bytes[9] != 2 && bytes[11] != 0) || bytes[11] > 2 {
+    if (bytes[9] != 2 && bytes[11] != 0) || !matches!(bytes[11], 0 | 1 | 2 | 5) {
         return Err(malformed(
             "actual method reported for a mechanism that has none",
         ));
@@ -603,11 +603,9 @@ impl Session {
         // than what was asked for, and only the firmware knows.
         let used = match (mechanism, snapshot.actual_method) {
             (Mechanism::HartResetHalt, 1) => ResetKind::Hart,
-            // The firmware downgraded `hartreset` to NDM. §3.5: "请求不等于生效:
-            // `reset()` 的返回值必须带**实际生效的机制**", and there is
-            // deliberately no `fell_back` field - the difference is read off
-            // this one.
-            (Mechanism::HartResetHalt, 2) => ResetKind::Ndm,
+            // The firmware downgraded `hartreset` to NDM or used physical nRESET
+            // Connect-Under-Reset (method 5 on ARM MEM-AP DMI).
+            (Mechanism::HartResetHalt, 2 | 5) => ResetKind::Ndm,
             (mechanism, _) => match mechanism {
                 Mechanism::NdmPulse => ResetKind::Ndm,
                 Mechanism::TmsReset => ResetKind::Tap,
@@ -716,6 +714,43 @@ impl Session {
                 .to_string(),
         })
     }
+
+    /// Connect under reset, mapping `--connect-under-reset` to `halt_after_reset`.
+    ///
+    /// Uses bounded `RESET_TRANSACTION` (`NDM`, `flags bit 0 = 1`) when advertised,
+    /// falling back to legacy `RISCV_DEBUG_OP_RESET_HART (0x0B, halt_after_reset=1)`
+    /// on firmware without bounded reset capability.
+    pub fn connect_under_reset(&mut self, hart: u32) -> Result<ResetOutcome, ProberError> {
+        let mask = self
+            .interface_info
+            .as_ref()
+            .ok_or(ProberError::NotInitialized)?
+            .capability_mask();
+        if has(mask, CAP_BOUNDED_RESET) && has(mask, CAP_RESET_HALT_FLAG) {
+            let request = probex_proto::ResetRequest {
+                kind: ResetKind::Ndm,
+                halt: true,
+                delay: ResetDelay {
+                    min_ms: 10,
+                    default_ms: 50,
+                    max_ms: 5_000,
+                },
+                writes: Vec::new(),
+                gpcr: None,
+            };
+            return self.execute_reset(hart, &request);
+        }
+        if let Some(state) = self.try_legacy_hart_reset(hart, true)? {
+            return Ok(ResetOutcome {
+                mechanism_used: ResetKind::Hart,
+                halted: state.halted,
+                hart_index: hart,
+            });
+        }
+        Err(ProberError::NotImplemented {
+            operation: "connect-under-reset (firmware lacks reset-and-halt capability)".into(),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -727,5 +762,19 @@ mod tap_pulse_test {
             let payload = start_payload(1, mechanism, true, 10, 0, 100, 200, &[], None);
             assert_eq!(u16::from_le_bytes([payload[8], payload[9]]), pulse);
         }
+    }
+
+    #[test]
+    fn hart_reset_reply_accepts_arm_memap_physical_reset_method_5() {
+        let mut reply = [0u8; 20];
+        reply[0] = OPCODE;
+        reply[1] = 0;
+        reply[2..6].copy_from_slice(&7u32.to_le_bytes());
+        reply[6] = 6; // terminal
+        reply[9] = 2; // HartResetHalt
+        reply[11] = 5; // ARM MEM-AP Connect-Under-Reset method 5
+        let snap = parse(&reply, 7).expect("method 5 parses");
+        assert_eq!(snap.actual_method, 5);
+        assert!(snap.succeeded());
     }
 }

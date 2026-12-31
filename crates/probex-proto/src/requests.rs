@@ -324,6 +324,9 @@ pub struct SessionConfig {
     /// Independent desktop Debuggers; GDB defaults to all-stop.
     #[serde(default)]
     pub independent_harts: bool,
+    /// Assert target reset and halt at reset vector during attach (connect-under-reset).
+    #[serde(default)]
+    pub connect_under_reset: bool,
 }
 
 /// `TransportType` with a default, so a caller that does not care about the

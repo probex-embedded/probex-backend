@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::{CodeFlash, Gd32vf103Flash, Gd32vw553Flash, WchCodeFlash};
+use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash, Gd32vw553Flash};
 
 /// Error returned when parsing or validating a flashloader manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -282,74 +282,101 @@ impl Manifest {
 
     /// Builds the synthetic manifest for a bundled internal code-flash profile.
     pub fn code_flash(profile: CodeFlash) -> Self {
-        let (target, expected_idcode, image_file, image_sha256, workspace_size) = match profile {
-            CodeFlash::Wch(wch) => (
-                wch.name(),
-                wch.chip_id(),
-                "wch/code_flash.bin",
-                crate::wch::IMAGE_SHA256,
-                0x1000,
-            ),
-            CodeFlash::Gd32vw553(gd) => (
-                gd.name(),
-                Gd32vw553Flash::DTM_IDCODE,
-                "gd32vw553/code_flash.bin",
-                crate::gd32vw553::IMAGE_SHA256,
-                Gd32vw553Flash::SECTOR_SIZE,
-            ),
-            CodeFlash::Gd32vf103(gd) => (
-                gd.name(),
-                Gd32vf103Flash::DTM_IDCODE,
-                "gd32vf103/code_flash.bin",
-                crate::gd32vf103::IMAGE_SHA256,
-                0x400,
-            ),
-        };
+        let (target, expected_idcode, image_file, image_sha256, workspace_size, max_size) =
+            match profile {
+                CodeFlash::Wch(wch) => (
+                    wch.name(),
+                    wch.chip_id(),
+                    "wch/code_flash.bin",
+                    crate::wch::IMAGE_SHA256,
+                    0x1000,
+                    0x1000,
+                ),
+                CodeFlash::Gd32vf103(gd) => (
+                    gd.name(),
+                    Gd32vf103Flash::DTM_IDCODE,
+                    "gd32vf103/code_flash.bin",
+                    crate::gd32vf103::IMAGE_SHA256,
+                    0x400,
+                    0x1000,
+                ),
+                CodeFlash::Gd32vw553(gd) => (
+                    gd.name(),
+                    Gd32vw553Flash::DTM_IDCODE,
+                    "gd32vw553/code_flash.bin",
+                    crate::gd32vw553::IMAGE_SHA256,
+                    Gd32vw553Flash::SECTOR_SIZE,
+                    0x1000,
+                ),
+                CodeFlash::Ag32(ag32) => (
+                    ag32.name(),
+                    Ag32CodeFlash::DPIDR,
+                    "ag32/code_flash.bin",
+                    crate::ag32::IMAGE_SHA256,
+                    0x8000,
+                    0x800,
+                ),
+            };
         let load_address = 0x2000_0000;
         let workspace_address = load_address + 0x1000;
         let stack_address = workspace_address + workspace_size;
         let stack_top = stack_address + 0x400;
-        let entries = [
+        let mut entry_list = vec![
             Entry::Init,
             Entry::Erase,
             Entry::Program,
             Entry::Read,
             Entry::GetInfo,
             Entry::Deinit,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            (
-                entry.key().to_owned(),
-                EntrySpec {
-                    entry_offset: format!("{:#x}", index * 4),
-                    completion_offset: "0x18".into(),
-                    stack_pointer: format!("{stack_top:#x}"),
-                    timeout_seconds: match (profile, entry) {
-                        (CodeFlash::Gd32vf103(_), Entry::Erase) => 10,
-                        // A range erase can cover 1024 pages at 100 ms typical per page.
-                        (CodeFlash::Gd32vw553(_), Entry::Erase) => 240,
-                        _ => 5,
+        ];
+        let completion_offset = if matches!(profile, CodeFlash::Ag32(_)) {
+            entry_list.push(Entry::VerifyChecksum);
+            entry_list.push(Entry::ProgramPingPong);
+            "0x20"
+        } else {
+            "0x18"
+        };
+        let loader_sba_bases = if matches!(profile, CodeFlash::Ag32(_)) {
+            vec![load_address]
+        } else {
+            Vec::new()
+        };
+        let entries = entry_list
+            .into_iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                (
+                    entry.key().to_owned(),
+                    EntrySpec {
+                        entry_offset: format!("{:#x}", index * 4),
+                        completion_offset: completion_offset.into(),
+                        stack_pointer: format!("{stack_top:#x}"),
+                        timeout_seconds: match (profile, entry) {
+                            (CodeFlash::Ag32(_), Entry::ProgramPingPong) => 60,
+                            (CodeFlash::Ag32(_), Entry::Erase) => 15,
+                            (CodeFlash::Gd32vf103(_), Entry::Erase)
+                            | (CodeFlash::Ag32(_), Entry::Program | Entry::VerifyChecksum) => 10,
+                            (CodeFlash::Gd32vw553(_), Entry::Erase) => 240,
+                            _ => 5,
+                        },
                     },
-                },
-            )
-        })
-        .collect();
+                )
+            })
+            .collect();
         Self {
             target: target.into(),
             expected_idcode,
             xlen_bytes: 4,
             load_address,
-            loader_sba_bases: Vec::new(),
+            loader_sba_bases,
             program_aligned_images_direct: false,
             loader_hart_only: false,
-            max_size: 0x1000,
+            max_size,
             image_sha256: image_sha256.into(),
             image_file: image_file.into(),
             window_size: None,
             expected_geometry: None,
-            flash_base: WchCodeFlash::BASE,
+            flash_base: profile.base(),
             xpi_base: 0,
             config_header: 0,
             option0: 0,
@@ -375,6 +402,16 @@ impl Manifest {
             ));
         }
         Ok(self.workspace_address)
+    }
+
+    /// Translates a CPU address within the borrowed loader region to its
+    /// qualified SBA address for `hart`, if the manifest advertises one.
+    pub fn sba_address_for(&self, hart: u32, cpu_address: u32, len: u32) -> Option<u64> {
+        let sba_base = *self.loader_sba_bases.get(hart as usize)?;
+        let offset = cpu_address.checked_sub(self.load_address)?;
+        let sba_start = sba_base.checked_add(offset)?;
+        sba_start.checked_add(len)?;
+        Some(u64::from(sba_start))
     }
 
     fn spec(&self, entry: Entry) -> Result<&EntrySpec, ManifestError> {
@@ -632,5 +669,41 @@ mod tests {
             sha256_hex(b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+    }
+
+    #[test]
+    fn sba_address_for_translates_hpm_and_ag32_loader_regions() {
+        let mut hpm = Manifest::from_json(MANIFEST).unwrap();
+        hpm.loader_sba_bases = vec![0x0100_0000];
+        assert_eq!(hpm.load_address, 0);
+        assert_eq!(hpm.sba_address_for(0, 0, 0x4000), Some(0x0100_0000));
+        assert_eq!(hpm.sba_address_for(0, 0x1000, 8256), Some(0x0100_1000));
+        assert_eq!(hpm.sba_address_for(1, 0x1000, 8256), None);
+
+        let ag32 = Manifest::code_flash(CodeFlash::Ag32(crate::Ag32CodeFlash::Ag32vf407));
+        assert_eq!(ag32.load_address, 0x2000_0000);
+        assert_eq!(ag32.loader_sba_bases, vec![0x2000_0000]);
+        assert_eq!(ag32.workspace_size, 0x8000);
+        assert_eq!(ag32.workspace_address().unwrap(), 0x2000_1000);
+        assert_eq!(
+            ag32.sba_address_for(0, ag32.borrowed_range().base, ag32.borrowed_range().len),
+            Some(0x2000_0000)
+        );
+        assert_eq!(
+            ag32.sba_address_for(0, ag32.workspace_address().unwrap(), 8256),
+            Some(0x2000_1000)
+        );
+        // Addresses below load_address cannot translate.
+        assert_eq!(ag32.sba_address_for(0, 0x1FFF_F000, 4), None);
+        assert!(ag32.has_entry(Entry::ProgramPingPong));
+        assert_eq!(
+            ag32.entry_address(Entry::ProgramPingPong).unwrap(),
+            0x2000_001c
+        );
+        assert_eq!(
+            ag32.completion_address(Entry::ProgramPingPong).unwrap(),
+            0x2000_0020
+        );
+        assert_eq!(ag32.timeout_seconds(Entry::ProgramPingPong).unwrap(), 60);
     }
 }

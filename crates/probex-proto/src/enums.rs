@@ -300,6 +300,9 @@ pub enum TransportType {
 
     /// WCH two-wire RISC-V SWD interface
     WchRvswd,
+
+    /// ARM MEM-AP -> RISC-V Debug Module 0.13 direct DMI bridge (wire kind 0x07)
+    ArmMemapDmi,
 }
 
 /// Target state

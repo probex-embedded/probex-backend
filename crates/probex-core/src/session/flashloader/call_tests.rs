@@ -35,6 +35,7 @@ struct Model {
     workspace: u32,
     fail_fence: bool,
     bad_alias_read: bool,
+    ag32_option_fpga_words: [u32; 4],
     flash: Option<flash_delta_tests::FlashModel>,
 }
 impl Model {
@@ -179,11 +180,28 @@ impl TunnelTransport for Transport {
                 reply.extend(vec![0; u16::from_le_bytes([p[1], p[2]]) as usize]);
                 Ok(reply)
             }
-            0x12 => {
-                let at = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
+            0x12 | 0x1e => {
+                let raw = u64::from_le_bytes(p[4..12].try_into().unwrap());
                 let len = usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]);
                 let mut reply = vec![p[0], 0];
-                if let Some(word) = m.mmio.get(&at) {
+                let at = raw as usize;
+                if raw == crate::session::flashloader::Ag32CodeFlash::DEVICE_ID_ADDRESS && len == 4
+                {
+                    reply.extend_from_slice(
+                        &crate::session::flashloader::Ag32CodeFlash::DEVICE_ID.to_le_bytes(),
+                    );
+                } else if raw == crate::session::flashloader::Ag32CodeFlash::FLASH_OBR_ADDRESS
+                    && len == 4
+                {
+                    reply.extend_from_slice(&0x03FF_FFFDu32.to_le_bytes());
+                } else if raw
+                    == crate::session::flashloader::Ag32CodeFlash::OPTION_FPGA_CONFIG_ADDRESS
+                    && len == 16
+                {
+                    for word in m.ag32_option_fpga_words {
+                        reply.extend_from_slice(&word.to_le_bytes());
+                    }
+                } else if let Some(word) = m.mmio.get(&at) {
                     assert_eq!((p[1], len), (4, 4));
                     reply.extend_from_slice(&word.to_le_bytes());
                 } else {
@@ -192,7 +210,7 @@ impl TunnelTransport for Transport {
                 }
                 Ok(reply)
             }
-            0x13 => {
+            0x13 | 0x1f => {
                 assert_eq!(m.flags, 1, "RAM restoration while running");
                 let at = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize - m.ram_base;
                 m.ram[at..at + p.len() - 12].copy_from_slice(&p[12..]);
@@ -200,7 +218,10 @@ impl TunnelTransport for Transport {
             }
             0x27 | 0x28 => {
                 let address = u64::from_le_bytes(p[4..12].try_into().unwrap()) as usize;
-                let at = address.checked_sub(0x0100_0000).unwrap_or(address);
+                let at = address
+                    .checked_sub(0x2000_0000)
+                    .or_else(|| address.checked_sub(0x0100_0000))
+                    .unwrap_or(address);
                 let len = usize::from(u16::from_le_bytes([p[2], p[3]])) * usize::from(p[1]);
                 if p[0] == 0x27 {
                     let mut reply = vec![p[0], 0];
@@ -271,6 +292,7 @@ fn session(wait: bool, events: Vec<Event>) -> (Session, Arc<Mutex<Model>>) {
         workspace: 0,
         fail_fence: false,
         bad_alias_read: false,
+        ag32_option_fpga_words: [u32::MAX; 4],
         flash: None,
     }));
     let mut session = Session::new(Box::new(Transport(model.clone())));

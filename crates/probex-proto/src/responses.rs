@@ -345,6 +345,14 @@ pub struct WchRvswdCapabilities {
     pub long_frame: bool,
 }
 
+/// Wire clocks and features advertised for ARM MEM-AP -> RISC-V direct DMI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArmMemapDmiCapabilities {
+    pub clocks_hz: Vec<u32>,
+    pub direct_dmi: bool,
+    pub target_reset: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArmDebugFeature {
@@ -401,6 +409,9 @@ pub struct ProbeCapabilities {
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wch_rvswd: Option<WchRvswdCapabilities>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_memap_dmi: Option<ArmMemapDmiCapabilities>,
 
     /// Firmware-side operations, queried without accessing the target.
     #[serde(default, skip_serializing_if = "Option::is_none")]

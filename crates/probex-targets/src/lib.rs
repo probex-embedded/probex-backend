@@ -388,6 +388,34 @@ impl Boards {
         probex_flash_meta::CodeFlash::for_part(&self.boards.get(board)?.part_number)
     }
 
+    /// Resolve any bundled RV32 Code Flash profile (WCH, GD32VF103, AG32) before
+    /// opening a loader, verifying transport compatibility and safe flash bounds.
+    pub fn code_flash_program(
+        &self,
+        board: &str,
+        transport: TransportType,
+        base: u64,
+        len: usize,
+    ) -> Result<Option<(probex_flash_meta::CodeFlash, u64)>, String> {
+        let Some(profile) = self
+            .resolve_device(board)
+            .ok()
+            .and_then(|name| self.riscv_code_flash(name))
+        else {
+            return Ok(None);
+        };
+        if !profile.transports().contains(&transport) {
+            return Err(format!(
+                "{board} requires one of {:?}, not {transport:?}",
+                profile.transports()
+            ));
+        }
+        let addr = profile.flash_address(base, len).ok_or_else(|| {
+            format!("range at {base:#x} ({len} bytes) outside {board} safe code flash")
+        })?;
+        Ok(Some((profile, u64::from(addr))))
+    }
+
     /// Refuse a board this build does not carry.
     ///
     /// **Meant to be called before the probe is touched.** The alternative is
@@ -666,6 +694,68 @@ mod tests {
     }
 
     #[test]
+    fn ag32_boards_resolve_enforce_transport_and_protect_fpga_region() {
+        let boards = Boards::bundled();
+        assert_eq!(boards.resolve_device("ag32vf407").unwrap(), "ag32vf407");
+        assert_eq!(boards.resolve_device("AG32VF407").unwrap(), "ag32vf407");
+        assert_eq!(boards.resolve_device("ag32vf303").unwrap(), "ag32vf303");
+        assert_eq!(boards.resolve_device("AG32VF303").unwrap(), "ag32vf303");
+        assert_eq!(
+            boards.connection_transports("ag32vf407"),
+            &[TransportType::ArmMemapDmi]
+        );
+
+        let (p407, addr407) = boards
+            .code_flash_program(
+                "ag32vf407",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                1024 * 1024,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(p407.name(), "AG32VF407");
+        assert_eq!(addr407, 0x8000_0000);
+        // Reject >= 0x8010_0000 (beyond 1 MiB chip capacity).
+        assert!(boards
+            .code_flash_program("ag32vf407", TransportType::ArmMemapDmi, 0x8010_0000, 4)
+            .is_err());
+        assert!(boards
+            .code_flash_program(
+                "ag32vf407",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                1024 * 1024 + 4
+            )
+            .is_err());
+
+        // Reject > 256 KiB on AG32VF303.
+        let (p303, _) = boards
+            .code_flash_program(
+                "ag32vf303",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                256 * 1024,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(p303.name(), "AG32VF303");
+        assert!(boards
+            .code_flash_program(
+                "ag32vf303",
+                TransportType::ArmMemapDmi,
+                0x8000_0000,
+                256 * 1024 + 4
+            )
+            .is_err());
+
+        // Reject wrong transport.
+        assert!(boards
+            .code_flash_program("ag32vf407", TransportType::Jtag4Wire, 0x8000_0000, 4)
+            .is_err());
+    }
+
+    #[test]
     fn script_banks_replace_static_flash_capacity_in_gdb_map() {
         let xml = Boards::bundled()
             .memory_map_with_banks(
@@ -701,6 +791,8 @@ mod tests {
                 "GD32VW553KIQ7",
                 "GD32VW553KMQ6",
                 "GD32VW553KMQ7",
+                "ag32vf303",
+                "ag32vf407",
                 "ch32v407vet6",
                 "ch32x315",
                 "hpm5100evk",

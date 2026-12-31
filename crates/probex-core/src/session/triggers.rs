@@ -124,10 +124,16 @@ fn unused(trigger: &TriggerInfo, xlen: u8) -> bool {
         return false;
     }
 
+    if trigger.trigger_type == 2 {
+        // An unchained mcontrol slot with execute/store/load all clear cannot
+        // fire, even if privilege enables (e.g. M=1, 0x20800040 on AG32) or
+        // other WARL fields remain non-zero after reset or clear.
+        return !chains_next_slot(trigger);
+    }
+
     let header = 0x1f_u64 << (xlen - 5); // type and dmode
     let inert = match trigger.trigger_type {
-        2 => (0x3f_u64 << (xlen - 11)) | 0x58, // maskmax, M/S/U
-        6 => (1 << 24) | (1 << 23) | 0x58,     // VS/VU/M/S/U
+        6 => (1 << 24) | (1 << 23) | 0x58, // VS/VU/M/S/U
         _ => 0,
     };
     trigger.control & !(header | inert) == 0

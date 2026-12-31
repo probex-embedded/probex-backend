@@ -834,3 +834,71 @@ fn guarded_fence_legacy_preserves_preexisting_cmderr_without_clearing_it() {
             .all(|(_, bytes)| matches!(bytes[0], 1 | 3)));
     }
 }
+
+#[test]
+fn flashloader_fence_falls_back_to_progbuf_when_guarded_hits_abstract_csr_cmderr2() {
+    // Firmware reports UNAVAILABLE (0x0D), cleanup OK (0), flags=4 (restored, not submitted, not uncertain), cmderr=2.
+    let (mut session, mock) = session(true, Ok(reply(FirmwareStatus::Unavailable as u8, 0, 4, 2)));
+    session.selection_known = true;
+    mock.lock().unwrap().legacy = true;
+    let saved_pb0 = mock.lock().unwrap().registers[DMI_PROGBUF0 as usize];
+    let saved_pb1 = mock.lock().unwrap().registers[DMI_PROGBUF0 as usize + 1];
+
+    session.fence_i_for_flashloader(4).unwrap();
+
+    let mock = mock.lock().unwrap();
+    assert_eq!(mock.executed, 1);
+    assert_eq!(mock.registers[DMI_PROGBUF0 as usize], saved_pb0);
+    assert_eq!(mock.registers[DMI_PROGBUF0 as usize + 1], saved_pb1);
+    // Confirm the fallback issued RV32 postexec-only COMMAND = (2 << 20) | (1 << 18).
+    let cmd_writes: Vec<u32> = mock
+        .calls
+        .iter()
+        .filter(|(_, bytes)| {
+            bytes[0] == 4 && u32::from_le_bytes(bytes[1..5].try_into().unwrap()) == DMI_COMMAND
+        })
+        .map(|(_, bytes)| u32::from_le_bytes(bytes[5..9].try_into().unwrap()))
+        .collect();
+    assert_eq!(cmd_writes, vec![(2 << 20) | (1 << 18)]);
+}
+
+#[test]
+fn flashloader_fence_never_falls_back_when_guarded_context_is_uncertain_or_submitted() {
+    // flags=9 => submission_attempted + uncertain: must refuse fallback and quarantine.
+    let (mut sess, mock) = session(true, Ok(reply(FirmwareStatus::Unavailable as u8, 0, 9, 2)));
+    sess.selection_known = true;
+    assert!(sess.fence_i_for_flashloader(4).is_err());
+    assert_eq!(mock.lock().unwrap().executed, 0);
+    assert_quarantined(&mut sess);
+
+    // flags=5 => submission_attempted + restored: must not replay fence.i.
+    let (mut sess, mock) = session(true, Ok(reply(FirmwareStatus::Unavailable as u8, 0, 5, 2)));
+    sess.selection_known = true;
+    assert!(sess.fence_i_for_flashloader(4).is_err());
+    assert_eq!(mock.lock().unwrap().executed, 0);
+
+    // progbufsize < 2: cannot fall back, preserves original error.
+    let (mut sess, mock) = session(true, Ok(reply(FirmwareStatus::Unavailable as u8, 0, 4, 2)));
+    sess.selection_known = true;
+    mock.lock().unwrap().legacy = true;
+    mock.lock().unwrap().registers[DMI_ABSTRACTS as usize] = 0x0100_0001; // progbufsize=1
+    let err = sess.fence_i_for_flashloader(4).unwrap_err().to_string();
+    assert!(err.contains("observed_cmderr=2"), "unexpected error: {err}");
+    assert_eq!(mock.lock().unwrap().executed, 0);
+}
+
+#[test]
+fn flashloader_fence_falls_back_from_legacy_abstract_misa_cmderr2() {
+    let (mut session, mock) = session(false, Ok(reply(0, 0, 7, 0)));
+    session.selection_known = true;
+    mock.lock().unwrap().misa_cmderr = 2;
+    let saved_pb0 = mock.lock().unwrap().registers[DMI_PROGBUF0 as usize];
+    let saved_pb1 = mock.lock().unwrap().registers[DMI_PROGBUF0 as usize + 1];
+
+    session.fence_i_for_flashloader(4).unwrap();
+
+    let mock = mock.lock().unwrap();
+    assert_eq!(mock.executed, 1);
+    assert_eq!(mock.registers[DMI_PROGBUF0 as usize], saved_pb0);
+    assert_eq!(mock.registers[DMI_PROGBUF0 as usize + 1], saved_pb1);
+}
