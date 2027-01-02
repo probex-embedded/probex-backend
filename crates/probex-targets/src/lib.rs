@@ -687,6 +687,20 @@ mod tests {
         assert!(boards
             .wch_program(board, TransportType::Jtag4Wire, 0, 4)
             .is_err());
+        let h417 = "ch32h417qeu6";
+        for wire in [TransportType::WchSdi, TransportType::WchRvswd] {
+            for base in [0xee000, 0x080ee000] {
+                let (profile, address) =
+                    boards.wch_program(h417, wire, base, 8192).unwrap().unwrap();
+                assert_eq!(profile.name(), "CH32H417");
+                assert_eq!(profile.sector_size(), 8192);
+                assert_eq!(address, 0x080ee000);
+                assert!(boards.wch_program(h417, wire, base, 8193).is_err());
+            }
+        }
+        assert!(boards
+            .wch_program(h417, TransportType::Jtag4Wire, 0, 4)
+            .is_err());
         assert!(boards
             .wch_program("hpm5301evklite", TransportType::Jtag4Wire, 0x80000000, 4)
             .unwrap()
@@ -793,6 +807,7 @@ mod tests {
                 "GD32VW553KMQ7",
                 "ag32vf303",
                 "ag32vf407",
+                "ch32h417qeu6",
                 "ch32v407vet6",
                 "ch32x315",
                 "hpm5100evk",
@@ -832,6 +847,7 @@ mod tests {
                 );
             }
         }
+        assert_eq!(boards.core_count("ch32h417qeu6").expect("the board"), 2);
         assert_eq!(boards.core_count("hpm6e00evk").expect("the board"), 2);
         assert_eq!(boards.core_count("hpm5100evk").expect("the board"), 1);
     }

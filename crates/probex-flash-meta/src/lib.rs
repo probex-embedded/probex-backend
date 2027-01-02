@@ -20,7 +20,7 @@ pub use gd32vw553::{
     Gd32vw553Flash, IMAGE_SHA256 as GD32VW553_IMAGE_SHA256, PARTS as GD32VW553_PARTS,
 };
 pub use manifest::{sha256_hex, Borrowed, Entry, Manifest, ManifestError};
-pub use wch::{WchCodeFlash, IMAGE_SHA256 as WCH_IMAGE_SHA256};
+pub use wch::{WchCodeFlash, CH32H4_IMAGE_SHA256, IMAGE_SHA256 as WCH_IMAGE_SHA256};
 
 /// Bundled internal code-flash target family description.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +71,7 @@ impl CodeFlash {
     /// Returns `(total_bytes, sector_bytes, page_bytes)`.
     pub fn geometry(self) -> (u32, u32, u32) {
         match self {
-            Self::Wch(wch) => (wch.size(), WchCodeFlash::SECTOR_SIZE, 256),
+            Self::Wch(wch) => (wch.size(), wch.sector_size(), 256),
             Self::Gd32vw553(gd) => (
                 gd.size(),
                 Gd32vw553Flash::SECTOR_SIZE,

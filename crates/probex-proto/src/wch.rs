@@ -7,10 +7,14 @@ use serde::{Deserialize, Serialize};
 pub enum WchTarget {
     CH32X315,
     CH32V407,
+    CH32H417,
 }
 
 impl WchTarget {
     pub fn from_id(id: u32) -> Option<Self> {
+        if id & 0xfff0_0000 == 0x4170_0000 {
+            return Some(Self::CH32H417);
+        }
         match id & 0xffff_fff0 {
             0x3150_0010 => Some(Self::CH32X315),
             0x4670_0010 => Some(Self::CH32V407),
@@ -22,6 +26,7 @@ impl WchTarget {
         match board.to_ascii_uppercase().as_str() {
             "CH32X315" | "CH32X315CCU6" | "CH32X315MCU6" | "CH32X315WCU6" => Some(Self::CH32X315),
             "CH32V407" | "CH32V407VET6" => Some(Self::CH32V407),
+            "CH32H417" | "CH32H417MEU6" | "CH32H417QEU6" | "CH32H417WEU6" => Some(Self::CH32H417),
             _ => None,
         }
     }

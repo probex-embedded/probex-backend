@@ -46,6 +46,20 @@
         {"type": "flash", "label": "Code Flash", "start": "0x80000000", "length": "0x100000", "blocksize": "0x1000"}
       ]
     },
+    "ch32h417qeu6": {
+      "part_number": "CH32H417QEU6",
+      "family": "CH32H417",
+      "cores": 2,
+      "debug_transports": ["wch_sdi", "wch_rvswd"],
+      "reset": [],
+      "memory": [
+        {"type": "flash", "label": "Flash boot alias", "start": "0x00000000", "length": "0xF0000", "blocksize": "0x2000"},
+        {"type": "flash", "label": "Code Flash", "start": "0x08000000", "length": "0xF0000", "blocksize": "0x2000"},
+        {"type": "ram", "label": "ITCM", "start": "0x200A0000", "length": "0x20000"},
+        {"type": "ram", "label": "DTCM", "start": "0x200C0000", "length": "0x40000"},
+        {"type": "ram", "label": "Shared SRAM", "start": "0x20100000", "length": "0x80000"}
+      ]
+    },
     "ch32v407vet6": {
       "part_number": "CH32V407VET6",
       "family": "CH32V407",
