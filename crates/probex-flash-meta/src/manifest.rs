@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash, Gd32vw553Flash};
+use crate::{Ag32CodeFlash, CodeFlash, Gd32vf103Flash, Gd32vw553Flash, WchCodeFlash};
 
 /// Error returned when parsing or validating a flashloader manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -287,9 +287,9 @@ impl Manifest {
                 CodeFlash::Wch(wch) => (
                     wch.name(),
                     wch.chip_id(),
-                    "wch/code_flash.bin",
-                    crate::wch::IMAGE_SHA256,
-                    0x1000,
+                    wch.image_file(),
+                    wch.image_sha256(),
+                    wch.sector_size(),
                     0x1000,
                 ),
                 CodeFlash::Gd32vf103(gd) => (
@@ -317,7 +317,10 @@ impl Manifest {
                     0x800,
                 ),
             };
-        let load_address = 0x2000_0000;
+        let load_address = match profile {
+            CodeFlash::Wch(wch) => wch.load_address(),
+            _ => 0x2000_0000,
+        };
         let workspace_address = load_address + 0x1000;
         let stack_address = workspace_address + workspace_size;
         let stack_top = stack_address + 0x400;
@@ -353,7 +356,8 @@ impl Manifest {
                         stack_pointer: format!("{stack_top:#x}"),
                         timeout_seconds: match (profile, entry) {
                             (CodeFlash::Ag32(_), Entry::ProgramPingPong) => 60,
-                            (CodeFlash::Ag32(_), Entry::Erase) => 15,
+                            (CodeFlash::Ag32(_), Entry::Erase)
+                            | (CodeFlash::Wch(WchCodeFlash::Ch32h417), Entry::Erase) => 15,
                             (CodeFlash::Gd32vf103(_), Entry::Erase)
                             | (CodeFlash::Ag32(_), Entry::Program | Entry::VerifyChecksum) => 10,
                             (CodeFlash::Gd32vw553(_), Entry::Erase) => 240,

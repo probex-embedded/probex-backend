@@ -14,10 +14,13 @@ const SDI: u8 = 5;
 const RVSWD: u8 = 6;
 const RVSWD_RECOVERY_HZ: u32 = 1_000_000;
 const SDI_SWITCH_HZ: u32 = 8_000_000;
+const H417_SDI_SWITCH_HZ: u32 = 25_000_000;
+const H417_AUTO_RVSWD_MAX_HZ: u32 = 1_000_000;
 const COMPACT_SDI_SWITCH_HZ: u32 = 1_000_000;
 const X315_ID: u32 = 0x3150_0010;
 
 const V407_ID: u32 = 0x4670_0010;
+const H417_QEU6_ID: u32 = 0x4170_053d;
 
 pub const RVSWD_MAX_HZ: u32 = 30_000_000;
 pub const X315_SDI_HZ: [u32; 6] = [
@@ -60,20 +63,61 @@ pub(super) fn check_identity(
 }
 
 fn sdi_references(clocks: &[u32]) -> Vec<u32> {
-    if !clocks.contains(&SDI_SWITCH_HZ) && clocks.contains(&COMPACT_SDI_SWITCH_HZ) {
-        return vec![COMPACT_SDI_SWITCH_HZ];
+    sdi_references_for(None, clocks)
+}
+
+fn sdi_references_for(expected: Option<WchTarget>, clocks: &[u32]) -> Vec<u32> {
+    let order: &[u32] = if expected == Some(WchTarget::CH32H417) {
+        &[
+            H417_SDI_SWITCH_HZ,
+            SDI_SWITCH_HZ,
+            7_000_000,
+            6_000_000,
+            5_000_000,
+            9_000_000,
+            10_000_000,
+        ]
+    } else {
+        if !clocks.contains(&SDI_SWITCH_HZ)
+            && !clocks.contains(&H417_SDI_SWITCH_HZ)
+            && clocks.contains(&COMPACT_SDI_SWITCH_HZ)
+        {
+            return vec![COMPACT_SDI_SWITCH_HZ];
+        }
+        &[
+            SDI_SWITCH_HZ,
+            7_000_000,
+            6_000_000,
+            5_000_000,
+            9_000_000,
+            10_000_000,
+            H417_SDI_SWITCH_HZ,
+        ]
+    };
+    let preferred: Vec<u32> = order
+        .iter()
+        .copied()
+        .filter(|hz| clocks.contains(hz))
+        .collect();
+    if preferred.is_empty() && clocks.contains(&COMPACT_SDI_SWITCH_HZ) {
+        vec![COMPACT_SDI_SWITCH_HZ]
+    } else {
+        preferred
     }
-    [
-        SDI_SWITCH_HZ,
-        7_000_000,
-        6_000_000,
-        5_000_000,
-        9_000_000,
-        10_000_000,
-    ]
-    .into_iter()
-    .filter(|hz| clocks.contains(hz))
-    .collect()
+}
+
+fn limit_auto_rvswd_for_target(target: Option<WchTarget>, choices: &[u32]) -> Vec<u32> {
+    if target == Some(WchTarget::CH32H417) {
+        let safe: Vec<u32> = choices
+            .iter()
+            .copied()
+            .filter(|&hz| hz <= H417_AUTO_RVSWD_MAX_HZ)
+            .collect();
+        if !safe.is_empty() {
+            return safe;
+        }
+    }
+    choices.to_vec()
 }
 
 /// First Auto choice. SDI is a pulse reference, so slower is not always safer.
@@ -92,11 +136,22 @@ pub fn wch_recommended_hz(kind: u8, clocks: &[u32]) -> Option<u32> {
     }
 }
 
+#[cfg(test)]
 fn wch_clocks(
     kind: u8,
     clocks: &[u32],
     requested: u32,
     exact: bool,
+) -> Result<Vec<u32>, ProberError> {
+    wch_clocks_for(kind, clocks, requested, exact, None)
+}
+
+fn wch_clocks_for(
+    kind: u8,
+    clocks: &[u32],
+    requested: u32,
+    exact: bool,
+    expected: Option<WchTarget>,
 ) -> Result<Vec<u32>, ProberError> {
     let mut available: Vec<_> = clocks
         .iter()
@@ -114,10 +169,12 @@ fn wch_clocks(
         }
     } else if !available.is_empty() {
         if kind == SDI {
-            let preferred = sdi_references(&available);
+            let preferred = sdi_references_for(expected, &available);
             if !preferred.is_empty() {
                 return Ok(preferred);
             }
+        } else if kind == RVSWD {
+            return Ok(limit_auto_rvswd_for_target(expected, &available));
         }
         return Ok(available);
     }
@@ -133,7 +190,7 @@ fn dual_mode(id: u32) -> bool {
 fn dual_mode_cpbr(value: u32) -> bool {
     // Bits 7:6 and 3:2 are zero even when the divider varies. The
     // version alone survives an interrupted packet with a pulled-up tail.
-    value & 0xffff_84cd == 0x1153_8401
+    matches!(value & 0xffff_84cd, 0x1153_8401 | 0x1167_8401)
 }
 
 /// Raw vendor DMI ID and RISC-V identification CSRs from the selected hart.
@@ -147,7 +204,10 @@ pub struct WchCoreIdentity {
 impl WchCoreIdentity {
     // Board-tested quirk, not a decoding rule for the QingKe family.
     pub fn execution_and_data(self) -> bool {
-        self.chip_id == V407_ID && self.marchid == 0xdc68_d876 && self.mimpid == 0xdc68_8003
+        (self.chip_id == V407_ID && self.marchid == 0xdc68_d876 && self.mimpid == 0xdc68_8003)
+            || (self.chip_id == H417_QEU6_ID
+                && ((self.marchid == 0xdc68_d866 && self.mimpid == 0xdc68_8002)
+                    || (self.marchid == 0xdc68_d8ae && self.mimpid == 0xdc68_8001)))
     }
 
     // X315 retains load/store enables without stopping.
@@ -242,9 +302,23 @@ impl Session {
         }
         let clocks = support.transport_clocks(kind);
         let requested = config.clock_hz;
-        let choices = wch_clocks(kind, clocks, requested, config.exact_wch_clock)?;
-        let recommended_hz = wch_recommended_hz(kind, clocks).unwrap();
         let expected = config.wch_target;
+        let choices = wch_clocks_for(kind, clocks, requested, config.exact_wch_clock, expected)?;
+        let recommended_hz = if kind == SDI {
+            sdi_references_for(expected, clocks)
+                .first()
+                .copied()
+                .or_else(|| wch_recommended_hz(kind, clocks))
+                .unwrap()
+        } else if expected == Some(WchTarget::CH32H417) {
+            choices
+                .first()
+                .copied()
+                .or_else(|| wch_recommended_hz(kind, clocks))
+                .unwrap()
+        } else {
+            wch_recommended_hz(kind, clocks).unwrap()
+        };
         self.wch_expected = expected;
         let recovery = support
             .transport_clocks(RVSWD)
@@ -258,7 +332,8 @@ impl Session {
             && !config.defer_discovery
             && self.configured_transport.is_none()
             && support.wch_sdi.as_ref().is_some_and(|s| {
-                s.interface_register_access && !sdi_references(&s.reference_clocks_hz).is_empty()
+                s.interface_register_access
+                    && !sdi_references_for(expected, &s.reference_clocks_hz).is_empty()
             });
         let first = self.try_wch_clocks(kind, if can_switch { &choices[..1] } else { &choices });
         let actual = match first {
@@ -292,12 +367,16 @@ impl Session {
                 if !dual_mode(id) {
                     return Err(error);
                 }
-                self.restore_wch_sdi = Some((id, recommended_hz));
+                let restore_hz = sdi_references_for(WchTarget::from_id(id), clocks)
+                    .first()
+                    .copied()
+                    .unwrap_or(recommended_hz);
+                self.restore_wch_sdi = Some((id, restore_hz));
                 self.restore_sdi_on_release()?;
-                recommended_hz
+                restore_hz
             }
             Err(error) if can_switch && wire_fault(&error) => {
-                let refs = sdi_references(support.transport_clocks(SDI));
+                let refs = sdi_references_for(expected, support.transport_clocks(SDI));
                 let reference = match self.try_wch_clocks(SDI, &refs) {
                     Err(e) if wire_fault(&e) && choices.len() > 1 => {
                         // An already two-wire target may need a lower Auto clock.
@@ -318,7 +397,12 @@ impl Session {
                 // A lost commit reply does not prove the mode change failed.
                 self.restore_wch_sdi = Some((id, reference));
                 self.wch_reg_write(0x7d, 0x8403)?;
-                self.try_wch_clocks(RVSWD, &choices)?
+                let rvswd_choices = if requested == 0 {
+                    limit_auto_rvswd_for_target(WchTarget::from_id(id), &choices)
+                } else {
+                    choices
+                };
+                self.try_wch_clocks(RVSWD, &rvswd_choices)?
             }
             result => result?,
         };
@@ -560,8 +644,79 @@ mod tests {
     fn interrupted_cpbr_cannot_authorize_a_mode_switch() {
         assert!(dual_mode_cpbr(0x1153_8401));
         assert!(dual_mode_cpbr(0x1153_8403));
+        assert!(dual_mode_cpbr(0x1167_8401));
+        assert!(dual_mode_cpbr(0x1167_8403));
         assert!(!dual_mode_cpbr(0x1153_ffff));
         assert!(!dual_mode_cpbr(0x1153_bfff));
+        assert!(!dual_mode_cpbr(0x1167_ffff));
+    }
+
+    #[test]
+    fn ch32h417_clock_selection_prefers_25mhz_sdi_and_safe_auto_rvswd() {
+        assert_eq!(WchTarget::from_id(0x4170_053d), Some(WchTarget::CH32H417));
+        assert_eq!(WchTarget::from_id(0x4171_050d), Some(WchTarget::CH32H417));
+        assert_eq!(WchTarget::from_id(0x4172_050d), Some(WchTarget::CH32H417));
+        assert_eq!(WchTarget::from_id(0x4150_050d), None);
+        assert_eq!(
+            WchTarget::from_board("ch32h417qeu6"),
+            Some(WchTarget::CH32H417)
+        );
+        assert_eq!(
+            wch_clocks_for(
+                SDI,
+                &[1_000_000, 8_000_000, 25_000_000],
+                0,
+                true,
+                Some(WchTarget::CH32H417),
+            )
+            .unwrap(),
+            [25_000_000, 8_000_000]
+        );
+        assert_eq!(
+            wch_clocks_for(SDI, &[1_000_000, 8_000_000, 25_000_000], 0, true, None,).unwrap(),
+            [8_000_000, 25_000_000]
+        );
+        assert_eq!(
+            wch_clocks_for(
+                RVSWD,
+                &[1_000_000, 3_000_000, 5_000_000, 15_000_000],
+                0,
+                true,
+                Some(WchTarget::CH32H417),
+            )
+            .unwrap(),
+            [1_000_000]
+        );
+        let h417_v3f = WchCoreIdentity {
+            chip_id: H417_QEU6_ID,
+            marchid: 0xdc68_d866,
+            mimpid: 0xdc68_8002,
+        };
+        let h417_v5f = WchCoreIdentity {
+            chip_id: H417_QEU6_ID,
+            marchid: 0xdc68_d8ae,
+            mimpid: 0xdc68_8001,
+        };
+        assert!(h417_v3f.execution_and_data());
+        assert!(!h417_v3f.execution_only());
+        assert!(h417_v5f.execution_and_data());
+        assert!(!h417_v5f.execution_only());
+        assert!(!WchCoreIdentity {
+            mimpid: h417_v5f.mimpid + 1,
+            ..h417_v5f
+        }
+        .execution_and_data());
+        assert_eq!(
+            wch_clocks_for(
+                RVSWD,
+                &[1_000_000, 3_000_000, 5_000_000, 15_000_000],
+                15_000_000,
+                true,
+                Some(WchTarget::CH32H417),
+            )
+            .unwrap(),
+            [15_000_000]
+        );
     }
 
     enum Fault {
@@ -806,5 +961,106 @@ mod tests {
             s.release_transport().unwrap();
             assert!(s.restore_wch_sdi.is_none());
         }
+    }
+
+    struct H417Wire {
+        phase: u8,
+    }
+
+    impl TunnelTransport for H417Wire {
+        fn exchange(&mut self, tunnel: u8, p: &[u8]) -> Result<Vec<u8>, TransportError> {
+            match (tunnel, p) {
+                (TUNNEL_CONTROL, [0x20]) => {
+                    let mut reply = vec![0x20, 0, 2, 0, 0, 0, SDI, 1, 1, 0];
+                    reply.extend(25_000_000u32.to_le_bytes());
+                    let sdi_bitmap = (1u128 << 25) | (1u128 << 8) | (1u128 << 1);
+                    reply.extend(sdi_bitmap.to_le_bytes());
+                    reply.extend([RVSWD, 1, 1, 0]);
+                    reply.extend(15_000_000u32.to_le_bytes());
+                    let rvswd_bitmap = (1u128 << 15) | (1u128 << 3) | (1u128 << 1);
+                    reply.extend(rvswd_bitmap.to_le_bytes());
+                    Ok(reply)
+                }
+                (TUNNEL_CONTROL, [0x21, kind, 0, 0, 0, hz @ ..]) => {
+                    if *kind == RVSWD && self.phase == 0 {
+                        return Ok(vec![0x21, FirmwareStatus::IoFault as u8]);
+                    }
+                    if *kind == SDI {
+                        assert_eq!(hz, 25_000_000u32.to_le_bytes());
+                    } else if *kind == RVSWD {
+                        assert_eq!(hz, 1_000_000u32.to_le_bytes());
+                    }
+                    let mut reply = vec![0x21, 0, *kind];
+                    reply.resize(10, 0);
+                    reply.extend(hz);
+                    Ok(reply)
+                }
+                (TUNNEL_RISCV, [1]) => {
+                    let mut reply = vec![0; 27];
+                    reply[0] = 1;
+                    Ok(reply)
+                }
+                (TUNNEL_RISCV, [5]) => Ok(vec![]),
+                (TUNNEL_RISCV, [3, 0x7f, 0, 0, 0]) => {
+                    Ok([&[3, 0][..], &H417_QEU6_ID.to_le_bytes()].concat())
+                }
+                (TUNNEL_WCH, [1, 0x7c]) => Ok(vec![1, 0, 1, 0x84, 0x67, 0x11]),
+                (TUNNEL_CONTROL, [0x23]) => {
+                    assert_eq!(self.phase, 4);
+                    Ok(vec![0x23, 0])
+                }
+                _ => {
+                    match (self.phase, tunnel, p) {
+                        (0, TUNNEL_WCH, [2, 0x7e, 1, 4])
+                        | (1, TUNNEL_WCH, [2, 0x7d, 3, 0x84])
+                        | (2, TUNNEL_RISCV, [4, 0x7e, 0, 0, 0, 1, 0x84, 0xa5, 0x5a])
+                        | (3, TUNNEL_RISCV, [4, 0x7d, 0, 0, 0, 3, 0x84, 0xa5, 0x5a]) => {
+                            self.phase += 1
+                        }
+                        _ => panic!("unexpected H417 command {tunnel}: {p:?}"),
+                    }
+                    Ok(vec![p[0], 0])
+                }
+            }
+        }
+        fn exchange_stream(&mut self, _: u8, _: &[u8]) -> Result<Vec<Vec<u8>>, TransportError> {
+            unreachable!()
+        }
+        fn exchange_deferred_response_with_status(
+            &mut self,
+            _: u8,
+            _: &[Vec<u8>],
+        ) -> Result<(Vec<u8>, u8), TransportError> {
+            unreachable!()
+        }
+        fn max_payload(&self) -> usize {
+            8180
+        }
+        fn set_max_payload(&mut self, _: usize) {}
+        fn set_session_nonce(&mut self, _: u32) {}
+    }
+
+    #[test]
+    fn ch32h417_switches_from_25mhz_sdi_to_safe_auto_rvswd_and_restores() {
+        let mut session = Session::new(Box::new(H417Wire { phase: 0 }));
+        session.hello_complete = true;
+        session.interface_info = Some(session.interface_info_from_firmware().unwrap());
+        let support = session.enumerate_jtag().unwrap();
+        let config = probex_proto::SessionConfig {
+            clock_hz: 0,
+            exact_wch_clock: true,
+            wch_target: Some(WchTarget::CH32H417),
+            ..Default::default()
+        };
+        let (actual, link) = session.configure_wch(&support, RVSWD, &config).unwrap();
+        assert_eq!(actual, 1_000_000);
+        assert_eq!(link.target, Some(WchTarget::CH32H417));
+        assert_eq!(link.chip_id, Some(H417_QEU6_ID));
+        assert_eq!(link.sdi_handoff_hz, Some(25_000_000));
+        assert_eq!(session.trigger_modes(), 5);
+        assert_eq!(session.restore_wch_sdi, Some((H417_QEU6_ID, 25_000_000)));
+        session.interface_info = None;
+        session.release_transport().unwrap();
+        assert!(session.restore_wch_sdi.is_none());
     }
 }
